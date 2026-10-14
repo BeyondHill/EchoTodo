@@ -1,0 +1,21 @@
+name: shishi_desktop
+description: Taskloom Windows 和 macOS 本地待办客户端。
+publish_to: none
+version: 0.2.1+3
+
+environment:
+  sdk: '>=3.9.0 <4.0.0'
+  flutter: '>=3.35.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

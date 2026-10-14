@@ -1,0 +1,159 @@
+-- Taskloom MySQL 完整表结构（仅结构，不含业务数据）
+-- 2026-10-11：从 shishi_dev 的 SHOW CREATE TABLE 导出，迁移版本 20261011000400。
+-- 当前项目、任务、设置分表保存，workspaces 仅保留旧快照备份。
+-- 表和字段全部带中文注释；已省略各表当前自增计数器。
+-- 本文件供查看，初始化和升级请使用 database/migrations 与 Goose。
+CREATE TABLE `users` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '用户主键，自增账号编号',
+  `username` varchar(64) NOT NULL COMMENT '登录用户名，保存为小写，唯一且不可重复',
+  `password_hash` varchar(255) NOT NULL COMMENT '密码的 bcrypt 哈希值，不保存明文密码',
+  `nickname` varchar(64) NOT NULL DEFAULT '' COMMENT '用户昵称，未设置时为空字符串',
+  `avatar` varchar(512) NOT NULL DEFAULT '' COMMENT '头像地址，未设置时为空字符串',
+  `status` varchar(32) NOT NULL DEFAULT 'active' COMMENT '账号状态：active 正常，disabled 禁用',
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '账号创建时间，UTC，精确到毫秒',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '账号最后更新时间，UTC，精确到毫秒',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_users_username` (`username`),
+  CONSTRAINT `chk_users_status` CHECK ((`status` in (_utf8mb4'active',_utf8mb4'disabled')))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户账号表';
+
+CREATE TABLE `session_families` (
+  `id` char(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '会话族主键，16 字节随机数的 32 位十六进制编码',
+  `user_id` bigint unsigned NOT NULL COMMENT '所属用户编号，关联 users.id',
+  `expires_at` datetime(3) NOT NULL COMMENT '本次登录的固定失效时间，UTC，续期不延长',
+  `revoked` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否已撤销本次登录：0 有效，1 已撤销',
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '登录会话族创建时间，UTC，精确到毫秒',
+  PRIMARY KEY (`id`),
+  KEY `idx_session_families_user` (`user_id`),
+  CONSTRAINT `fk_session_families_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='登录会话族表，管理一次登录及其刷新令牌的完整生命周期';
+
+CREATE TABLE `sessions` (
+  `token_hash` binary(32) NOT NULL COMMENT '刷新令牌文本的 SHA-256 摘要，主键，不保存原始令牌',
+  `family_id` char(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '所属登录会话族编号，关联 session_families.id',
+  `user_id` bigint unsigned NOT NULL COMMENT '所属用户编号，关联 users.id',
+  `expires_at` datetime(3) NOT NULL COMMENT '刷新令牌失效时间，UTC，与所属会话族一致',
+  `rotated` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否已轮换使用：0 未使用，1 已换发新令牌',
+  `revoked` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否已撤销该刷新令牌：0 未撤销，1 已撤销',
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '刷新令牌记录创建时间，UTC，精确到毫秒',
+  PRIMARY KEY (`token_hash`),
+  KEY `idx_sessions_family` (`family_id`),
+  KEY `fk_sessions_user` (`user_id`),
+  CONSTRAINT `fk_sessions_family` FOREIGN KEY (`family_id`) REFERENCES `session_families` (`id`),
+  CONSTRAINT `fk_sessions_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='刷新令牌记录表，保留令牌轮换历史用于重放检测';
+
+CREATE TABLE `projects` (
+  `user_id` bigint unsigned NOT NULL COMMENT '项目所属用户编号，关联用户账号',
+  `id` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL COMMENT '项目编号，保留客户端稳定编号，区分大小写及末尾空格',
+  `title` varchar(200) NOT NULL COMMENT '项目标题',
+  `description` text NOT NULL COMMENT '项目说明',
+  `status` varchar(32) NOT NULL DEFAULT 'active' COMMENT '项目状态：active进行中，paused暂歇，completed已完成，archived已归档',
+  `building` varchar(32) NOT NULL DEFAULT 'house' COMMENT '旧展示兼容字段：house房屋，lighthouse灯塔，garden花园',
+  `version` bigint unsigned NOT NULL DEFAULT '1' COMMENT '项目记录版本，每次成功修改或删除递增，用于并发校验',
+  `sort_order` bigint unsigned NOT NULL DEFAULT '0' COMMENT '项目列表顺序，迁移时保留原列表顺序',
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '项目记录创建时间，UTC，迁入记录为迁入时间',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '项目记录最后修改时间，UTC',
+  `deleted_at` datetime(3) DEFAULT NULL COMMENT '项目删除时间，UTC，空表示未删除',
+  PRIMARY KEY (`user_id`,`id`),
+  KEY `idx_projects_status` (`user_id`,`deleted_at`,`status`),
+  KEY `idx_projects_order` (`user_id`,`deleted_at`,`sort_order`),
+  CONSTRAINT `fk_projects_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`),
+  CONSTRAINT `chk_projects_building` CHECK ((`building` in (_utf8mb4'house',_utf8mb4'lighthouse',_utf8mb4'garden'))),
+  CONSTRAINT `chk_projects_status` CHECK ((`status` in (_utf8mb4'active',_utf8mb4'paused',_utf8mb4'completed',_utf8mb4'archived'))),
+  CONSTRAINT `chk_projects_version` CHECK ((`version` between 1 and 9007199254740991))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户项目表，每个项目独立保存，删除保留记录';
+
+CREATE TABLE `tasks` (
+  `user_id` bigint unsigned NOT NULL COMMENT '任务所属用户编号，关联用户账号',
+  `id` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL COMMENT '任务编号，保留客户端稳定编号，区分大小写及末尾空格',
+  `project_id` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin DEFAULT NULL COMMENT '所属项目编号，空表示个人待办，只能关联同一用户项目',
+  `parent_id` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin DEFAULT NULL COMMENT '所属总任务编号，空表示顶层任务，只允许一级子任务',
+  `title` varchar(200) NOT NULL COMMENT '任务标题',
+  `description` text NOT NULL COMMENT '任务补充说明',
+  `next_step` varchar(1000) NOT NULL DEFAULT '' COMMENT '下一步行动或中断位置',
+  `kind` varchar(16) NOT NULL DEFAULT 'task' COMMENT '任务类型：task普通任务，stage跨天总任务',
+  `status` varchar(16) NOT NULL DEFAULT 'todo' COMMENT '任务状态：todo待办，doing进行中，done已完成',
+  `important` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否重要：0否，1是',
+  `urgent` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否紧急：0否，1是',
+  `category` varchar(32) NOT NULL DEFAULT 'work' COMMENT '任务分类：work工作，study学习，life生活，entertainment娱乐',
+  `scheduled_on` date DEFAULT NULL COMMENT '单日安排日期，按用户本地日历日期保存',
+  `start_on` date DEFAULT NULL COMMENT '跨天任务开始日期，按用户本地日历日期保存',
+  `due_on` date DEFAULT NULL COMMENT '截止日期或跨天范围结束日期，按用户本地日历日期保存',
+  `reminder_at` datetime(3) DEFAULT NULL COMMENT '提醒时刻，UTC，当前预留字段',
+  `completed_at` datetime(3) DEFAULT NULL COMMENT '任务完成时刻，UTC，撤回完成后清空',
+  `version` bigint unsigned NOT NULL DEFAULT '1' COMMENT '任务记录版本，每次成功修改或删除递增，用于多端并发校验',
+  `sort_order` bigint unsigned NOT NULL DEFAULT '0' COMMENT '任务列表顺序，迁移时保留原列表顺序',
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '任务记录创建时间，UTC，迁入记录为迁入时间',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '任务记录最后修改时间，UTC',
+  `deleted_at` datetime(3) DEFAULT NULL COMMENT '任务删除时间，UTC，空表示未删除，保留版本与历史',
+  PRIMARY KEY (`user_id`,`id`),
+  KEY `idx_tasks_daily` (`user_id`,`deleted_at`,`scheduled_on`,`status`),
+  KEY `idx_tasks_due` (`user_id`,`deleted_at`,`due_on`),
+  KEY `idx_tasks_status` (`user_id`,`deleted_at`,`status`,`category`),
+  KEY `idx_tasks_project` (`user_id`,`project_id`,`deleted_at`),
+  KEY `idx_tasks_parent` (`user_id`,`parent_id`,`deleted_at`),
+  KEY `idx_tasks_completed` (`user_id`,`completed_at`),
+  KEY `idx_tasks_order` (`user_id`,`deleted_at`,`sort_order`),
+  CONSTRAINT `fk_tasks_parent` FOREIGN KEY (`user_id`, `parent_id`) REFERENCES `tasks` (`user_id`, `id`),
+  CONSTRAINT `fk_tasks_project` FOREIGN KEY (`user_id`, `project_id`) REFERENCES `projects` (`user_id`, `id`),
+  CONSTRAINT `fk_tasks_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`),
+  CONSTRAINT `chk_tasks_category` CHECK ((`category` in (_utf8mb4'work',_utf8mb4'study',_utf8mb4'life',_utf8mb4'entertainment'))),
+  CONSTRAINT `chk_tasks_completion` CHECK ((((`status` = _utf8mb4'done') and (`completed_at` is not null)) or ((`status` <> _utf8mb4'done') and (`completed_at` is null)))),
+  CONSTRAINT `chk_tasks_dates` CHECK (((`start_on` is null) or (`due_on` is null) or (`start_on` <= `due_on`))),
+  CONSTRAINT `chk_tasks_flags` CHECK (((`important` in (0,1)) and (`urgent` in (0,1)))),
+  CONSTRAINT `chk_tasks_kind` CHECK ((`kind` in (_utf8mb4'task',_utf8mb4'stage'))),
+  CONSTRAINT `chk_tasks_status` CHECK ((`status` in (_utf8mb4'todo',_utf8mb4'doing',_utf8mb4'done'))),
+  CONSTRAINT `chk_tasks_version` CHECK ((`version` between 1 and 9007199254740991))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户任务表，每个待办、总任务和子任务独立保存';
+
+CREATE TABLE `user_settings` (
+  `user_id` bigint unsigned NOT NULL COMMENT '设置所属用户编号，主键，每用户一行',
+  `reduce_motion` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否减少非必要动画：0否，1是',
+  `daily_entertainment_minutes` smallint unsigned NOT NULL DEFAULT '90' COMMENT '每日娱乐预算分钟数，范围0至720，0表示不预留',
+  `version` bigint unsigned NOT NULL DEFAULT '1' COMMENT '设置记录版本，仅设置内容修改时递增，用于并发校验',
+  `server_revision` bigint unsigned NOT NULL DEFAULT '1' COMMENT '账号聚合数据提交版本，用于读取同步，不作为普通任务更新的全局冲突锁',
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '账号云端工作区初始化时间，UTC',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '账号云端工作区最后提交时间，UTC',
+  PRIMARY KEY (`user_id`),
+  CONSTRAINT `fk_user_settings_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`),
+  CONSTRAINT `chk_user_settings_budget` CHECK ((`daily_entertainment_minutes` between 0 and 720)),
+  CONSTRAINT `chk_user_settings_motion` CHECK ((`reduce_motion` in (0,1))),
+  CONSTRAINT `chk_user_settings_revision` CHECK ((`server_revision` between 1 and 9007199254740991)),
+  CONSTRAINT `chk_user_settings_version` CHECK ((`version` between 1 and 9007199254740991))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户偏好设置表，同时记录账号云端初始化与同步版本';
+
+CREATE TABLE `task_events` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '任务历史事件编号，自增主键',
+  `user_id` bigint unsigned NOT NULL COMMENT '事件所属用户编号，只能关联同一用户任务',
+  `task_id` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL COMMENT '对应任务编号，关联保留的任务记录',
+  `event_type` varchar(32) NOT NULL COMMENT '事件类型：created创建，updated修改，completed完成，reopened撤回完成，rescheduled调整安排，deleted删除，restored恢复，imported旧数据迁入',
+  `task_version` bigint unsigned NOT NULL COMMENT '事件发生后的任务记录版本，同一次修改的多个事件共用版本',
+  `occurred_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '事件发生时间，UTC，旧数据迁入使用迁入时间',
+  `details` json NOT NULL COMMENT '变化明细，保存必要的前后字段及事件时项目分类，迁入不伪造历史完成事件',
+  PRIMARY KEY (`id`),
+  KEY `idx_task_events_task` (`user_id`,`task_id`,`id`),
+  KEY `idx_task_events_statistics` (`user_id`,`event_type`,`occurred_at`),
+  CONSTRAINT `fk_task_events_task` FOREIGN KEY (`user_id`, `task_id`) REFERENCES `tasks` (`user_id`, `id`),
+  CONSTRAINT `chk_task_events_type` CHECK ((`event_type` in (_utf8mb4'created',_utf8mb4'updated',_utf8mb4'completed',_utf8mb4'reopened',_utf8mb4'rescheduled',_utf8mb4'deleted',_utf8mb4'restored',_utf8mb4'imported'))),
+  CONSTRAINT `chk_task_events_version` CHECK ((`task_version` between 1 and 9007199254740991))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='任务变更历史表，事件与任务修改在同一事务内保存';
+
+CREATE TABLE `workspaces` (
+  `user_id` bigint unsigned NOT NULL COMMENT '工作区所属用户编号，主键，关联 users.id，每用户一行',
+  `server_revision` bigint unsigned NOT NULL COMMENT '旧版快照提交版本，迁入分表后冻结保留用于核对',
+  `snapshot` json NOT NULL COMMENT '旧版工作区JSON原始快照，分表迁移后保留备份，不再更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '工作区最后保存时间，UTC，精确到毫秒',
+  PRIMARY KEY (`user_id`),
+  CONSTRAINT `fk_workspaces_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`),
+  CONSTRAINT `chk_workspaces_revision` CHECK ((`server_revision` between 1 and 9007199254740991))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='旧版工作区快照备份表，仅用于分表迁移和核对，不再用于业务保存';
+
+CREATE TABLE `goose_db_version` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '迁移记录主键，自增编号',
+  `version_id` bigint NOT NULL COMMENT '迁移版本号，对应 SQL 迁移文件的数字前缀；0 为初始版本',
+  `is_applied` tinyint(1) NOT NULL COMMENT '迁移执行状态：1 已应用，0 已回滚',
+  `tstamp` timestamp NULL DEFAULT CURRENT_TIMESTAMP COMMENT '迁移记录写入时间，由数据库生成',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='Goose 数据库迁移版本表，由迁移工具维护，请勿手动修改记录';
+

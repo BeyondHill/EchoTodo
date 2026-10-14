@@ -1,0 +1,102 @@
+name: shishi-server
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root_pass
+      MYSQL_DATABASE: shishi
+      MYSQL_USER: shishi
+      MYSQL_PASSWORD: shishi_pass
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:13306:3306"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -ushishi -pshishi_pass --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+  redis:
+    profiles: [background]
+    image: redis:7.4-alpine
+    ports:
+      - "127.0.0.1:16379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - redis_data:/data
+
+  migrate:
+    build:
+      context: .
+      dockerfile: deployments/Dockerfile
+      args:
+        TARGET: migrate
+    command: ["-command", "up"]
+    environment:
+      SHISHI_DATABASE_ENABLED: "false"
+      SHISHI_DATABASE_DSN: shishi:shishi_pass@tcp(mysql:3306)/shishi
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: deployments/Dockerfile
+      args:
+        TARGET: api
+    environment:
+      SHISHI_HTTP_ADDR: :8080
+      SHISHI_AUTH_ENABLED: "true"
+      SHISHI_AUTH_SIGNING_KEY: ${SHISHI_AUTH_SIGNING_KEY:?Generate a private random SHISHI_AUTH_SIGNING_KEY first}
+      SHISHI_DATABASE_ENABLED: "true"
+      SHISHI_DATABASE_DSN: shishi:shishi_pass@tcp(mysql:3306)/shishi
+      SHISHI_REDIS_ENABLED: "false"
+      SHISHI_REDIS_ADDR: redis:6379
+      SHISHI_REDIS_KEY_PREFIX: shishi-server:compose
+      SHISHI_OBSERVABILITY_METRICS_ENABLED: "true"
+      SHISHI_OBSERVABILITY_METRICS_PATH: /metrics
+      SHISHI_OBSERVABILITY_METRICS_NAMESPACE: shishi
+      SHISHI_OBSERVABILITY_TRACING_ENABLED: "false"
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    profiles: [background]
+    build:
+      context: .
+      dockerfile: deployments/Dockerfile
+      args:
+        TARGET: worker
+    environment:
+      SHISHI_DATABASE_ENABLED: "false"
+      SHISHI_REDIS_ENABLED: "true"
+      SHISHI_REDIS_ADDR: redis:6379
+      SHISHI_REDIS_KEY_PREFIX: shishi-server:compose
+      SHISHI_WORKER_ENABLED: "true"
+      SHISHI_WORKER_CONCURRENCY: "10"
+      SHISHI_OBSERVABILITY_TRACING_ENABLED: "false"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  mysql_data:
+  redis_data:

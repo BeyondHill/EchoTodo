@@ -1,0 +1,214 @@
+import Foundation
+import XCTest
+@testable import ShishiCore
+
+final class WorkspaceTests: XCTestCase {
+    private let today = "2026-10-10"
+    private let instant = Date(timeIntervalSince1970: 1_791_590_400)
+
+    func testCompletionDerivesStageAndUndoDoesNotDuplicateProgress() throws {
+        let stage = TodoTask(title: "作品集", kind: .stage)
+        let child = TodoTask(title: "首页", nextStep: "做卡片", parentId: stage.id)
+        var state = Workspace(tasks: [stage, child])
+        XCTAssertEqual(WorkspaceRules.progress(of: stage.id, in: state).completed, 0)
+        state = try WorkspaceRules.completing(child.id, done: true, in: state, now: instant)
+        let completion = state.tasks.first { $0.id == stage.id }?.completedAt
+        XCTAssertEqual(state.tasks.first { $0.id == stage.id }?.status, .done)
+        state = try WorkspaceRules.completing(child.id, done: true, in: state, now: instant.addingTimeInterval(60))
+        XCTAssertEqual(WorkspaceRules.progress(of: stage.id, in: state).completed, 1)
+        XCTAssertEqual(state.tasks.first { $0.id == stage.id }?.completedAt, completion)
+        state = try WorkspaceRules.completing(child.id, done: false, in: state)
+        XCTAssertEqual(state.tasks.first { $0.id == stage.id }?.status, .todo)
+        XCTAssertNil(state.tasks.first { $0.id == stage.id }?.completedAt)
+        XCTAssertThrowsError(try WorkspaceRules.completing(stage.id, done: true, in: state))
+    }
+
+    func testDailyViewsDoNotCopyStagesOrRescheduleEarlierTasks() {
+        let stage = TodoTask(title: "总任务", kind: .stage, scheduledOn: today)
+        let child = TodoTask(title: "步骤", parentId: stage.id, scheduledOn: today)
+        let earlier = TodoTask(title: "此前", scheduledOn: "2026-10-09")
+        let second = TodoTask(title: "第二件", scheduledOn: today)
+        let inbox = TodoTask(title: "待安排")
+        let future = TodoTask(title: "明天", scheduledOn: "2026-10-11")
+        let state = Workspace(tasks: [stage, child, earlier, second, inbox, future])
+        XCTAssertEqual(Set(WorkspaceRules.select(.today, in: state, today: today).map(\.id)), [child.id, second.id])
+        XCTAssertEqual(WorkspaceRules.select(.overdue, in: state, today: today).map(\.id), [earlier.id])
+        XCTAssertEqual(WorkspaceRules.select(.inbox, in: state, today: today).map(\.id), [inbox.id])
+        XCTAssertEqual(WorkspaceRules.select(.future, in: state, today: today).map(\.id), [future.id])
+        XCTAssertEqual(state.tasks.first { $0.id == earlier.id }?.scheduledOn, "2026-10-09")
+    }
+
+    func testRejectsInvalidDatesAndReversedRange() {
+        XCTAssertNil(LocalDay.date(from: "2026-02-30"))
+        XCTAssertNil(LocalDay.date(from: "2026-1-01"))
+        XCTAssertNotNil(LocalDay.date(from: "2028-02-29"))
+        XCTAssertThrowsError(try WorkspaceRules.upserting(TodoTask(title: "错误日期", scheduledOn: "2026-02-30"), in: Workspace()))
+        XCTAssertThrowsError(try WorkspaceRules.upserting(TodoTask(title: "日期倒置", startOn: "2026-10-11", dueOn: today), in: Workspace()))
+        XCTAssertThrowsError(try WorkspaceRules.upserting(TodoTask(title: "  \n "), in: Workspace()))
+    }
+
+    func testLocalDayUsesGregorianDateInSpecifiedTimeZone() throws {
+        let zone = try XCTUnwrap(TimeZone(secondsFromGMT: 8 * 3600))
+        let date = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-10-09T17:00:00Z"))
+        XCTAssertEqual(LocalDay.string(from: date, timeZone: zone), today)
+        XCTAssertEqual(LocalDay.string(from: try XCTUnwrap(LocalDay.date(from: today, timeZone: zone)), timeZone: zone), today)
+    }
+
+    func testStoredCalendarDateRemainsValidInATimeZoneThatSkippedTheDay() throws {
+        let apia = try XCTUnwrap(TimeZone(identifier: "Pacific/Apia"))
+        // Samoa skipped this local day, but the stored Gregorian date is still valid.
+        XCTAssertNil(LocalDay.date(from: "2011-12-30", timeZone: apia))
+        XCTAssertTrue(LocalDay.isValid("2011-12-30"))
+        let previousZone = NSTimeZone.default
+        NSTimeZone.default = apia
+        defer { NSTimeZone.default = previousZone }
+        let state = try WorkspaceRules.upserting(TodoTask(title: "历史安排", scheduledOn: "2011-12-30"), in: Workspace())
+        try WorkspaceRules.validate(state)
+        XCTAssertEqual(state.tasks.first?.scheduledOn, "2011-12-30")
+    }
+
+    func testOnlyAllowsOneLevelWithMatchingProject() throws {
+        let project = TodoProject(title: "学习")
+        let stage = TodoTask(title: "第一阶段", kind: .stage, projectId: project.id)
+        let child = TodoTask(title: "步骤", projectId: project.id, parentId: stage.id)
+        let state = Workspace(projects: [project], tasks: [stage, child])
+        XCTAssertThrowsError(try WorkspaceRules.upserting(TodoTask(title: "孙任务", projectId: project.id, parentId: child.id), in: state))
+        XCTAssertThrowsError(try WorkspaceRules.upserting(TodoTask(title: "错误归属", parentId: stage.id), in: state))
+        var changed = stage
+        changed.kind = .task
+        XCTAssertThrowsError(try WorkspaceRules.upserting(changed, in: state))
+        changed = stage
+        changed.projectId = nil
+        let moved = try WorkspaceRules.upserting(changed, in: state)
+        XCTAssertNil(moved.tasks.first { $0.id == child.id }?.projectId)
+    }
+
+    func testDoingChildDerivesDoingStageWithoutCompletingIt() throws {
+        let stage = TodoTask(title: "阶段", kind: .stage)
+        var child = TodoTask(title: "步骤", parentId: stage.id)
+        child.status = .doing
+        let state = try WorkspaceRules.upserting(child, in: Workspace(tasks: [stage]))
+        XCTAssertEqual(state.tasks.first { $0.id == stage.id }?.status, .doing)
+        XCTAssertEqual(WorkspaceRules.progress(of: stage.id, in: state).ratio, 0)
+    }
+
+    func testProjectMustFinishTasksAndBeRestoredBeforeUndo() throws {
+        var project = TodoProject(title: "项目")
+        let task = TodoTask(title: "待办", projectId: project.id)
+        var state = Workspace(projects: [project], tasks: [task])
+        project.status = .completed
+        XCTAssertThrowsError(try WorkspaceRules.upserting(project, in: state))
+        state = try WorkspaceRules.completing(task.id, done: true, in: state)
+        state = try WorkspaceRules.upserting(project, in: state)
+        XCTAssertThrowsError(try WorkspaceRules.completing(task.id, done: false, in: state))
+        XCTAssertThrowsError(try WorkspaceRules.upserting(TodoTask(title: "新待办", projectId: project.id), in: state))
+        project.status = .active
+        state = try WorkspaceRules.upserting(project, in: state)
+        state = try WorkspaceRules.completing(task.id, done: false, in: state)
+        XCTAssertEqual(state.tasks.first?.status, .todo)
+    }
+
+    func testPausedAndArchivedProjectsKeepTasks() throws {
+        var project = TodoProject(title: "项目")
+        let task = TodoTask(title: "任务", projectId: project.id)
+        var state = Workspace(projects: [project], tasks: [task])
+        for status in [ProjectStatus.paused, .archived, .active] {
+            project.status = status
+            state = try WorkspaceRules.upserting(project, in: state)
+            XCTAssertEqual(state.tasks, [task])
+        }
+    }
+
+    func testFileStorageRoundTripsAndRepositoryCommitsRevisionAfterSave() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let persistence = FileWorkspacePersistence(fileURL: directory.appendingPathComponent("workspace.json"))
+        let repository = WorkspaceRepository(persistence: persistence)
+        try repository.load()
+        XCTAssertTrue(repository.isReady)
+        XCTAssertTrue(repository.workspace.tasks.isEmpty)
+        let candidate = try WorkspaceRules.upserting(TodoTask(title: "保存", scheduledOn: today), in: repository.workspace)
+        try repository.commit(candidate)
+        XCTAssertEqual(repository.workspace.revision, 1)
+        let reopened = WorkspaceRepository(persistence: persistence)
+        try reopened.load()
+        XCTAssertEqual(reopened.workspace, repository.workspace)
+    }
+
+    func testFailedWriteLeavesSavedSnapshotAndFileIntact() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fileURL = directory.appendingPathComponent("workspace.json")
+        let disk = FileWorkspacePersistence(fileURL: fileURL)
+        let saved = Workspace(tasks: [TodoTask(title: "旧任务")])
+        try disk.save(saved)
+        let repository = WorkspaceRepository(persistence: RefusingWrites(disk: disk))
+        try repository.load()
+        let candidate = try WorkspaceRules.upserting(TodoTask(title: "新任务"), in: repository.workspace)
+        XCTAssertThrowsError(try repository.commit(candidate))
+        XCTAssertEqual(repository.workspace, saved)
+        XCTAssertEqual(try disk.load(), saved)
+    }
+
+    func testUnreadableSnapshotCannotBeReplacedByAnEmptyWorkspace() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let fileURL = directory.appendingPathComponent("workspace.json")
+        let broken = Data("{broken".utf8)
+        try broken.write(to: fileURL)
+        let repository = WorkspaceRepository(persistence: FileWorkspacePersistence(fileURL: fileURL))
+        XCTAssertThrowsError(try repository.load())
+        XCTAssertFalse(repository.isReady)
+        XCTAssertThrowsError(try repository.commit(Workspace()))
+        XCTAssertEqual(try Data(contentsOf: fileURL), broken)
+    }
+
+    func testValidationRejectsUnknownSchemaDuplicateIDsAndBrokenReferences() {
+        var state = Workspace(tasks: [TodoTask(title: "失效项目", projectId: "missing")])
+        XCTAssertThrowsError(try WorkspaceRules.validate(state))
+        state = Workspace()
+        state.schemaVersion = 2
+        XCTAssertThrowsError(try WorkspaceRules.validate(state))
+        let task = TodoTask(title: "重复")
+        state = Workspace(tasks: [task, task])
+        XCTAssertThrowsError(try WorkspaceRules.validate(state))
+    }
+
+    func testStoredStageStatusMustMatchChildren() {
+        var stage = TodoTask(title: "阶段", kind: .stage)
+        let child = TodoTask(title: "未完成步骤", parentId: stage.id)
+        stage.status = .done
+        stage.completedAt = "2026-10-10T00:00:00Z"
+        XCTAssertThrowsError(try WorkspaceRules.validate(Workspace(tasks: [stage, child])))
+    }
+
+    func testStoredCompletionTimestampMustAgreeWithStatus() {
+        var task = TodoTask(title: "错误记录")
+        task.completedAt = "2026-10-10T00:00:00Z"
+        XCTAssertThrowsError(try WorkspaceRules.validate(Workspace(tasks: [task])))
+        task.status = .done
+        task.completedAt = "not-a-time"
+        XCTAssertThrowsError(try WorkspaceRules.validate(Workspace(tasks: [task])))
+    }
+
+    func testRepositoryRejectsAnOlderCandidateWithoutReplacingFile() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let disk = FileWorkspacePersistence(fileURL: directory.appendingPathComponent("workspace.json"))
+        let repository = WorkspaceRepository(persistence: disk)
+        try repository.load()
+        let older = try WorkspaceRules.upserting(TodoTask(title: "旧草稿"), in: repository.workspace)
+        let latest = try WorkspaceRules.upserting(TodoTask(title: "已保存任务"), in: repository.workspace)
+        try repository.commit(latest)
+        XCTAssertThrowsError(try repository.commit(older))
+        XCTAssertEqual(repository.workspace.tasks.map(\.title), ["已保存任务"])
+        XCTAssertEqual(try disk.load(), repository.workspace)
+    }
+}
+
+private struct RefusingWrites: WorkspacePersistence {
+    let disk: FileWorkspacePersistence
+    func load() throws -> Workspace { try disk.load() }
+    func save(_ workspace: Workspace) throws { throw CocoaError(.fileWriteOutOfSpace) }
+}

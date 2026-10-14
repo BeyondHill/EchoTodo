@@ -1,0 +1,12 @@
+{
+  "name": "shishi-workspace",
+  "private": true,
+  "packageManager": "pnpm@11.21.0",
+  "scripts": {
+    "dev": "pnpm --filter focusisle dev",
+    "build": "pnpm --filter focusisle build",
+    "typecheck": "pnpm --filter focusisle typecheck",
+    "test:domain": "pnpm --filter focusisle test:domain",
+    "preview": "pnpm --filter focusisle preview"
+  }
+}

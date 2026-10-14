@@ -1,0 +1,10 @@
+import { createApp } from 'vue';
+import { createPinia } from 'pinia';
+import App from './App.vue';
+import { router } from './router.ts';
+import 'tdesign-vue-next/es/style/index.css';
+import './styles.css';
+import './sketch.css';
+import './focus.css';
+import './pet.css';
+createApp(App).use(createPinia()).use(router).mount('#app');

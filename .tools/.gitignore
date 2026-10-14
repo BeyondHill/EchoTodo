@@ -1,0 +1,5 @@
+*
+!.gitignore
+!*.ts
+!*.ps1
+!flutter-release.json

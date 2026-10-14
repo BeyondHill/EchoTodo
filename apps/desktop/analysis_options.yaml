@@ -1,0 +1,9 @@
+analyzer:
+  errors:
+    unused_import: error
+    unused_local_variable: error
+    dead_code: error
+  exclude:
+    - build/**
+    - windows/**
+    - macos/**

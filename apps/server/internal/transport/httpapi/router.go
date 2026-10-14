@@ -1,0 +1,112 @@
+package httpapi
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"shishi/server/internal/config"
+	identityapi "shishi/server/internal/modules/identity/api"
+	workspaceapi "shishi/server/internal/modules/workspace/api"
+	platformmetrics "shishi/server/internal/platform/metrics"
+	"shishi/server/internal/transport/httpapi/middleware"
+	"shishi/server/internal/transport/httpapi/response"
+)
+
+type ReadyCheck struct {
+	Name  string
+	Check func(context.Context) error
+}
+
+type RouterOptions struct {
+	App             config.AppConfig
+	HTTP            config.HTTPConfig
+	Logger          *slog.Logger
+	ReadyTimeout    time.Duration
+	ReadinessChecks []ReadyCheck
+	Metrics         *platformmetrics.Metrics
+	Identity        *identityapi.Handler
+	Workspace       *workspaceapi.Handler
+}
+
+func NewRouter(opts RouterOptions) (*gin.Engine, error) {
+	if opts.Logger == nil {
+		return nil, fmt.Errorf("http router logger is required")
+	}
+	if opts.ReadyTimeout <= 0 {
+		opts.ReadyTimeout = 2 * time.Second
+	}
+
+	gin.SetMode(gin.ReleaseMode)
+	router := gin.New()
+	router.HandleMethodNotAllowed = true
+	router.RedirectTrailingSlash = false
+	router.RedirectFixedPath = false
+
+	if err := router.SetTrustedProxies(opts.HTTP.TrustedProxies); err != nil {
+		return nil, fmt.Errorf("set trusted proxies: %w", err)
+	}
+
+	router.Use(
+		middleware.RequestID(opts.Logger),
+		middleware.Tracing(opts.App.Name),
+		middleware.Recovery(opts.Logger),
+		middleware.SecurityHeaders(),
+		middleware.CORS(opts.HTTP.CORS),
+		middleware.BodyLimit(opts.HTTP.MaxBodyBytes),
+		middleware.Metrics(opts.Metrics),
+		middleware.AccessLog(opts.Logger),
+	)
+
+	router.NoRoute(func(c *gin.Context) {
+		response.Error(c, response.NotFound())
+	})
+	router.NoMethod(func(c *gin.Context) {
+		response.Error(c, response.MethodNotAllowed())
+	})
+
+	if opts.Metrics != nil {
+		router.GET(opts.Metrics.Path(), gin.WrapH(opts.Metrics.Handler()))
+	}
+	router.GET("/health", func(c *gin.Context) {
+		response.OK(c, gin.H{"status": "ok"})
+	})
+	router.GET("/ready", readyHandler(opts.Logger, opts.ReadyTimeout, opts.ReadinessChecks))
+	if opts.Workspace != nil && opts.Identity == nil {
+		return nil, fmt.Errorf("workspace routes require identity")
+	}
+	if opts.Identity != nil {
+		v1 := router.Group("/api/v1")
+		opts.Identity.RegisterRoutes(v1)
+		if opts.Workspace != nil {
+			protected := v1.Group("")
+			protected.Use(opts.Identity.RequireIdentity())
+			opts.Workspace.RegisterRoutes(protected)
+		}
+	}
+
+	return router, nil
+}
+
+func readyHandler(logger *slog.Logger, timeout time.Duration, checks []ReadyCheck) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ctx, cancel := context.WithTimeout(c.Request.Context(), timeout)
+		defer cancel()
+
+		for _, check := range checks {
+			if check.Check == nil {
+				continue
+			}
+			if err := check.Check(ctx); err != nil {
+				logger.Warn("readiness check failed", "check", check.Name, "error", err)
+				response.Error(c, response.DependencyUnavailable(err))
+				return
+			}
+		}
+
+		response.OK(c, gin.H{"status": "ready"})
+	}
+}

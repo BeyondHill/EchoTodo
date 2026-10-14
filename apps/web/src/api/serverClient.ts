@@ -1,0 +1,136 @@
+import { readServerSnapshot, readServerWorkspace } from '../domain/serverWorkspace.ts';
+import type { ServerSnapshot, ServerWorkspace } from '../domain/serverWorkspace.ts';
+import type { WorkspaceChanges } from '../domain/workspaceChanges.ts';
+export interface User {id:string;username:string;nickname:string}
+export interface Tokens {accessToken:string;refreshToken:string;accessExpiresAt:string;refreshExpiresAt:string;tokenType:string}
+export interface Session {id:string;user:User;tokens:Tokens}
+export interface SessionStorage {read():Session|null;write(session:Session|null):void}
+export interface ClientOptions {baseURL:string;fetcher?:typeof fetch;storage:SessionStorage;lock?:<T>(work:()=>Promise<T>)=>Promise<T>;onSession?:(session:Session|null)=>void}
+export class ApiError extends Error {status:number;constructor(status:number,message:string){super(message);this.status=status;}}
+function readTokens(value:unknown):Tokens {
+  const t=value as Tokens;
+  if(!t || typeof t.accessToken!=='string' || !t.accessToken || typeof t.refreshToken!=='string' || !t.refreshToken || t.tokenType!=='Bearer' || !Number.isFinite(Date.parse(t.accessExpiresAt)) || !Number.isFinite(Date.parse(t.refreshExpiresAt)))throw new Error('登录响应格式无效，请重新登录');
+  return {accessToken:t.accessToken,refreshToken:t.refreshToken,tokenType:t.tokenType,accessExpiresAt:t.accessExpiresAt,refreshExpiresAt:t.refreshExpiresAt};
+}
+function readUser(value:unknown):User {
+  const u=value as User;
+  if(!u || typeof u.id!=='string' || !/^[1-9]\d*$/.test(u.id) || typeof u.username!=='string' || typeof u.nickname!=='string')throw new Error('账号资料格式无效，请重新登录');
+  return {id:u.id,username:u.username,nickname:u.nickname};
+}
+export function readSession(value:unknown):Session|null {
+  if(value===null)return null;
+  const s=value as Session;
+  if(!s || typeof s.id!=='string' || !s.id)throw new Error('登录缓存无法读取；本地任务未受影响');
+  return {id:s.id,user:readUser(s.user),tokens:readTokens(s.tokens)};
+}
+export function createServerClient(options:ClientOptions) {
+  const fetcher=options.fetcher ?? globalThis.fetch.bind(globalThis);
+  const base=options.baseURL.replace(/\/$/,'');
+  let chain:Promise<void>=Promise.resolve();
+  const invalidSessions=new Set<string>();
+  function serial<T>(work:()=>Promise<T>):Promise<T> {
+    const operation=chain.then(()=>options.lock?options.lock(work):work());
+    chain=operation.then(()=>{},()=>{});return operation;
+  }
+  function session():Session|null {
+    const current=options.storage.read();
+    return current && !invalidSessions.has(current.id)?current:null;
+  }
+  function persist(current:Session|null) {options.storage.write(current);options.onSession?.(current);}
+  function currentIs(current:Session):boolean {return options.storage.read()?.id===current.id;}
+  function accountChanged():ApiError {return new ApiError(401,'登录账号已发生变化，请重新操作；没有覆盖新会话');}
+  function invalidate(current:Session):boolean {
+    if(!currentIs(current))return false;
+    invalidSessions.add(current.id);persist(null);return true;
+  }
+  async function raw<T>(path:string,method='GET',body?:unknown,accessToken?:string):Promise<T> {
+    const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),12000);
+    let response:Response;
+    try {
+      response=await fetcher(base+path,{method,signal:controller.signal,credentials:'omit',cache:'no-store',headers:{...(body!==undefined?{'Content-Type':'application/json'}:{}),...(accessToken?{Authorization:`Bearer ${accessToken}`}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
+    } catch {throw new ApiError(0,'无法连接服务端或请求超时，请检查网络后重试；本地数据未改变');}
+    finally {clearTimeout(timeout);}
+    if(response.status===204)return undefined as T;
+    let envelope:{code?:number;message?:string;data?:T;details?:{field:string}[]};
+    try {envelope=await response.json();} catch {throw new ApiError(response.status,'服务端响应无法读取，请稍后重试');}
+    if(!response.ok || envelope?.code!==0) {
+      const conflictMessage=path==='/auth/register'?'用户名已被使用，请换一个用户名，或切换到登录':'云端已有更新，请重新查看云端版本并核对后操作；没有自动覆盖';
+      const message=response.status===409?conflictMessage:response.status===401?'登录已失效，请重新登录':response.status===429?'操作过于频繁，请稍后再试':envelope?.message || '服务端操作失败';
+      const fields=Array.isArray(envelope?.details)?envelope.details.map(d=>d.field).join('、'):'';
+      throw new ApiError(response.status,message+(fields?`（${fields}）`:''));
+    }
+    return envelope.data as T;
+  }
+  async function renew(current:Session):Promise<Session> {
+    if(!currentIs(current))throw accountChanged();
+    try {
+      if(Date.parse(current.tokens.refreshExpiresAt)<=Date.now())throw new Error('会话已过期');
+      const tokens=readTokens(await raw('/auth/refresh','POST',{refreshToken:current.tokens.refreshToken}));
+      if(!currentIs(current))throw accountChanged();
+      const updated={...current,tokens};persist(updated);return updated;
+    } catch(error) {
+      // A lost refresh response may already have rotated the token. Never replay it.
+      if(error instanceof ApiError && error.status===401 && !currentIs(current))throw error;
+      invalidate(current);throw new ApiError(401,'会话续期未完成，请重新登录；本地数据未改变');
+    }
+  }
+  function authenticated<T>(work:(current:Session)=>Promise<T>,expectedSessionId?:string):Promise<T> {
+    const expected=expectedSessionId ?? session()?.id;
+    return serial(async()=>{
+      const current=session();
+      if(!current)throw new ApiError(401,'请先登录账号');
+      if(current.id!==expected) {options.onSession?.(current);throw new ApiError(401,'登录账号已发生变化，请重新操作');}
+      options.onSession?.(current);return work(current);
+    });
+  }
+  async function send<T>(current:Session,path:string,method='GET',body?:unknown):Promise<T> {
+    let refreshed=false;
+    if(Date.parse(current.tokens.accessExpiresAt)<=Date.now()+30000) {current=await renew(current);refreshed=true;}
+    try {
+      const result=await raw<T>(path,method,body,current.tokens.accessToken);
+      if(!currentIs(current))throw accountChanged();
+      return result;
+    }
+    catch(error) {
+      if(!(error instanceof ApiError) || error.status!==401)throw error;
+      if(!refreshed) {
+        current=await renew(current);
+        try {
+          const result=await raw<T>(path,method,body,current.tokens.accessToken);
+          if(!currentIs(current))throw accountChanged();
+          return result;
+        }
+        catch(retryError) {if(retryError instanceof ApiError && retryError.status===401)invalidate(current);throw retryError;}
+      }
+      invalidate(current);throw error;
+    }
+  }
+  const importWorkspace=(workspace:ServerWorkspace,revision=0,expectedSessionId?:string):Promise<ServerSnapshot>=>authenticated(async s=>{
+    if(revision!==0)throw new Error('整体导入仅用于首次初始化，云端版本必须为 0');
+    const candidate=readServerWorkspace(workspace);
+    return readServerSnapshot(await send(s,'/workspace/import','POST',{expectedServerRevision:0,workspace:candidate}));
+  },expectedSessionId);
+  return {
+    session,
+    register:async (input:{username:string;password:string;nickname:string}):Promise<void>=>{await raw('/auth/register','POST',input);},
+    login:(input:{username:string;password:string}):Promise<void>=>serial(async()=>{
+      const tokens=readTokens(await raw('/auth/login','POST',input));
+      const user=readUser(await raw('/users/me','GET',undefined,tokens.accessToken));
+      persist({id:crypto.randomUUID(),user,tokens});
+    }),
+    restore:async ():Promise<void>=>{
+      const current=session();options.onSession?.(current);if(!current)return;
+      await authenticated(async s=>{
+        const user=readUser(await send(s,'/users/me'));
+        const latest=session();
+        if(!latest || latest.id!==s.id)throw accountChanged();
+        persist({...latest,user});
+      },current.id);
+    },
+    logout:(expectedSessionId?:string):Promise<void>=>authenticated(async s=>{await send(s,'/auth/logout','POST');invalidate(s);},expectedSessionId),
+    getWorkspace:(expectedSessionId?:string):Promise<ServerSnapshot>=>authenticated(async s=>readServerSnapshot(await send(s,'/workspace')),expectedSessionId),
+    importWorkspace,
+    saveWorkspace:importWorkspace,
+    applyWorkspaceChanges:(changes:WorkspaceChanges,expectedSessionId?:string):Promise<ServerSnapshot>=>authenticated(async s=>readServerSnapshot(await send(s,'/workspace/changes','POST',changes)),expectedSessionId),
+  };
+}

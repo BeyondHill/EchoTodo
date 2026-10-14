@@ -1,0 +1,442 @@
+import 'package:flutter/material.dart';
+import '../domain/models.dart';
+import '../domain/workspace_rules.dart';
+import '../state/workspace_controller.dart';
+import 'note_dialog.dart';
+import 'journal_theme.dart';
+import 'sketch_art.dart';
+
+class TaskEditor extends StatefulWidget {
+  final WorkspaceController controller;
+  final TodoTask? task, parent;
+  final String? projectId, scheduledOn;
+  const TaskEditor({
+    super.key,
+    required this.controller,
+    this.task,
+    this.parent,
+    this.projectId,
+    this.scheduledOn,
+  });
+  @override
+  State<TaskEditor> createState() => _TaskEditorState();
+}
+
+class _TaskEditorState extends State<TaskEditor> {
+  late final TodoTask _original;
+  late final TextEditingController _title, _description, _nextStep;
+  late String _kind, _status, _category;
+  late bool _important, _urgent;
+  String? _projectId, _scheduledOn, _startOn, _dueOn, _error;
+  bool get _hasChildren =>
+      widget.controller.state.tasks.any((t) => t.parentId == _original.id);
+  bool get _isChild => _original.parentId != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _original =
+        widget.task ??
+        TodoTask(
+          id: newId(),
+          title: '',
+          projectId: widget.parent?.projectId ?? widget.projectId,
+          parentId: widget.parent?.id,
+          scheduledOn: widget.scheduledOn,
+        );
+    _title = TextEditingController(text: _original.title);
+    _description = TextEditingController(text: _original.description);
+    _nextStep = TextEditingController(text: _original.nextStep);
+    _kind = _original.kind;
+    _status = _original.status;
+    _category = _original.category;
+    _important = _original.important;
+    _urgent = _original.urgent;
+    _projectId = _original.projectId;
+    _scheduledOn = _original.scheduledOn;
+    _startOn = _original.startOn;
+    _dueOn = _original.dueOn;
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _description.dispose();
+    _nextStep.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final now = DateTime.now();
+    final draft = _original.copyWith(
+      title: _title.text,
+      description: _description.text,
+      nextStep: _nextStep.text,
+      kind: _kind,
+      status: _status,
+      category: _category,
+      important: _important,
+      urgent: _urgent,
+      projectId: _projectId,
+      scheduledOn: _scheduledOn,
+      startOn: _startOn,
+      dueOn: _dueOn,
+      completedAt: _status == 'done'
+          ? _original.completedAt ?? now.toUtc().toIso8601String()
+          : null,
+    );
+    final saved = await widget.controller.mutate(
+      (state) => WorkspaceRules.upsertTask(state, draft, now),
+    );
+    if (!mounted) return;
+    if (saved) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _error = widget.controller.error);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.controller,
+    builder: (context, _) {
+      final busy = widget.controller.saving || widget.controller.closing;
+      return PopScope(
+        canPop: !busy,
+        child: NoteDialog(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: 540,
+              maxHeight: MediaQuery.sizeOf(context).height - 48,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const SketchArt(kind: 'sprout', width: 50),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              '事情便签',
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: Journal.muted,
+                                letterSpacing: 1,
+                              ),
+                            ),
+                            Text(
+                              widget.task != null
+                                  ? '编辑任务'
+                                  : _isChild
+                                  ? '添加子任务'
+                                  : '记一件事',
+                              style: Theme.of(context).textTheme.headlineSmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextField(
+                            controller: _title,
+                            autofocus: true,
+                            enabled: !busy,
+                            maxLength: 200,
+                            decoration: const InputDecoration(
+                              labelText: '任务标题',
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _nextStep,
+                            enabled: !busy,
+                            maxLength: 500,
+                            decoration: const InputDecoration(
+                              labelText: '下一步',
+                              hintText: '下次从哪里继续？',
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _description,
+                            enabled: !busy,
+                            minLines: 2,
+                            maxLines: 5,
+                            decoration: const InputDecoration(labelText: '说明'),
+                          ),
+                          const SizedBox(height: 18),
+                          if (_isChild)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 16),
+                              child: Text(
+                                '总任务：${widget.controller.state.task(_original.parentId!)?.title ?? ''}',
+                              ),
+                            ),
+                          DropdownButtonFormField<String>(
+                            initialValue: _projectId ?? '',
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: '所属项目',
+                            ),
+                            items: [
+                              const DropdownMenuItem(
+                                value: '',
+                                child: Text('个人待办'),
+                              ),
+                              ...widget.controller.state.projects.map(
+                                (p) => DropdownMenuItem(
+                                  value: p.id,
+                                  child: Text(
+                                    '${p.title}${p.status == 'archived'
+                                        ? '（已归档）'
+                                        : p.status == 'completed'
+                                        ? '（已完成）'
+                                        : ''}',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            onChanged: busy || _isChild
+                                ? null
+                                : (v) => setState(
+                                    () => _projectId = v == '' ? null : v,
+                                  ),
+                          ),
+                          const SizedBox(height: 16),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: DropdownButtonFormField<String>(
+                                  initialValue: _kind,
+                                  decoration: const InputDecoration(
+                                    labelText: '类型',
+                                  ),
+                                  items: const [
+                                    DropdownMenuItem(
+                                      value: 'task',
+                                      child: Text('普通任务'),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'stage',
+                                      child: Text('总任务'),
+                                    ),
+                                  ],
+                                  onChanged: busy || _isChild || _hasChildren
+                                      ? null
+                                      : (v) => setState(() => _kind = v!),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: DropdownButtonFormField<String>(
+                                  initialValue: _status,
+                                  decoration: const InputDecoration(
+                                    labelText: '状态',
+                                  ),
+                                  items: const [
+                                    DropdownMenuItem(
+                                      value: 'todo',
+                                      child: Text('待办'),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'doing',
+                                      child: Text('进行中'),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'done',
+                                      child: Text('已完成'),
+                                    ),
+                                  ],
+                                  onChanged: busy || _hasChildren
+                                      ? null
+                                      : (v) => setState(() => _status = v!),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (_hasChildren)
+                            const Padding(
+                              padding: EdgeInsets.only(top: 8),
+                              child: Text('总任务状态由子任务进度决定。'),
+                            ),
+                          const SizedBox(height: 16),
+                          DropdownButtonFormField<String>(
+                            initialValue: _category,
+                            decoration: const InputDecoration(
+                              labelText: '活动类型',
+                            ),
+                            items: const [
+                              DropdownMenuItem(
+                                value: 'work',
+                                child: Text('工作'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'study',
+                                child: Text('学习'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'life',
+                                child: Text('生活'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'entertainment',
+                                child: Text('娱乐'),
+                              ),
+                            ],
+                            onChanged: busy
+                                ? null
+                                : (v) => setState(() => _category = v!),
+                          ),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 12,
+                            children: [
+                              FilterChip(
+                                label: const Text('重要'),
+                                selected: _important,
+                                onSelected: busy
+                                    ? null
+                                    : (v) => setState(() => _important = v),
+                              ),
+                              FilterChip(
+                                label: const Text('紧急'),
+                                selected: _urgent,
+                                onSelected: busy
+                                    ? null
+                                    : (v) => setState(() => _urgent = v),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          DateField(
+                            label: '安排日期',
+                            value: _scheduledOn,
+                            enabled: !busy,
+                            onChanged: (v) => setState(() => _scheduledOn = v),
+                          ),
+                          const SizedBox(height: 8),
+                          DateField(
+                            label: '开始日期',
+                            value: _startOn,
+                            enabled: !busy,
+                            lastDay: _dueOn,
+                            onChanged: (v) => setState(() => _startOn = v),
+                          ),
+                          const SizedBox(height: 8),
+                          DateField(
+                            label: '截止日期',
+                            value: _dueOn,
+                            enabled: !busy,
+                            firstDay: _startOn,
+                            onChanged: (v) => setState(() => _dueOn = v),
+                          ),
+                          if (_error != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 16),
+                              child: Text(
+                                _error!,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  const DashedRule(),
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: busy
+                            ? null
+                            : () => Navigator.of(context).pop(),
+                        child: const Text('取消'),
+                      ),
+                      const SizedBox(width: 12),
+                      FilledButton(
+                        onPressed: busy ? null : _save,
+                        child: Text(busy ? '正在保存…' : '保存'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class DateField extends StatelessWidget {
+  final String label;
+  final String? value, firstDay, lastDay;
+  final bool enabled;
+  final ValueChanged<String?> onChanged;
+  const DateField({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    this.enabled = true,
+    this.firstDay,
+    this.lastDay,
+  });
+  Future<void> _pick(BuildContext context) async {
+    final first = firstDay == null ? DateTime(1) : DateTime.parse(firstDay!);
+    final last = lastDay == null
+        ? DateTime(9999, 12, 31)
+        : DateTime.parse(lastDay!);
+    var initial = value == null ? DateTime.now() : DateTime.parse(value!);
+    if (initial.isBefore(first)) initial = first;
+    if (initial.isAfter(last)) initial = last;
+    final day = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: first,
+      lastDate: last,
+      helpText: label,
+    );
+    if (day != null) onChanged(localDay(day));
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: OutlinedButton(
+          onPressed: enabled ? () => _pick(context) : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text('$label：${value ?? '未设置'}'),
+          ),
+        ),
+      ),
+      if (value != null)
+        IconButton(
+          tooltip: '清空$label',
+          onPressed: enabled ? () => onChanged(null) : null,
+          icon: const Icon(Icons.close, size: 18),
+        ),
+    ],
+  );
+}

@@ -1,0 +1,16 @@
+.git
+.cache
+.tmp
+bin
+coverage.out
+*.test
+.env
+.env.*
+!.env.example
+configs/config.local.yaml
+configs/config.*.local.yaml
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx

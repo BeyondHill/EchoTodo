@@ -1,0 +1,23 @@
+/* Companion feedback stays secondary to tasks and the timer. */
+.pet-avatar {width:var(--pet-size,112px);height:var(--pet-size,112px);flex-shrink:0;display:grid;place-items:center;}
+.pet-sprite {width:100%;height:100%;object-fit:contain;transform-origin:50% 91%;user-select:none;}
+.pet-idle {animation:pet-breathe 5s ease-in-out infinite;}
+.pet-happy,.pet-celebrate {animation:pet-arrive .65s ease-out 1;}
+@keyframes pet-breathe {0%,100%{transform:scale(1);}50%{transform:scale(1.01);}}
+@keyframes pet-arrive {0%,100%{transform:translateY(0);}40%{transform:translateY(-5px);}70%{transform:translateY(1px);}}
+.pet-still .pet-sprite,.reduce-motion .pet-sprite {animation:none;transition:none;}
+@media(prefers-reduced-motion:reduce){.pet-sprite{animation:none;transition:none;}}
+.pet-image-fallback {font-size:12px;color:var(--muted);text-align:center;}
+.pet-companion {display:flex;align-items:center;gap:8px;padding:12px 0 18px;border-bottom:1px dashed var(--line);min-height:143px;}
+.pet-name {font-family:var(--font-journal);font-size:18px;color:var(--ink);}
+.pet-companion-copy {min-width:0;}.pet-companion-copy p {font-size:12px;line-height:1.8;color:var(--muted);margin-top:8px;}
+.pet-page {max-width:850px;}.pet-paper {display:flex;flex-direction:column;align-items:center;padding:28px 20px;background:var(--paper);border:1px solid var(--line);border-radius:12px;}
+.pet-state-label {font-size:12px;color:var(--muted);}.pet-main-message {font-family:var(--font-journal);font-size:22px;line-height:1.6;text-align:center;min-height:36px;margin:8px 0;}
+.pet-preview-note {font-size:12px;color:var(--muted);line-height:1.8;text-align:center;}.pet-actions {display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:20px 0 8px;}
+.pet-preview-controls {margin:28px 0;}.pet-preview-controls h2 {font-family:var(--font-journal);font-size:20px;margin-bottom:14px;}.pet-preview-controls .t-radio-group {display:flex;flex-wrap:wrap;gap:5px;}.pet-preview-controls .t-radio-button {border-radius:5px!important;border:1px solid var(--line)!important;}.pet-preview-controls p {font-size:12px;margin-top:14px;line-height:1.8;}
+.sketch-shell .pet-nav {margin-top:18px;}.daily-project-list {display:grid;gap:0;margin-top:14px;}.daily-project-item {display:grid;gap:6px;padding:12px 0;border-bottom:1px solid var(--line);min-width:0;}.daily-project-item strong {font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.daily-project-item small {color:var(--muted);font-size:11px;}
+.project-status-mark {font-size:12px;padding:8px 12px;border-radius:7px;background:var(--accent-soft);white-space:nowrap;}
+.sketch-workspace.daily-page.priority-page .daily-rail {display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px;}.sketch-workspace.daily-page.priority-page .pet-companion {border:0;}
+@media(max-width:950px){.sketch-workspace.daily-page.priority-page .daily-rail {grid-template-columns:1fr 1fr;}.sketch-workspace .daily-rail .pet-companion{grid-column:1/-1;grid-row:auto;justify-content:flex-start;}.sketch-workspace .daily-rail .daily-progress{grid-column:1;grid-row:auto;}.sketch-workspace .daily-rail .daily-projects{grid-column:2;grid-row:auto;}.pet-companion {min-height:130px;}}
+@media(max-width:700px){.sketch-shell .pet-nav{margin:0;justify-content:flex-start;min-height:32px;padding:4px 0;}}
+@media(max-width:600px){.sketch-workspace.daily-page .daily-rail,.sketch-workspace.daily-page.priority-page .daily-rail {grid-template-columns:minmax(0,1fr);}.sketch-workspace .daily-rail .daily-progress,.sketch-workspace .daily-rail .daily-projects{grid-column:1;grid-row:auto;}.pet-paper {padding:20px 14px;}.pet-main-message {font-size:20px;}.pet-preview-controls .t-radio-button {font-size:12px;}.project-journal{gap:14px;}.pet-preview-note{min-height:44px;}}

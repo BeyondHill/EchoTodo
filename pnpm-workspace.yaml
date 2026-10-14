@@ -1,0 +1,6 @@
+packages:
+  - apps/*
+
+# pnpm 11 默认阻止依赖安装脚本；Vite 构建需要 esbuild 的平台二进制。
+allowBuilds:
+  esbuild: true

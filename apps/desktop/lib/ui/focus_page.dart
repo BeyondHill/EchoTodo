@@ -1,0 +1,515 @@
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import 'journal_theme.dart';
+import 'journal_widgets.dart';
+import '../domain/models.dart';
+import '../domain/focus.dart';
+import '../state/workspace_controller.dart';
+
+class FocusPage extends StatefulWidget {
+  final WorkspaceController controller;
+  const FocusPage({super.key, required this.controller});
+  @override
+  State<FocusPage> createState() => _FocusPageState();
+}
+
+class _FocusPageState extends State<FocusPage> {
+  String _mode = 'focus';
+  String? _taskId;
+  String _duration(int ms) {
+    final seconds = (ms / 1000).ceil();
+    return '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _settings() async {
+    final focus = widget.controller.focus;
+    final work = TextEditingController(text: '${focus.state.focusMinutes}');
+    final rest = TextEditingController(text: '${focus.state.breakMinutes}');
+    final form = GlobalKey<FormState>();
+    final values = await showDialog<(int, int)>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('自己的节奏'),
+        content: SizedBox(
+          width: 320,
+          child: Form(
+            key: form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: work,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: '专注时长（1–180 分钟）',
+                  ),
+                  validator: (s) {
+                    final n = int.tryParse(s ?? '');
+                    return n == null || n < 1 || n > 180
+                        ? '请输入 1–180 的整数'
+                        : null;
+                  },
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: rest,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: '休息时长（1–60 分钟）'),
+                  validator: (s) {
+                    final n = int.tryParse(s ?? '');
+                    return n == null || n < 1 || n > 60 ? '请输入 1–60 的整数' : null;
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate())
+                Navigator.pop(context, (
+                  int.parse(work.text),
+                  int.parse(rest.text),
+                ));
+            },
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    work.dispose();
+    rest.dispose();
+    if (values != null && mounted) await focus.settings(values.$1, values.$2);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final focus = widget.controller.focus;
+    return ListenableBuilder(
+      listenable: focus,
+      builder: (context, _) {
+        final state = focus.state, session = focus.state.session;
+        final active = state.active;
+        final mode = active ? session!.mode : _mode;
+        final busy =
+            focus.loading ||
+            focus.saving ||
+            focus.closing ||
+            !focus.ready ||
+            widget.controller.closing;
+        final parents = widget.controller.state.tasks
+            .map((t) => t.parentId)
+            .whereType<String>()
+            .toSet();
+        final tasks = widget.controller.state.tasks
+            .where((t) => t.status != 'done' && !parents.contains(t.id))
+            .toList();
+        final selected = tasks.where((t) => t.id == _taskId).firstOrNull;
+        final records = state.records
+            .where(
+              (r) => localDay(r.completedAt.toLocal()) == localDay(focus.now()),
+            )
+            .toList();
+        final minutes =
+            (records.fold(0, (sum, r) => sum + r.durationMs) / 60000).round();
+        final previous = state.records.reversed
+            .where(
+              (r) => localDay(r.completedAt.toLocal()) != localDay(focus.now()),
+            )
+            .take(30)
+            .toList();
+        final display = session != null && (active || session.mode == mode)
+            ? session.mode == 'countup'
+                  ? session.elapsed(focus.now())
+                  : session.remaining(focus.now())
+            : mode == 'countup'
+            ? 0
+            : (mode == 'break' ? state.breakMinutes : state.focusMinutes) *
+                  60000;
+        final progress =
+            session != null && session.mode == mode && mode != 'countup'
+            ? (session.elapsed(focus.now()) / session.durationMs).clamp(
+                0.0,
+                1.0,
+              )
+            : 0.0;
+        final paper = Paper(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            children: [
+              ViewSwitch(
+                options: const {
+                  'focus': '倒计时',
+                  'countup': '正计时',
+                  'break': '短休息',
+                },
+                value: mode,
+                enabled: !busy && !active,
+                onChanged: (value) => setState(() => _mode = value),
+              ),
+              const SizedBox(height: 25),
+              if (!active && mode != 'break')
+                DropdownButtonFormField<String>(
+                  key: ValueKey('focus-task-${selected?.id ?? "free"}'),
+                  initialValue: selected?.id ?? '',
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: '这轮准备做什么'),
+                  items: [
+                    const DropdownMenuItem(
+                      value: '',
+                      child: Text('不关联任务 · 独立专注'),
+                    ),
+                    for (final task in tasks)
+                      DropdownMenuItem(
+                        value: task.id,
+                        child: Text(
+                          task.title,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: busy
+                      ? null
+                      : (id) => setState(() => _taskId = id == '' ? null : id),
+                )
+              else
+                Column(
+                  children: [
+                    Text(
+                      mode == 'break' ? '留一点空白' : '正在做的事',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Journal.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      mode == 'break' ? '喝口水，活动一下' : session?.title ?? '独立专注',
+                      style: const TextStyle(fontSize: 16),
+                    ),
+                  ],
+                ),
+              const SizedBox(height: 25),
+              LayoutBuilder(
+                builder: (context, box) => SizedBox(
+                  width: math.min(280, box.maxWidth),
+                  height: math.min(280, box.maxWidth),
+                  child: CustomPaint(
+                    painter: _DialPainter(progress, mode == 'break'),
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _duration(display),
+                            key: const Key('focus-time'),
+                            style: const TextStyle(
+                              fontSize: 60,
+                              fontWeight: FontWeight.w500,
+                              letterSpacing: -2,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            session?.status == 'paused'
+                                ? '已暂停'
+                                : session?.status == 'completed' &&
+                                      session?.mode == mode
+                                ? '这一轮已结束'
+                                : active
+                                ? '只做眼前这一件事'
+                                : '准备好了，就开始吧。',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Journal.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 25),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  if (!active)
+                    FilledButton(
+                      key: const Key('focus-start'),
+                      onPressed: busy
+                          ? null
+                          : () => focus.start(mode, task: selected),
+                      child: Text(
+                        mode == 'break'
+                            ? '开始休息'
+                            : mode == 'countup'
+                            ? '开始正计时'
+                            : '开始专注',
+                      ),
+                    ),
+                  if (active) ...[
+                    FilledButton(
+                      key: const Key('focus-pause'),
+                      onPressed: busy
+                          ? null
+                          : () => session!.status == 'running'
+                                ? focus.pause()
+                                : focus.resume(),
+                      child: Text(session!.status == 'running' ? '暂停' : '继续'),
+                    ),
+                    OutlinedButton(
+                      key: const Key('focus-stop'),
+                      onPressed: busy ? null : () => focus.stop(),
+                      child: const Text('结束这一轮'),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                '切换页面继续计时，重启可恢复。退出应用后没有系统提醒。',
+                style: TextStyle(fontSize: 11, color: Journal.muted),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        );
+        final side = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Paper(
+              color: const Color(0xfff1f4e9),
+              border: const Color(0xffd8dbce),
+              shadow: false,
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('今天的计时', style: Journal.heading(20)),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${records.length}',
+                              style: const TextStyle(
+                                fontSize: 32,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            const Text(
+                              '计时记录',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Journal.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '$minutes',
+                              style: const TextStyle(
+                                fontSize: 32,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            const Text(
+                              '累计分钟',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Journal.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    '倒计时到时、正计时结束后计入记录；娱乐提前结束也记录实际时长。',
+                    style: TextStyle(fontSize: 11, color: Journal.muted),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 22),
+            Paper(
+              color: Colors.white,
+              border: const Color(0xffd8dbce),
+              shadow: false,
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('自己的节奏', style: Journal.heading(20)),
+                  const SizedBox(height: 18),
+                  const Text('专注时长（分钟）', style: TextStyle(fontSize: 12)),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${state.focusMinutes}',
+                    style: const TextStyle(fontSize: 22),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text('休息时长（分钟）', style: TextStyle(fontSize: 12)),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${state.breakMinutes}',
+                    style: const TextStyle(fontSize: 22),
+                  ),
+                  const SizedBox(height: 16),
+                  OutlinedButton(
+                    onPressed: busy || active ? null : _settings,
+                    child: const Text('调整时长'),
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    active ? '本轮进行中，结束后可调整时长。' : '下一轮使用保存的时长，不会自动连开。',
+                    style: const TextStyle(fontSize: 11, color: Journal.muted),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+        return ListView(
+          children: [
+            if (focus.error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 20),
+                child: Paper(
+                  color: const Color(0xfffff2eb),
+                  border: const Color(0xffdfbcaa),
+                  shadow: false,
+                  child: Wrap(
+                    spacing: 12,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(focus.error!),
+                      TextButton(
+                        onPressed: focus.loading || focus.saving
+                            ? null
+                            : focus.retry,
+                        child: Text(focus.ready ? '重试保存' : '重试读取'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            if (!focus.ready)
+              const Text('专注数据暂时无法读取，原记录未覆盖。')
+            else ...[
+              LayoutBuilder(
+                builder: (context, box) => box.maxWidth > 800
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: paper),
+                          const SizedBox(width: 28),
+                          SizedBox(width: 285, child: side),
+                        ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [paper, const SizedBox(height: 22), side],
+                      ),
+              ),
+              const SizedBox(height: 30),
+              SectionHeading('今日记录', note: localDay(focus.now())),
+              const SizedBox(height: 18),
+              if (records.isEmpty)
+                const Text(
+                  '还没有完成的专注轮次，先从一件小事开始。',
+                  style: TextStyle(fontSize: 12, color: Journal.muted),
+                ),
+              for (final record in records.reversed) _recordRow(record),
+              if (previous.isNotEmpty) ...[
+                const SizedBox(height: 22),
+                const SectionHeading('此前记录', note: '最近 30 条'),
+                const SizedBox(height: 18),
+                for (final record in previous)
+                  _recordRow(record, showDate: true),
+              ],
+              const SizedBox(height: 20),
+              const Text(
+                '计时不代表持续投入，也不会自动勾选任务。正计时暂停期间不累计时长。',
+                style: TextStyle(fontSize: 11, color: Journal.muted),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _recordRow(FocusRecord record, {bool showDate = false}) {
+    final local = record.completedAt.toLocal();
+    final time =
+        '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 15),
+          child: Row(
+            children: [
+              const Text('✓', style: TextStyle(color: Color(0xff687850))),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(record.title, style: const TextStyle(fontSize: 12)),
+              ),
+              const SizedBox(width: 14),
+              Text(
+                '${(record.durationMs / 60000).round()} 分钟',
+                style: const TextStyle(fontSize: 12),
+              ),
+              const SizedBox(width: 14),
+              Text(
+                showDate ? '${localDay(local)} $time' : time,
+                style: const TextStyle(fontSize: 12, color: Journal.muted),
+              ),
+            ],
+          ),
+        ),
+        const DashedRule(),
+      ],
+    );
+  }
+}
+
+class _DialPainter extends CustomPainter {
+  final double progress;
+  final bool rest;
+  const _DialPainter(this.progress, this.rest);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Rect.fromLTWH(4, 4, size.width - 8, size.height - 8);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 7
+      ..color = const Color(0xffe6e5d8);
+    canvas.drawOval(rect, paint);
+    paint.color = rest ? const Color(0xffa38d67) : const Color(0xff78816a);
+    canvas.drawArc(rect, -math.pi / 2, math.pi * 2 * progress, false, paint);
+  }
+
+  @override
+  bool shouldRepaint(_DialPainter old) =>
+      progress != old.progress || rest != old.rest;
+}

@@ -1,0 +1,49 @@
+import SwiftUI
+import UIKit
+
+@main
+@MainActor
+struct ShishiApp: App {
+    @StateObject private var store = WorkspaceStore()
+
+    var body: some Scene {
+        WindowGroup {
+            Group {
+                if store.isReady {
+                    TabView {
+                        TodayView()
+                            .tabItem { Label("今天", systemImage: "sun.max") }
+                        TasksView()
+                            .tabItem { Label("任务", systemImage: "checklist") }
+                        ProjectsView()
+                            .tabItem { Label("项目", systemImage: "folder") }
+                    }
+                } else {
+                    ContentUnavailableView {
+                        Label("暂时无法读取本地数据", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(store.loadError ?? "请重试打开你的任务清单。")
+                    } actions: {
+                        Button("重试读取") { store.reload() }
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
+            }
+            .environmentObject(store)
+            .environment(\.locale, Locale(identifier: "zh_CN"))
+            .tint(NotebookTheme.accent)
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                // TimelineView recalculates date-based lists when the app becomes active.
+                if store.isReady { store.refreshDate() }
+            }
+            .alert("修改尚未保存", isPresented: Binding(
+                get: { store.operationError != nil },
+                set: { if !$0 { store.operationError = nil } }
+            )) {
+                Button("知道了", role: .cancel) { store.operationError = nil }
+            } message: {
+                Text(store.operationError ?? "")
+            }
+        }
+    }
+}

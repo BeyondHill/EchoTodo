@@ -1,0 +1,74 @@
+# Taskloom iOS 客户端（首版代码，待 Mac 验证）
+
+推荐使用 Swift + SwiftUI，最低 iOS 17；首版提供任务、项目、总任务和一级子任务管理，在设备本地保存，不接云同步或第三方依赖。
+
+- [技术栈与技术方案](../../docs/superpowers/specs/2026-10-10-ios-technical-design.md)
+- [首版实施计划](../../docs/superpowers/plans/2026-10-10-ios-local-mvp.md)
+
+已提供 SwiftUI 界面、核心规则、本地保存、Xcode 工程、共享 scheme 和应用图标。画风延续 Web 的轻手绘手帐风：炭黑线条、奶油黄与草绿、虚线清单、便签卡片与原有小芽伙伴。
+
+**当前 Windows 环境没有 Swift/Xcode，代码尚未通过 Swift 编译、XCTest 或模拟器验证。不要把工程配置静态检查视为 iOS 编译通过。**
+
+## 本轮范围
+
+- 今天及此前未完成；全部、待安排、未来、已完成清单；快速添加。
+- 标题、说明、下一步、活动类型、重要/紧急、安排/开始/截止日期和进行中状态。
+- 完成与撤回；总任务和一级子任务，状态与进度派生。
+- 项目创建、编辑、暂歇、完成、归档和恢复。
+- 本地文件原子保存；成功后更新展示，失败保留草稿，读取错误禁止覆盖。
+- 任务行与快速添加按钮按压反馈、完成勾选与进度过渡；遵循系统及应用减少动画设置。
+- 完成保存成功后轻震动、可选完成音效；“今天”页左上角进入交互设置，音效默认关闭，可试听。
+
+首版暂不包含番茄钟、通知、四象限、月历、备份导入导出、账号或云同步。用户已移除小岛功能，本轮及后续迁移计划不开发小岛。
+
+## 在 Mac 打开运行
+
+1. 使用支持 iOS 17 / Swift 5.9 或更新版本的 Xcode；macOS 和真机系统须与所选 Xcode 兼容。
+2. 从仓库根目录执行 `open apps/apple/Shishi.xcodeproj`。
+3. 选择 **Shishi** scheme、iPhone 模拟器，按 **⌘R** 编译运行。
+4. 真机运行前在 target 的 **Signing & Capabilities** 选择自己的 **Team**，把 `com.example.shishi` 改为自己的唯一 Bundle Identifier。模拟器不需要开发 Team。
+
+应用 target 编译 `Shishi/` 和 `Sources/ShishiCore/` 的源码。Swift Package 单独编译核心规则用于测试；Xcode 应用 scheme 中没有测试 target，⌘U 不会执行下面的核心测试。
+
+## 核心测试
+
+在具备 Swift 5.9+ 的 Mac 上，从仓库根目录运行，覆盖本轮完成/撤回、日期、一级关系、视图、项目限制及本地文件保存边界：
+
+```bash
+swift test --package-path apps/apple
+```
+
+该命令只测试 Foundation 核心规则和本地存储，不会编译 SwiftUI 应用。当前 Windows 环境没有 Swift/Xcode，不能执行这些测试。
+
+也可以执行本轮的核心测试及一次模拟器 Debug 编译，不安装依赖、不签名、不启动 App：
+
+```bash
+bash apps/apple/scripts/check-ios.sh
+```
+
+若 `xcodebuild` 指向 Command Line Tools 而非完整 Xcode，在 Xcode 的 Settings → Locations 中选择已安装 Xcode 的 Command Line Tools 后再运行。
+
+## Windows 可执行检查
+
+```powershell
+python apps/apple/scripts/check_project.py
+```
+
+检查 `.pbxproj` 格式与对象引用、源文件 target membership、scheme、Info.plist 和图标文件。只用 Python 标准库，不验证 Swift 语法或 UI 行为。
+
+## Mac 上的最小人工检查
+
+1. 创建两件今天的任务和一件待安排任务，修改日期与下一步，完成后撤回。
+2. 创建项目及跨天总任务，添加两个子任务；完成、撤回步骤后检查父任务状态与进度。
+3. 在父任务详情修改标题或项目后点击“保存并添加子任务”，检查保存成功后子任务归属一致。
+4. 项目仍有未完成事项时不能结束；暂歇和归档不丢任务，恢复后可继续。
+5. 结束 App 并重新打开，检查任务与项目恢复；检查深色模式、字体放大及窄屏布局。
+6. 读取/写入故障在开发测试环境检查，保留用户文件；失败不能显示已保存或清空原数据。
+7. 在“今天”页交互设置中检查震动默认开启、音效默认关闭，开启音效并试听。真机完成任务时反馈一次，撤回或保存失败时不播放；开启静音开关后无音效，播放音乐时不被中断。
+8. 分别开启系统/应用减少动态效果，按钮仍有明暗反馈但不缩放，完成不播放过渡动画。重新打开 App 检查三个设置保留；模拟器无法确认真机震动。
+
+震动和声音偏好通过 `UserDefaults` 保存，减少动画沿用工作区设置；未修改任务 JSON 格式。完成音效为项目生成的原创 0.24 秒双音提示，使用系统 `AVFoundation` 播放，无下载素材或第三方依赖。
+
+本地文件位于应用沙盒 `Application Support/Shishi/workspace.json`。当前没有导出入口；卸载 App 可能丢失数据，重要事项请另留副本。
+
+Web 的 IndexedDB 与 iOS 的本地文件相互独立，暂无跨端数据迁移或同步。macOS 客户端继续保留为后续规划。
