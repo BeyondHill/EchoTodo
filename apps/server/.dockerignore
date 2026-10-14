@@ -14,3 +14,7 @@ configs/config.*.local.yaml
 *.crt
 *.p12
 *.pfx
+
+**/.env
+**/.env.*
+**/*.log
