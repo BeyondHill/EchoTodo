@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
-	"shishi/server/internal/modules/identity"
-	"shishi/server/internal/platform/token"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/identity"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/token"
 )
 
 type memoryUsers struct {
@@ -153,7 +153,7 @@ func setup(t *testing.T, opts identity.Options) (*identity.Service, *memoryUsers
 	t.Helper()
 	users := &memoryUsers{}
 	sessions := &memorySessions{rows: map[[32]byte]identity.RefreshSession{}}
-	tokens, err := token.New([]byte(strings.Repeat("correct-secret-material!", 3)), "shishi", "clients")
+	tokens, err := token.New([]byte(strings.Repeat("correct-secret-material!", 3)), "taskloom", "clients")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +361,7 @@ func TestAdvertisedAccessExpiryMatchesJWTExpiry(t *testing.T) {
 	s, _, _ := setup(t, identity.Options{Now: func() time.Time { return now }})
 	register(t, s)
 	pair := login(t, s)
-	tokens, err := token.New([]byte(strings.Repeat("correct-secret-material!", 3)), "shishi", "clients")
+	tokens, err := token.New([]byte(strings.Repeat("correct-secret-material!", 3)), "taskloom", "clients")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"shishi/server/internal/config"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/config"
 )
 
 func TestRedisClientOptFromConfig(t *testing.T) {

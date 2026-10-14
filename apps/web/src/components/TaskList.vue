@@ -12,7 +12,7 @@ const moveOptions=[{content:'重要且紧急',value:'do'},{content:'重要不紧
 function startDrag(event:DragEvent,task:Task) {
   if(!props.draggable || props.saving || !event.dataTransfer) {event.preventDefault();return;}
   event.dataTransfer.effectAllowed='move';
-  event.dataTransfer.setData('application/x-shishi-task',task.id);
+  event.dataTransfer.setData('application/x-taskloom-task',task.id);
   emit('dragstart',task);
 }
 function move(task:Task,item:DropdownOption) {

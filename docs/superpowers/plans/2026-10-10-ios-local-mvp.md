@@ -1,8 +1,8 @@
-# 拾事 iOS 本地 MVP 实施计划
+# Taskloom iOS 本地 MVP 实施计划
 
 用户已确认先在 Windows 编码，后续在 Mac 编译和调试。技术方案整理后，用户确认继续编码，并确认保持 Web 轻手绘手帐风。
 
-技术方案：[拾事 iOS 技术栈与技术方案](../specs/2026-10-10-ios-technical-design.md)。下方勾选表示已写入代码或完成静态检查，不表示 Swift 编译和测试通过。
+技术方案：[Taskloom iOS 技术栈与技术方案](../specs/2026-10-10-ios-technical-design.md)。下方勾选表示已写入代码或完成静态检查，不表示 Swift 编译和测试通过。
 
 ## 范围与约束
 
@@ -28,10 +28,10 @@
 
 ## 实施顺序
 
-- [x] 1. `Tests/ShishiCoreTests/WorkspaceTests.swift`：16 项本轮核心测试，包括完成/撤回、一级关系、日期及时区历史跳日、视图、项目限制、真实文件保存恢复、保存失败保留快照、读取损坏文件禁止覆盖、陈旧快照禁止提交；Mac 命令 `cd apps/apple && swift test`，尚未执行成功。
-- [x] 2. `Sources/ShishiCore/Models.swift`、`WorkspaceRules.swift`、`WorkspacePersistence.swift`：模型与本地日期、不可变规则、校验、文件保存和提交后更新的仓库。
+- [x] 1. `Tests/TaskloomCoreTests/WorkspaceTests.swift`：16 项本轮核心测试，包括完成/撤回、一级关系、日期及时区历史跳日、视图、项目限制、真实文件保存恢复、保存失败保留快照、读取损坏文件禁止覆盖、陈旧快照禁止提交；Mac 命令 `cd apps/apple && swift test`，尚未执行成功。
+- [x] 2. `Sources/TaskloomCore/Models.swift`、`WorkspaceRules.swift`、`WorkspacePersistence.swift`：模型与本地日期、不可变规则、校验、文件保存和提交后更新的仓库。
 - [x] 3. 原生标签导航、清单、表单、项目阶段和错误提示；`NotebookTheme.swift`、`SproutBuddy.swift` 延续手帐风。父任务保存成功后才打开新增子任务表单。
-- [x] 4. `Shishi.xcodeproj`、`Package.swift`、`README.md`：无外部包的 Xcode 工程与独立核心测试包，补 Mac 打开、签名、核心测试与模拟器编译脚本。
+- [x] 4. `Taskloom.xcodeproj`、`Package.swift`、`README.md`：无外部包的 Xcode 工程与独立核心测试包，补 Mac 打开、签名、核心测试与模拟器编译脚本。
 - [x] 5. `python apps/apple/scripts/check_project.py` 校验工程解析、41 个对象引用、11 个源文件、scheme、Info.plist 和图标资源；Mac 检查仍未执行。
 - [ ] 6. Mac 上执行本轮 Swift 核心测试、一次模拟器 Debug 编译和下述最小人工验收。
 
@@ -44,6 +44,6 @@
 
 ## Mac 验收步骤
 
-先 `swift test`，再打开 `Shishi.xcodeproj`，选择 Shishi scheme 和 iPhone 模拟器运行。真机运行前在 Signing & Capabilities 选择自己的 Team 并修改 Bundle Identifier。
+先 `swift test`，再打开 `Taskloom.xcodeproj`，选择 Taskloom scheme 和 iPhone 模拟器运行。真机运行前在 Signing & Capabilities 选择自己的 Team 并修改 Bundle Identifier。
 
 检查两个当天任务、一个跨天阶段及子任务：添加、编辑下一步、完成、撤回、结束 App 后恢复；暂歇和归档恢复；有未完成任务不能完成项目；损坏本地文件后只显示读取错误，不能用空数据覆盖。

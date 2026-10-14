@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"shishi/server/internal/modules/workspace"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/workspace"
 )
 
 func TestTaskEventTypesPreserveFactsWithoutInventingImportCompletions(t *testing.T) {

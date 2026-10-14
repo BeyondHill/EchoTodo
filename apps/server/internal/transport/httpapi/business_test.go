@@ -13,12 +13,12 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"shishi/server/internal/config"
-	"shishi/server/internal/modules/identity"
-	identityapi "shishi/server/internal/modules/identity/api"
-	"shishi/server/internal/modules/workspace"
-	workspaceapi "shishi/server/internal/modules/workspace/api"
-	"shishi/server/internal/transport/httpapi"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/config"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/identity"
+	identityapi "github.com/BeyondHill/Taskloom/apps/server/internal/modules/identity/api"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/workspace"
+	workspaceapi "github.com/BeyondHill/Taskloom/apps/server/internal/modules/workspace/api"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/transport/httpapi"
 )
 
 type authFixture struct{ revoked bool }

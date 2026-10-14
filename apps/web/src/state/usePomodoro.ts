@@ -102,7 +102,7 @@ export const usePomodoro=defineStore('pomodoro',()=>{
     const timer=setInterval(tick,1000);
     const sync=()=>{if(!document.hidden)void reload();};
     if(typeof BroadcastChannel!=='undefined') {
-      channel=new BroadcastChannel('shishi-pomodoro');
+      channel=new BroadcastChannel('taskloom-pomodoro');
       channel.onmessage=()=>void reload();
     }
     document.addEventListener('visibilitychange',sync);

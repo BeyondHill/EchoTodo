@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"log/slog"
 
-	"shishi/server/internal/config"
-	"shishi/server/internal/platform/queue"
-	redisclient "shishi/server/internal/platform/redis"
-	"shishi/server/internal/workers"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/config"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/queue"
+	redisclient "github.com/BeyondHill/Taskloom/apps/server/internal/platform/redis"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/workers"
 )
 
 type Worker struct {

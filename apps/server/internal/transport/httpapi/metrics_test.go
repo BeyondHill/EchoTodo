@@ -9,23 +9,23 @@ import (
 	"testing"
 	"time"
 
-	"shishi/server/internal/config"
-	platformmetrics "shishi/server/internal/platform/metrics"
-	"shishi/server/internal/transport/httpapi"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/config"
+	platformmetrics "github.com/BeyondHill/Taskloom/apps/server/internal/platform/metrics"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/transport/httpapi"
 )
 
 func TestRouterMetricsEndpoint(t *testing.T) {
 	metrics, err := platformmetrics.New(config.MetricsConfig{
 		Enabled:   true,
 		Path:      "/metrics",
-		Namespace: "shishi",
+		Namespace: "taskloom",
 	})
 	if err != nil {
 		t.Fatalf("metrics.New() error = %v", err)
 	}
 
 	router, err := httpapi.NewRouter(httpapi.RouterOptions{
-		App: config.AppConfig{Name: "shishi-server", Env: "test"},
+		App: config.AppConfig{Name: "taskloom-server", Env: "test"},
 		HTTP: config.HTTPConfig{
 			Addr:              ":0",
 			ReadHeaderTimeout: time.Second,
@@ -62,7 +62,7 @@ func TestRouterMetricsEndpoint(t *testing.T) {
 	if metricsRec.Code != http.StatusOK {
 		t.Fatalf("metrics status = %d, want %d", metricsRec.Code, http.StatusOK)
 	}
-	if body := metricsRec.Body.String(); !strings.Contains(body, "shishi_http_requests_total") {
+	if body := metricsRec.Body.String(); !strings.Contains(body, "taskloom_http_requests_total") {
 		t.Fatalf("metrics body does not contain http counter: %s", body)
 	}
 }

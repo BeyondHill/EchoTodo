@@ -7,7 +7,7 @@ import (
 
 	"github.com/hibiken/asynq"
 
-	"shishi/server/internal/config"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/config"
 )
 
 type Client struct {

@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"shishi/server/internal/modules/identity"
-	"shishi/server/internal/transport/httpapi/request"
-	"shishi/server/internal/transport/httpapi/response"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/identity"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/transport/httpapi/request"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/transport/httpapi/response"
 )
 
 type Service interface {
@@ -46,7 +46,7 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) {
 	group.GET("/users/me", h.RequireIdentity(), func(c *gin.Context) { p, _ := CurrentPrincipal(c); response.OK(c, publicUser(p.User)) })
 }
 
-const principalKey = "shishi.auth.principal"
+const principalKey = "taskloom.auth.principal"
 
 func CurrentPrincipal(c *gin.Context) (identity.Principal, bool) {
 	p, ok := c.Get(principalKey)

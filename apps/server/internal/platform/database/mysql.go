@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 
-	"shishi/server/internal/config"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/config"
 )
 
 type DB struct {

@@ -20,24 +20,24 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/pressly/goose/v3"
-	"shishi/server/internal/config"
-	"shishi/server/internal/modules/identity"
-	identityapi "shishi/server/internal/modules/identity/api"
-	identityrepo "shishi/server/internal/modules/identity/mysqlrepo"
-	"shishi/server/internal/modules/workspace"
-	workspaceapi "shishi/server/internal/modules/workspace/api"
-	workspacerepo "shishi/server/internal/modules/workspace/mysqlrepo"
-	"shishi/server/internal/platform/database"
-	"shishi/server/internal/platform/token"
-	"shishi/server/internal/transport/httpapi"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/config"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/identity"
+	identityapi "github.com/BeyondHill/Taskloom/apps/server/internal/modules/identity/api"
+	identityrepo "github.com/BeyondHill/Taskloom/apps/server/internal/modules/identity/mysqlrepo"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/workspace"
+	workspaceapi "github.com/BeyondHill/Taskloom/apps/server/internal/modules/workspace/api"
+	workspacerepo "github.com/BeyondHill/Taskloom/apps/server/internal/modules/workspace/mysqlrepo"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/database"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/token"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/transport/httpapi"
 )
 
 // Opt-in: only a dedicated empty test database may be used. No existing user
 // database is reset, dropped or migrated by a default test run.
 func TestMySQLBusinessLifecycle(t *testing.T) {
-	rawDSN := os.Getenv("SHISHI_TEST_MYSQL_DSN")
+	rawDSN := os.Getenv("TASKLOOM_TEST_MYSQL_DSN")
 	if rawDSN == "" {
-		t.Skip("requires dedicated SHISHI_TEST_MYSQL_DSN")
+		t.Skip("requires dedicated TASKLOOM_TEST_MYSQL_DSN")
 	}
 	parsed, err := mysql.ParseDSN(rawDSN)
 	if err != nil {
@@ -71,7 +71,7 @@ func TestMySQLBusinessLifecycle(t *testing.T) {
 	if _, err := rand.Read(key); err != nil {
 		t.Fatal(err)
 	}
-	jwt, err := token.New(key, "shishi-test", "shishi-clients")
+	jwt, err := token.New(key, "taskloom-test", "taskloom-clients")
 	if err != nil {
 		t.Fatal(err)
 	}

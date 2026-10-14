@@ -3,7 +3,7 @@ package app
 import (
 	"io"
 	"log/slog"
-	"shishi/server/internal/config"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/config"
 	"testing"
 )
 

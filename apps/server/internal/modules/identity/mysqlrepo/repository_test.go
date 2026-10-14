@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 
-	"shishi/server/internal/modules/identity"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/identity"
 )
 
 type fakeResult struct {

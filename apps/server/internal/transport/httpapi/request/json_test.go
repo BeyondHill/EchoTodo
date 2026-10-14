@@ -9,9 +9,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"shishi/server/internal/transport/httpapi/middleware"
-	"shishi/server/internal/transport/httpapi/request"
-	"shishi/server/internal/transport/httpapi/response"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/transport/httpapi/middleware"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/transport/httpapi/request"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/transport/httpapi/response"
 )
 
 type sampleDTO struct {

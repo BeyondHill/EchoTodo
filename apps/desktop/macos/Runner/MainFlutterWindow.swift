@@ -14,7 +14,7 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
 
     let storage = FlutterMethodChannel(
-      name: "dev.shishi/storage",
+      name: "dev.taskloom/storage",
       binaryMessenger: flutterViewController.engine.binaryMessenger)
     storage.setMethodCallHandler { call, result in
       guard call.method == "applicationSupport" else {
@@ -26,7 +26,7 @@ class MainFlutterWindow: NSWindow {
         result(FlutterError(code: "storage_path", message: "无法找到本机应用数据目录", details: nil))
         return
       }
-      result(directory.appendingPathComponent("ShishiDesktop", isDirectory: true).path)
+      result(directory.appendingPathComponent("TaskloomDesktop", isDirectory: true).path)
     }
 
     super.awakeFromNib()

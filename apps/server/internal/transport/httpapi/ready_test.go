@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"shishi/server/internal/config"
-	"shishi/server/internal/transport/httpapi"
-	"shishi/server/internal/transport/httpapi/response"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/config"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/transport/httpapi"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/transport/httpapi/response"
 )
 
 func TestReadyFailsWhenDependencyFails(t *testing.T) {

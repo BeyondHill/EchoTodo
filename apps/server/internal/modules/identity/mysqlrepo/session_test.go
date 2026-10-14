@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"shishi/server/internal/modules/identity"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/identity"
 )
 
 type sqlStep struct {

@@ -29,14 +29,14 @@ go run ./cmd/api
 业务 API 必须启用数据库与认证，并使用随机私有签名密钥。当前终端设置示例：
 
 ```powershell
-$shishiSigningBytes = New-Object byte[] 32
-$shishiRandom = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-$shishiRandom.GetBytes($shishiSigningBytes)
-$shishiRandom.Dispose()
-$env:SHISHI_AUTH_SIGNING_KEY = [Convert]::ToBase64String($shishiSigningBytes)
-$env:SHISHI_DATABASE_ENABLED = 'true'
-$env:SHISHI_DATABASE_DSN = 'shishi:shishi_pass@tcp(127.0.0.1:3306)/shishi'
-$env:SHISHI_AUTH_ENABLED = 'true'
+$taskloomSigningBytes = New-Object byte[] 32
+$taskloomRandom = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$taskloomRandom.GetBytes($taskloomSigningBytes)
+$taskloomRandom.Dispose()
+$env:TASKLOOM_AUTH_SIGNING_KEY = [Convert]::ToBase64String($taskloomSigningBytes)
+$env:TASKLOOM_DATABASE_ENABLED = 'true'
+$env:TASKLOOM_DATABASE_DSN = 'taskloom:taskloom_pass@tcp(127.0.0.1:3306)/taskloom'
+$env:TASKLOOM_AUTH_ENABLED = 'true'
 go run ./cmd/migrate -command up
 go run ./cmd/api
 ```
@@ -49,7 +49,7 @@ DSN 是本地示例，需要先创建开发数据库和账号；不要指向既�
 
 ### 使用现有 docker-develop（本机已配置）
 
-开发基座为 `C:\Develop\Docker\docker-develop`，项目登记名 `shishi-server`，服务名 `go-shishi-server`，API 地址 [http://127.0.0.1:18082](http://127.0.0.1:18082)。共享已有 MySQL，使用独立 `shishi_dev` 数据库及限定该库权限的 `shishi_local` 账号；不需要 Redis。
+开发基座为 `C:\Develop\Docker\docker-develop`，项目登记名 `taskloom-server`，服务名 `go-taskloom-server`，API 地址 [http://127.0.0.1:18082](http://127.0.0.1:18082)。共享已有 MySQL，使用独立 `taskloom_dev` 数据库及限定该库权限的 `taskloom_local` 账号；不需要 Redis。
 
 当前配置使用 Docker Desktop 引擎。本次没有切换 Ubuntu 引擎或修改原 WSL 启停入口；两套引擎的数据与镜像分别管理，不能把此处的数据库视为已在 Ubuntu 初始化。
 
@@ -58,20 +58,20 @@ DSN 是本地示例，需要先创建开发数据库和账号；不要指向既�
 ```powershell
 cd C:\Develop\Docker\docker-develop
 docker start docker-develop-mysql-1
-docker compose up -d --no-build --pull never --no-deps go-shishi-server
-docker compose logs --tail 80 go-shishi-server
+docker compose up -d --no-build --pull never --no-deps go-taskloom-server
+docker compose logs --tail 80 go-taskloom-server
 Invoke-RestMethod http://127.0.0.1:18082/ready
 ```
 
-启动命令为 `sh scripts/docker-develop-start.sh`，会复用已有 Go 镜像和模块缓存离线编译 API/migrate，执行 `up` 迁移，成功后启动 API。迁移或编译失败会停止启动，不下载镜像、模块或新工具链；缓存缺失时需先按项目协作规则确认联网安装。修改服务端代码后，执行 `docker compose restart go-shishi-server` 重新编译并启动。仅停止 Taskloom 使用 `docker compose stop go-shishi-server`，共享 MySQL 可继续供其他项目使用。
+启动命令为 `sh scripts/docker-develop-start.sh`，会复用已有 Go 镜像和模块缓存离线编译 API/migrate，执行 `up` 迁移，成功后启动 API。迁移或编译失败会停止启动，不下载镜像、模块或新工具链；缓存缺失时需先按项目协作规则确认联网安装。修改服务端代码后，执行 `docker compose restart go-taskloom-server` 重新编译并启动。仅停止 Taskloom 使用 `docker compose stop go-taskloom-server`，共享 MySQL 可继续供其他项目使用。
 
 随机数据库密码和稳定签名密钥保存于 `configs/config.docker-develop.local.yaml`，已被 Git 和 Docker 构建忽略。启动时显式读取该文件，原有基座 `.env` 不需改动。不要提交、删除或重新生成正在使用的私有配置，替换签名密钥会使已有 access token 失效。当前仅授予 `up` 迁移需要的权限，未授予 `DROP`。
 
-基座 `projects.json` 和主 Compose 仅追加本项目，`docker-compose.override.yml` 为 Taskloom 指定本机已有镜像并将 API 绑定 loopback；修改前的三份配置已保存到基座 `backups/shishi-setup-*`。面板重新生成项目服务后，该 override 仍生效。不要执行全栈 `up` 或 `--remove-orphans` 来启动 Taskloom。
+基座 `projects.json` 和主 Compose 仅追加本项目，`docker-compose.override.yml` 为 Taskloom 指定本机已有镜像并将 API 绑定 loopback；修改前的三份配置已保存到基座 `backups/taskloom-setup-*`。面板重新生成项目服务后，该 override 仍生效。不要执行全栈 `up` 或 `--remove-orphans` 来启动 Taskloom。
 
 ### 独立 Compose（可选）
 
-先设置 SHISHI_AUTH_SIGNING_KEY，再执行：
+先设置 TASKLOOM_AUTH_SIGNING_KEY，再执行：
 
 ```powershell
 docker compose up -d --build
@@ -134,7 +134,7 @@ go test ./internal/app -run '^$'
 关系存储真实 MySQL 集成测试为显式 opt-in，数据库名必须以 _test 结尾，须使用已执行迁移的专用临时测试数据库：
 
 ```powershell
-$env:SHISHI_TEST_MYSQL_DSN = 'test_user:test_password@tcp(127.0.0.1:13384)/shishi_test'
+$env:TASKLOOM_TEST_MYSQL_DSN = 'test_user:test_password@tcp(127.0.0.1:13384)/taskloom_test'
 go test ./internal/modules/workspace/mysqlrepo -run TestRecordsMySQLIntegration -count=1 -v
 ```
 
@@ -142,7 +142,7 @@ go test ./internal/modules/workspace/mysqlrepo -run TestRecordsMySQLIntegration 
 
 2026-10-10：在本机已有 MySQL 8.4 镜像的独立 tmpfs 容器中验证三份迁移、账号与会话轮换/重放/退出/禁用、并发 CAS、重新连接读取和用户隔离。本轮没有验证生产环境、Docker 构建或客户端联调。当前 Windows 环境未启用 CGO，-race 无法执行。
 
-2026-10-11：使用现有 docker-develop Go 1.25.13 镜像、离线模块缓存及共享 MySQL 8.0.46 启动拾事，三份迁移通过。真实 HTTP 冒烟验证健康、注册、登录、当前用户、工作区初始化/保存/版本冲突、重启就绪、工作区持久化与签名密钥稳定、刷新、退出撤销；测试账号及关联数据已清理。Compose 生效配置确认 API 只监听本机 `18082`，未注入共享 MySQL root 密码。未运行客户端回归、全项目测试或联网安装。
+2026-10-11：使用现有 docker-develop Go 1.25.13 镜像、离线模块缓存及共享 MySQL 8.0.46 启动Taskloom，三份迁移通过。真实 HTTP 冒烟验证健康、注册、登录、当前用户、工作区初始化/保存/版本冲突、重启就绪、工作区持久化与签名密钥稳定、刷新、退出撤销；测试账号及关联数据已清理。Compose 生效配置确认 API 只监听本机 `18082`，未注入共享 MySQL root 密码。未运行客户端回归、全项目测试或联网安装。
 
 ## 边界
 

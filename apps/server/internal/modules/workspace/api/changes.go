@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"shishi/server/internal/modules/workspace"
-	"shishi/server/internal/transport/httpapi/response"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/workspace"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/transport/httpapi/response"
 )
 
 type ChangesRequest struct {

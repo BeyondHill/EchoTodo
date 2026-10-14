@@ -2,11 +2,10 @@
 
 记下事情，逐件完成。
 
-Taskloom 是一个独立的浏览器端个人待办工具，不依赖或集成其他业务项目。记录、安排和推进任务是核心，慢慢獭作为可隐藏的附属陪伴提供温和反馈。
+Taskloom 是一个独立的个人待办与项目管理工具，不依赖或集成其他业务项目。记录、安排和推进任务是核心，慢慢獭作为可隐藏的附属陪伴提供温和反馈。
 
-2026-10-09：产品由「主线岛 · FocusIsle」更名为「拾事」。工程目录、包名与 IndexedDB 数据库名仍保留原标识，不迁移或清空已有任务数据。
 
-2026-10-14：产品统一更名为 **Taskloom**，Web、iOS、桌面端及接口文档使用新展示名称。工程目录、包名、Bundle ID、存储路径、数据库和会话标识保留兼容，已有数据无需迁移。历史设计与实施记录保留当时名称。App Store 同名及商标尚未核查；建议英文商店展示名为 `Taskloom: To-Do & Projects`，正式上架时再配置。
+2026-10-14：产品统一更名为 **Taskloom**，Web、iOS、桌面端及接口文档使用新展示名称。工程目录、包名、Bundle ID、存储路径、数据库和会话标识统一使用 Taskloom；旧本机存储不自动迁移，开发数据库已备份后转入 taskloom_dev。App Store 同名及商标尚未核查；建议英文商店展示名为 `Taskloom: To-Do & Projects`，正式上架时再配置。
 
 ## 当前状态
 
@@ -23,7 +22,7 @@ Taskloom 是一个独立的浏览器端个人待办工具，不依赖或集成�
 ## 工程结构
 
 ```text
-FocusIsle/
+Taskloom/
 ├── apps/
 │   ├── web/       # 当前 Vue 浏览器端（Taskloom）
 │   ├── apple/     # SwiftUI iOS 首版工程（待 Mac 验证）
@@ -41,7 +40,7 @@ FocusIsle/
 
 ## 本地运行
 
-服务端启动、迁移和验证见 [服务端说明](apps/server/README.md)；前端接口字段和请求示例见 [前端对接指南](apps/server/api/FRONTEND_INTEGRATION.md)。服务端有独立 Go module，不由 pnpm 命令启动；[远端工作区契约](contracts/server-workspace-v1.md) 与本地数据格式分别管理。Web 开发服务器会把 `/api/v1` 代理到 `http://127.0.0.1:18082`（可用 `SHISHI_API_PROXY_TARGET` 覆盖）。设置页可注册/登录：云端已有工作区时直接读取；云端尚无版本且本机有任务、项目或自定义工作区设置时，先确认备份迁移，或保留本机并使用云端。登录后每次修改直接保存服务端；页面可见时每 30 秒及返回前台检查其他设备的更新。409 冲突停止自动同步并提示刷新核对，不自动覆盖。退出恢复原游客工作区，云端保存不替换游客数据。番茄钟记录和宠物偏好继续保存在当前浏览器。
+服务端启动、迁移和验证见 [服务端说明](apps/server/README.md)；前端接口字段和请求示例见 [前端对接指南](apps/server/api/FRONTEND_INTEGRATION.md)。服务端有独立 Go module，不由 pnpm 命令启动；[远端工作区契约](contracts/server-workspace-v1.md) 与本地数据格式分别管理。Web 开发服务器会把 `/api/v1` 代理到 `http://127.0.0.1:18082`（可用 `TASKLOOM_API_PROXY_TARGET` 覆盖）。设置页可注册/登录：云端已有工作区时直接读取；云端尚无版本且本机有任务、项目或自定义工作区设置时，先确认备份迁移，或保留本机并使用云端。登录后每次修改直接保存服务端；页面可见时每 30 秒及返回前台检查其他设备的更新。409 冲突停止自动同步并提示刷新核对，不自动覆盖。退出恢复原游客工作区，云端保存不替换游客数据。番茄钟记录和宠物偏好继续保存在当前浏览器。
 
 使用 Node.js 24（本轮环境为 24.19.0）与 pnpm 11。
 
@@ -54,7 +53,7 @@ pnpm dev -- --port 5174
 
 ```bash
 pnpm test:domain
-pnpm --filter focusisle test:workspace
+pnpm --filter taskloom test:workspace
 pnpm typecheck
 pnpm build
 ```
@@ -109,7 +108,7 @@ Web 未登录时本地使用，登录后工作区以服务端为准并自动保�
 
 ## 设计文档
 
-- [首版产品设计](docs/superpowers/specs/2026-10-08-focusisle-design.md)
+- [首版产品设计](docs/superpowers/specs/2026-10-08-taskloom-design.md)
 - [工程协作规则](AGENTS.md)
 - [首轮任务与本地保存计划](docs/superpowers/plans/2026-10-08-task-local-mvp.md)
 

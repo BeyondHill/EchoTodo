@@ -8,9 +8,9 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 
-	"shishi/server/internal/modules/identity"
-	"shishi/server/internal/platform/database"
-	"shishi/server/internal/platform/database/sqlc"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/identity"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/database"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/database/sqlc"
 )
 
 const duplicateEntryErrorNumber uint16 = 1062

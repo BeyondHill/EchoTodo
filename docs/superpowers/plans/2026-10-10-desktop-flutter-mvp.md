@@ -1,4 +1,4 @@
-# 拾事 Flutter 桌面首版实施计划
+# Taskloom Flutter 桌面首版实施计划
 
 > **For agentic workers:** Use superpowers:executing-plans to implement this plan task-by-task. 本轮在现有工作区只新增桌面文件，不提交、不修改或覆盖已有改动；用户确认的 MVP 优先及最小验证规则优先。
 
@@ -56,7 +56,7 @@
 文件：`README.md`、`analysis_options.yaml`、`.gitignore`、Windows/macOS SDK runner。
 
 - [x] 用户同意后安装 Flutter SDK；若现有 SDK 已可用则直接复用。
-- [x] 在新桌面目录执行 `flutter create --platforms=windows,macos --org=dev.shishi --project-name=shishi_desktop .`，保留自定义源码及 pubspec。
+- [x] 在新桌面目录执行 `flutter create --platforms=windows,macos --org=dev.taskloom --project-name=taskloom_desktop .`，保留自定义源码及 pubspec。
 - [x] 执行 `flutter pub get`，SDK 内置依赖之外不增加插件。
 - [x] 执行 `flutter analyze` 与上面三个测试文件，仅验证桌面增量。
 - [x] Windows Release 构建成功，相关界面和文件保存测试通过。

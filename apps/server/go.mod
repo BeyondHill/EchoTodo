@@ -1,4 +1,4 @@
-module shishi/server
+module github.com/BeyondHill/Taskloom/apps/server
 
 go 1.24.3
 

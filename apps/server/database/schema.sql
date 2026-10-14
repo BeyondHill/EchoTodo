@@ -1,5 +1,5 @@
 -- Taskloom MySQL 完整表结构（仅结构，不含业务数据）
--- 2026-10-11：从 shishi_dev 的 SHOW CREATE TABLE 导出，迁移版本 20261011000400。
+-- 2026-10-11：从 taskloom_dev 的 SHOW CREATE TABLE 导出，迁移版本 20261011000400。
 -- 当前项目、任务、设置分表保存，workspaces 仅保留旧快照备份。
 -- 表和字段全部带中文注释；已省略各表当前自增计数器。
 -- 本文件供查看，初始化和升级请使用 database/migrations 与 Goose。

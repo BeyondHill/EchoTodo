@@ -9,16 +9,16 @@ import 'ui/journal_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const ShishiApp());
+  runApp(const TaskloomApp());
 }
 
-class ShishiApp extends StatefulWidget {
-  const ShishiApp({super.key});
+class TaskloomApp extends StatefulWidget {
+  const TaskloomApp({super.key});
   @override
-  State<ShishiApp> createState() => _ShishiAppState();
+  State<TaskloomApp> createState() => _TaskloomAppState();
 }
 
-class _ShishiAppState extends State<ShishiApp> {
+class _TaskloomAppState extends State<TaskloomApp> {
   WorkspaceController? _controller;
   String? _startupError;
   late final AppLifecycleListener _lifecycle;

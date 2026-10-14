@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shishi_desktop/domain/models.dart';
-import 'package:shishi_desktop/domain/workspace_rules.dart';
+import 'package:taskloom_desktop/domain/models.dart';
+import 'package:taskloom_desktop/domain/workspace_rules.dart';
 
 void main() {
   final first = DateTime.utc(2026, 10, 10, 8);

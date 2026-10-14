@@ -96,7 +96,7 @@ func TestTracingSampleRatioValidation(t *testing.T) {
 
 func TestSanitizedSummaryRedactsSecrets(t *testing.T) {
 	cfg := validConfig()
-	cfg.Database.DSN = "user:secret@tcp(127.0.0.1:3306)/shishi"
+	cfg.Database.DSN = "user:secret@tcp(127.0.0.1:3306)/taskloom"
 	cfg.Redis.Password = "redis-secret"
 
 	summary := cfg.SanitizedSummary()
@@ -110,7 +110,7 @@ func TestSanitizedSummaryRedactsSecrets(t *testing.T) {
 
 func validConfig() Config {
 	return Config{
-		App: AppConfig{Name: "shishi-server", Env: "local"},
+		App: AppConfig{Name: "taskloom-server", Env: "local"},
 		HTTP: HTTPConfig{
 			Addr:              ":8080",
 			ReadHeaderTimeout: time.Second,
@@ -129,7 +129,7 @@ func validConfig() Config {
 		Database: DatabaseConfig{
 			Enabled:         true,
 			Driver:          "mysql",
-			DSN:             "user:pass@tcp(127.0.0.1:3306)/shishi",
+			DSN:             "user:pass@tcp(127.0.0.1:3306)/taskloom",
 			MaxOpenConns:    10,
 			MaxIdleConns:    5,
 			ConnMaxLifetime: time.Minute,
@@ -146,7 +146,7 @@ func validConfig() Config {
 			PingTimeout:  time.Second,
 			PoolSize:     10,
 			MinIdleConns: 2,
-			KeyPrefix:    "shishi-server:test",
+			KeyPrefix:    "taskloom-server:test",
 		},
 		Worker: WorkerConfig{
 			Enabled:         false,
@@ -158,7 +158,7 @@ func validConfig() Config {
 			Metrics: MetricsConfig{
 				Enabled:   true,
 				Path:      "/metrics",
-				Namespace: "shishi",
+				Namespace: "taskloom",
 			},
 			Tracing: TracingConfig{
 				Enabled:     false,

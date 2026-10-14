@@ -10,4 +10,4 @@
 
 月历暂不提供 Web 的农历/节日标注；番茄钟暂不提供系统通知及娱乐预算提醒。退出应用后不承诺准时提醒。
 
-验证结果：21 项直接相关测试通过，flutter analyze 无问题，Windows Release 0.2.0+2 构建成功。压缩包 `apps/desktop/build/shishi-windows-x64-0.2.0.zip` 共 12 个条目、12,291,121 字节，已核验 exe、引擎、应用 AOT 与 ICU 文件。未改 Web/Apple 源码，未提交或发布；Mac 未验证。
+验证结果：21 项直接相关测试通过，flutter analyze 无问题，Windows Release 0.2.0+2 构建成功。压缩包 `apps/desktop/build/taskloom-windows-x64-0.2.0.zip` 共 12 个条目、12,291,121 字节，已核验 exe、引擎、应用 AOT 与 ICU 文件。未改 Web/Apple 源码，未提交或发布；Mac 未验证。

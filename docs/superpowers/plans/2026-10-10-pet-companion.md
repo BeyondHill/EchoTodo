@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - 本轮仅 Web；不修改已有 Apple/Flutter 客户端。
-- 不迁移 IndexedDB `focusisle`，不删除项目或建筑兼容字段。
+- 不迁移 IndexedDB `taskloom`，不删除项目或建筑兼容字段。
 - 原图保留；不新增生产依赖、不联网安装。
 - 不喂养、不扣成长、不监控闲置、不自动完成任务、不自动开启计时。
 - 4 秒短暂反馈；减少动态效果时静态切图，专注期间不循环动画。
@@ -35,7 +35,7 @@
 
 **Files:** 新增 `apps/web/src/state/usePet.ts`；修改 `useWorkspace.ts`、`usePomodoro.ts`、`App.vue`。
 
-**Interfaces:** `show(state)` 4 秒自动清理；`setHidden(value)` 先持久化成功再发布；`startRuntime()` 加载偏好并返回清理函数；偏好键 `shishi.pet.preferences.v1`。
+**Interfaces:** `show(state)` 4 秒自动清理；`setHidden(value)` 先持久化成功再发布；`startRuntime()` 加载偏好并返回清理函数；偏好键 `taskloom.pet.preferences.v1`。
 
 - [x] 通过 Pinia store 行为测试验证新事件替代旧超时、隐藏存储失败不更新、损坏偏好显示错误、退出清理反馈。
 - [x] 完成反馈位于 `saveWorkspace` resolve 后，计时反馈位于 `saveFocusState` resolve 后；原加载、重载、失败分支不调用反馈。
@@ -55,7 +55,7 @@
 
 **Files:** 更新 `README.md`、`AGENTS.md`、宠物素材说明及设计状态。
 
-- [x] `pnpm --filter focusisle exec node --test --test-isolation=none tests/pet.test.ts tests/pet-store.test.ts`。
+- [x] `pnpm --filter taskloom exec node --test --test-isolation=none tests/pet.test.ts tests/pet-store.test.ts`。
 - [x] `pnpm typecheck`，一次 `pnpm build`。
 - [x] 刷新实际 Web 页面，确认入口和布局；隔离站点验证入口、宠物页、任务保存和陪伴区。
 - [ ] 检查窄屏与素材边缘，报告未验证项；不清空用户真实任务，不提交或发布。

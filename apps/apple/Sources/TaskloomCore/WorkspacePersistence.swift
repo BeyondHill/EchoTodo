@@ -13,7 +13,7 @@ struct FileWorkspacePersistence: WorkspacePersistence {
             for: .applicationSupportDirectory, in: .userDomainMask,
             appropriateFor: nil, create: false
         )
-        return FileWorkspacePersistence(fileURL: directory.appendingPathComponent("Shishi/workspace.json"))
+        return FileWorkspacePersistence(fileURL: directory.appendingPathComponent("Taskloom/workspace.json"))
     }
 
     func load() throws -> Workspace {

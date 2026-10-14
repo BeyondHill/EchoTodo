@@ -1,12 +1,12 @@
 {
-  "name": "shishi-workspace",
+  "name": "taskloom-workspace",
   "private": true,
   "packageManager": "pnpm@11.21.0",
   "scripts": {
-    "dev": "pnpm --filter focusisle dev",
-    "build": "pnpm --filter focusisle build",
-    "typecheck": "pnpm --filter focusisle typecheck",
-    "test:domain": "pnpm --filter focusisle test:domain",
-    "preview": "pnpm --filter focusisle preview"
+    "dev": "pnpm --filter taskloom dev",
+    "build": "pnpm --filter taskloom build",
+    "typecheck": "pnpm --filter taskloom typecheck",
+    "test:domain": "pnpm --filter taskloom test:domain",
+    "preview": "pnpm --filter taskloom preview"
   }
 }

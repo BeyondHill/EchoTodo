@@ -2,7 +2,7 @@ import { defineStore } from 'pinia';
 import { ref, shallowRef } from 'vue';
 import type { PetFeedback, PetState } from '../domain/pet.ts';
 
-const preferenceKey='shishi.pet.preferences.v1';
+const preferenceKey='taskloom.pet.preferences.v1';
 export const usePet=defineStore('pet',()=>{
   const hidden=ref(false);
   const error=ref('');

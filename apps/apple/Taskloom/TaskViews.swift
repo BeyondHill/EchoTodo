@@ -201,7 +201,7 @@ struct TaskRowView: View {
                 .accessibilityValue(task.status.label)
             } else {
                 Image(systemName: "square.stack.3d.up")
-                    .foregroundStyle(Color.shishiGreen)
+                    .foregroundStyle(Color.taskloomGreen)
                     .frame(width: 32, height: 44)
                     .accessibilityHidden(true)
             }
@@ -226,7 +226,7 @@ struct TaskRowView: View {
                         Text("截止：\(due)").font(.caption).foregroundStyle(.secondary)
                     }
                     if !task.nextStep.isEmpty && task.status != .done {
-                        Text("下一步：\(task.nextStep)").font(.subheadline).foregroundStyle(Color.shishiGreen)
+                        Text("下一步：\(task.nextStep)").font(.subheadline).foregroundStyle(Color.taskloomGreen)
                     }
                     if !children.isEmpty {
                         let progress = WorkspaceRules.progress(of: task.id, in: store.workspace)

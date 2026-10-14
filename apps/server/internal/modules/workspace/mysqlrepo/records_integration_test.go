@@ -14,16 +14,16 @@ import (
 	"time"
 
 	"github.com/go-sql-driver/mysql"
-	"shishi/server/internal/modules/workspace"
-	"shishi/server/internal/platform/database"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/workspace"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/database"
 )
 
 // Opt-in only: this suite creates fixtures in an explicitly disposable _test
 // database. The caller owns database/container cleanup; no business data is deleted.
 func TestRecordsMySQLIntegration(t *testing.T) {
-	raw := os.Getenv("SHISHI_TEST_MYSQL_DSN")
+	raw := os.Getenv("TASKLOOM_TEST_MYSQL_DSN")
 	if raw == "" {
-		t.Skip("SHISHI_TEST_MYSQL_DSN not set")
+		t.Skip("TASKLOOM_TEST_MYSQL_DSN not set")
 	}
 	cfg, err := mysql.ParseDSN(raw)
 	if err != nil {

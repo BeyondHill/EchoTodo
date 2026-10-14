@@ -9,7 +9,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"shishi/server/internal/config"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/config"
 )
 
 type Metrics struct {

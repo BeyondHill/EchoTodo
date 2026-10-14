@@ -89,12 +89,12 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "dev.shishi" "\0"
+            VALUE "CompanyName", "dev.taskloom" "\0"
             VALUE "FileDescription", "Taskloom" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "shishi_desktop" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 dev.shishi. All rights reserved." "\0"
-            VALUE "OriginalFilename", "shishi_desktop.exe" "\0"
+            VALUE "InternalName", "taskloom_desktop" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 dev.taskloom. All rights reserved." "\0"
+            VALUE "OriginalFilename", "taskloom_desktop.exe" "\0"
             VALUE "ProductName", "Taskloom" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END

@@ -11,12 +11,12 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 
-	"shishi/server/internal/platform/requestid"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/requestid"
 )
 
 func Tracing(serviceName string) gin.HandlerFunc {
 	if serviceName == "" {
-		serviceName = "shishi-server"
+		serviceName = "taskloom-server"
 	}
 	tracer := otel.Tracer(serviceName + "/http")
 

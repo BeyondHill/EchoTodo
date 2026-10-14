@@ -29,8 +29,8 @@ func TestAuthRequiresDatabaseAndPrivateSigningKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, bad := range []AuthConfig{
-		{Enabled: true, SigningKey: cfg.Auth.SigningKey, Issuer: "", Audience: "shishi", AccessTTL: time.Minute, RefreshTTL: time.Hour, BcryptCost: 12, MaxPasswordConcurrency: 4, RequestsPerMinute: 20},
-		{Enabled: true, SigningKey: cfg.Auth.SigningKey, Issuer: "shishi", Audience: "shishi", AccessTTL: 0, RefreshTTL: time.Hour, BcryptCost: 12, MaxPasswordConcurrency: 4, RequestsPerMinute: 20},
+		{Enabled: true, SigningKey: cfg.Auth.SigningKey, Issuer: "", Audience: "taskloom", AccessTTL: time.Minute, RefreshTTL: time.Hour, BcryptCost: 12, MaxPasswordConcurrency: 4, RequestsPerMinute: 20},
+		{Enabled: true, SigningKey: cfg.Auth.SigningKey, Issuer: "taskloom", Audience: "taskloom", AccessTTL: 0, RefreshTTL: time.Hour, BcryptCost: 12, MaxPasswordConcurrency: 4, RequestsPerMinute: 20},
 	} {
 		cfg.Auth = bad
 		if cfg.Validate() == nil {
@@ -40,8 +40,8 @@ func TestAuthRequiresDatabaseAndPrivateSigningKey(t *testing.T) {
 }
 
 func TestAuthEnvironmentOverridesAndRedaction(t *testing.T) {
-	t.Setenv("SHISHI_AUTH_SIGNING_KEY", "never-print-this-private-key-123456789-ABCdef")
-	t.Setenv("SHISHI_AUTH_ACCESS_TTL", "10m")
+	t.Setenv("TASKLOOM_AUTH_SIGNING_KEY", "never-print-this-private-key-123456789-ABCdef")
+	t.Setenv("TASKLOOM_AUTH_ACCESS_TTL", "10m")
 	cfg, err := Load("")
 	if err != nil {
 		t.Fatal(err)

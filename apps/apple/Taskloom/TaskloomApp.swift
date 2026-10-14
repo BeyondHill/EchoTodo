@@ -3,7 +3,7 @@ import UIKit
 
 @main
 @MainActor
-struct ShishiApp: App {
+struct TaskloomApp: App {
     @StateObject private var store = WorkspaceStore()
 
     var body: some Scene {

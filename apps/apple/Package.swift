@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "ShishiCore",
+    name: "TaskloomCore",
     platforms: [.iOS(.v17), .macOS(.v13)],
-    products: [.library(name: "ShishiCore", targets: ["ShishiCore"])],
+    products: [.library(name: "TaskloomCore", targets: ["TaskloomCore"])],
     targets: [
-        .target(name: "ShishiCore"),
-        .testTarget(name: "ShishiCoreTests", dependencies: ["ShishiCore"])
+        .target(name: "TaskloomCore"),
+        .testTarget(name: "TaskloomCoreTests", dependencies: ["TaskloomCore"])
     ]
 )

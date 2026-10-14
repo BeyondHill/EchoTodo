@@ -1,4 +1,4 @@
-# 拾事首轮任务与本地保存 Implementation Plan
+# Taskloom首轮任务与本地保存 Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task in the current session. Steps use checkbox (`- [ ]`) syntax for tracking. 不自动创建其他对话或派发子代理。
 
@@ -8,7 +8,7 @@
 
 **Tech Stack:** Vue 3、Vite、TypeScript、Vue Router、Pinia、Tailwind CSS 4、@tailwindcss/vite、@vitejs/plugin-vue、vue-tsc；原生 IndexedDB、CSS Variables 和 SVG，不加大型 UI 框架、游戏引擎或存储封装依赖。用户已批准基础依赖安装；版本锁定在 package-lock.json，不使用未锁定 CDN。
 
-**Spec:** `docs/superpowers/specs/2026-10-08-focusisle-design.md`
+**Spec:** `docs/superpowers/specs/2026-10-08-taskloom-design.md`
 
 ## 2026-10-08 执行记录
 
@@ -120,7 +120,7 @@ test('此前未完成任务不自动挪到今天', () => {
 - Produces: `saveWorkspace(next: Workspace, expectedRevision: number): Promise<Workspace>`。
 - Produces: `useWorkspace()` 返回 `state`、`loading`、`saving`、`error`、`reload()` 与 `mutate(change: (current: Workspace) => Workspace): Promise<void>`。
 
-- [ ] 使用数据库 `focusisle` version 1、对象仓库 `workspace`、固定 key `current`；首次建立空数据，不把演示任务当作用户数据。
+- [ ] 使用数据库 `taskloom` version 1、对象仓库 `workspace`、固定 key `current`；首次建立空数据，不把演示任务当作用户数据。
 - [ ] 保存用单个 readwrite 事务：读取当前 revision，对比 expectedRevision；冲突则 abort 并提示“其他页面已更新，请刷新后重试”。一致时写 revision + 1；仅在 transaction.oncomplete 后 resolve；onerror/onabort 都 reject。升级阻塞时提示关闭旧标签页，不删除数据库。
 - [ ] mutate 串行执行，保存成功才替换已展示快照；失败保留旧数据与表单草稿，允许明确重试；加载失败显示错误和重试入口，不用空快照覆盖数据库。标签页重新获得焦点时检查 revision，旧数据禁止覆盖。
 - [ ] 浏览器验证仅覆盖：新建任务后刷新恢复；两个标签先后写同一旧 revision，后者出现冲突；模拟写入失败不显示已保存。无需外网、数据库服务或全量回归。

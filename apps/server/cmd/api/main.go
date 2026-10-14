@@ -9,10 +9,10 @@ import (
 	"syscall"
 	"time"
 
-	"shishi/server/internal/app"
-	"shishi/server/internal/config"
-	"shishi/server/internal/platform/logging"
-	"shishi/server/internal/platform/telemetry"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/app"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/config"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/logging"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/telemetry"
 )
 
 func main() {

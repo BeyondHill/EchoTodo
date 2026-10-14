@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import ShishiCore
+@testable import TaskloomCore
 
 final class WorkspaceTests: XCTestCase {
     private let today = "2026-10-10"

@@ -1,4 +1,4 @@
-# 拾事服务端首版方案草案
+# Taskloom服务端首版方案草案
 
 日期：2026-10-10（Asia/Shanghai）。状态：用户已确认开始实施；本轮交付服务端，客户端接入留待下一增量。
 
@@ -10,7 +10,7 @@
 - Redis 和 Asynq 已有基础设施实现，默认可关闭；没有注册、登录、鉴权或业务队列处理器。
 - `identity` 已有 users 表、领域模型、UserStore Port、sqlc 查询及 MySQL adapter，可继续扩展。
 - 模板 go.mod 声明 Go 1.24.3，本机 Go 为 1.26.6；本次未验证模板编译或测试。
-- 拾事已有 Web、Flutter 桌面和 SwiftUI iOS 源码；任务、项目语义相近，存储分别为 IndexedDB 和设备本地 JSON。
+- Taskloom已有 Web、Flutter 桌面和 SwiftUI iOS 源码；任务、项目语义相近，存储分别为 IndexedDB 和设备本地 JSON。
 - 客户端 revision 是本地提交序号；番茄钟跨端格式尚未统一。
 
 ## 三种首版路径
@@ -26,12 +26,12 @@
 ## 工程结构
 
 - `apps/server/`：从指定模板导入源码，保留独立 go.mod、go.sum、OpenAPI、迁移、Compose 和 Go 工具链。
-- Go module 使用本地工程标识 `shishi/server`，不假定尚未提供的服务端远端仓库地址。
+- Go module 使用 `github.com/BeyondHill/Taskloom/apps/server`，对应已确认的项目仓库。
 - 保留 `cmd/api`、`cmd/migrate`、`cmd/worker` 入口和 `internal/app` 组装方式。
 - 扩展 `internal/modules/identity`；新增 `internal/modules/workspace`，各自使用 model、errors、ports、service、api、mysqlrepo 的结构。
 - Handler 负责 DTO 和协议转换；Service 使用模块 Port，不依赖 Gin、sqlc 或数据库事务对象；MySQL adapter 负责持久化。
 - 使用模板已锁定依赖，不引入 ORM、额外 HTTP 框架或新的生产依赖；已有间接依赖被业务直接使用时同步调整 go.mod。
-- 配置前缀、日志应用名、数据库示例和可观测性命名空间统一为拾事服务端标识；不运行模板自动初始化 Git、提交或推送步骤。
+- 配置前缀、日志应用名、数据库示例和可观测性命名空间统一为Taskloom服务端标识；不运行模板自动初始化 Git、提交或推送步骤。
 - Redis、Worker、Tracing 保留但不作为此闭环的必要运行依赖。
 
 ## 账号认证

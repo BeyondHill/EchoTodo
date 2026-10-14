@@ -1,7 +1,7 @@
 # Go 后端基础项目开发设计
 
 > 状态：Implemented baseline v0.4（基础框架、OpenAPI、Metrics、Tracing 已落地，业务暂不接入）
-> 项目：`shishi-server`
+> 项目：`taskloom-server`
 > 文档日期：2026-08-17
 > 当前阶段：已完成 API / MySQL / Redis / Worker / Migration / Docker / OpenAPI / Metrics / Tracing 基础设施，暂不实现业务接口
 > 实现说明：当前仓库已经有可编译、可测试的基础框架代码；`identity` 仅保留领域模型、Port 与 MySQL repository adapter，不包含注册、登录等业务 handler/service。OpenAPI 当前只覆盖基础设施端点。
@@ -20,8 +20,8 @@
 
 | 项目 | 默认决策 |
 |---|---|
-| 项目名称 | `shishi-server` |
-| Go Module | `shishi/server`，开发前替换为正式地址 |
+| 项目名称 | `taskloom-server` |
+| Go Module | `github.com/BeyondHill/Taskloom/apps/server`，开发前替换为正式地址 |
 | 架构 | 模块化单体 Modular Monolith |
 | HTTP | Gin + 标准库 `http.Server` |
 | 数据库 | MySQL 8.4 LTS、`database/sql`、sqlc |
@@ -135,7 +135,7 @@ Service / Repository Port
 ## 5. 建议目录结构
 
 ```text
-shishi-server/
+taskloom-server/
 ├── cmd/
 │   ├── api/
 │   │   └── main.go

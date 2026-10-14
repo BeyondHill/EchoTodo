@@ -3,5 +3,5 @@ import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 export default defineConfig(({mode})=>{
   const env=loadEnv(mode,process.cwd(),'');
-  return {plugins:[vue(),tailwindcss()],server:{proxy:{'/api/v1':{target:env.SHISHI_API_PROXY_TARGET || 'http://127.0.0.1:18082',changeOrigin:true}}}};
+  return {plugins:[vue(),tailwindcss()],server:{proxy:{'/api/v1':{target:env.TASKLOOM_API_PROXY_TARGET || 'http://127.0.0.1:18082',changeOrigin:true}}}};
 });

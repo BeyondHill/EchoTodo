@@ -2,14 +2,14 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shishi_desktop/domain/models.dart';
-import 'package:shishi_desktop/domain/focus.dart';
-import 'package:shishi_desktop/domain/workspace_rules.dart';
-import 'package:shishi_desktop/state/workspace_controller.dart';
-import 'package:shishi_desktop/storage/workspace_repository.dart';
-import 'package:shishi_desktop/ui/workspace_page.dart';
-import 'package:shishi_desktop/ui/focus_page.dart';
-import 'package:shishi_desktop/ui/journal_theme.dart';
+import 'package:taskloom_desktop/domain/models.dart';
+import 'package:taskloom_desktop/domain/focus.dart';
+import 'package:taskloom_desktop/domain/workspace_rules.dart';
+import 'package:taskloom_desktop/state/workspace_controller.dart';
+import 'package:taskloom_desktop/storage/workspace_repository.dart';
+import 'package:taskloom_desktop/ui/workspace_page.dart';
+import 'package:taskloom_desktop/ui/focus_page.dart';
+import 'package:taskloom_desktop/ui/journal_theme.dart';
 
 void main() {
   late Directory directory;
@@ -18,7 +18,7 @@ void main() {
   var repositoryClosed = false;
   setUp(() async {
     repositoryClosed = false;
-    directory = await Directory.systemTemp.createTemp('shishi-ui-test-');
+    directory = await Directory.systemTemp.createTemp('taskloom-ui-test-');
     repository = WorkspaceRepository(directory);
     controller = WorkspaceController(repository);
     await controller.reload();

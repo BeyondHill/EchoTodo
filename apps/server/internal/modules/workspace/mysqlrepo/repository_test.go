@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/go-sql-driver/mysql"
-	"shishi/server/internal/modules/workspace"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/workspace"
 )
 
 // stubDB is an external database boundary double, not an actual MySQL server.

@@ -1,4 +1,4 @@
-# 拾事 Windows / macOS Flutter 客户端设计
+# Taskloom Windows / macOS Flutter 客户端设计
 
 日期：2026-10-10（Asia/Shanghai）
 
@@ -46,7 +46,7 @@ apps/desktop/
 
 ## 4. 数据与规则
 
-沿用 Web 工作区 `schemaVersion: 1` 字段；保留 `focusisle` 原工程和数据库标识。工作区包含 revision、projects、tasks、settings；日期为设备本地日历的 `YYYY-MM-DD`，完成时间为 UTC ISO 8601。
+沿用 Web 工作区 `schemaVersion: 1` 字段；工程和数据库标识统一使用 `taskloom`。工作区包含 revision、projects、tasks、settings；日期为设备本地日历的 `YYYY-MM-DD`，完成时间为 UTC ISO 8601。
 
 - 项目状态：active、paused、completed、archived；建筑字段保留 house、lighthouse、garden。
 - 任务类型：task、stage；状态：todo、doing、done；活动：work、study、life、entertainment。
@@ -60,7 +60,7 @@ apps/desktop/
 
 ## 5. 本地文件与写入
 
-Windows 使用 `%APPDATA%/ShishiDesktop/workspace.json`。macOS 由自有 MethodChannel 调用系统 FileManager 的 Application Support 目录，在沙盒内保存 `ShishiDesktop/workspace.json`，不直接依赖 HOME 环境变量，不引入路径插件。非沙盒通常位于 `~/Library/Application Support/ShishiDesktop/`，沙盒运行位于应用容器内；实际路径须在 Mac 上确认。两端文件、Web IndexedDB 和 iOS 文件互相独立，没有自动迁移和同步。
+Windows 使用 `%APPDATA%/TaskloomDesktop/workspace.json`。macOS 由自有 MethodChannel 调用系统 FileManager 的 Application Support 目录，在沙盒内保存 `TaskloomDesktop/workspace.json`，不直接依赖 HOME 环境变量，不引入路径插件。非沙盒通常位于 `~/Library/Application Support/TaskloomDesktop/`，沙盒运行位于应用容器内；实际路径须在 Mac 上确认。两端文件、Web IndexedDB 和 iOS 文件互相独立，没有自动迁移和同步。
 
 仅支持一个工作区；持久化仓库持有应用级文件锁，同一数据目录的第二个进程不能写入。写入过程：校验候选快照和旧 revision，写入同目录临时文件并 flush，再替换文件。针对 Windows 的替换兼容性，在旧文件更名为恢复副本后提交新文件；启动时若主文件缺失则恢复旧副本，主文件损坏时不自动重置。成功提交后发布内存状态；失败时保留已保存快照及表单输入。文件锁关闭前不会发布未确认保存的状态。
 
@@ -72,7 +72,7 @@ Windows 使用 `%APPDATA%/ShishiDesktop/workspace.json`。macOS 由自有 Method
 
 ## 6. 界面
 
-沿用拾事白色留白、炭黑文字、草绿和奶油黄点缀。固定侧栏与主清单，列表行有完成、编辑、添加子任务入口；总任务显示子任务进度。表单限制窗口内宽高并支持滚动，中文日期选择器；保留有意义的键盘操作与控件标签。
+沿用Taskloom白色留白、炭黑文字、草绿和奶油黄点缀。固定侧栏与主清单，列表行有完成、编辑、添加子任务入口；总任务显示子任务进度。表单限制窗口内宽高并支持滚动，中文日期选择器；保留有意义的键盘操作与控件标签。
 
 桌面视觉以 Web `apps/web/src/sketch.css` 的轻手绘手帐风为准：白底、炭黑轮廓、奶油黄选中、草绿状态、楷体标题、虚线分隔与不对称圆角。复用原创小芽与木牌插画；210px 侧栏、今日周日期条及宽屏右栏、月历/四象限纸卡、番茄圆环及右侧统计、胶带便签表单。窄窗侧栏收缩，低高度整页滚动；字体使用系统字体回退，不增加依赖。今日周条可选日，新增任务按所选日安排。番茄保留今日与此前最近 30 条记录。Web 保持现有实现。
 

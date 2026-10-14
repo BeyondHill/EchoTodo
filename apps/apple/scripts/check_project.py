@@ -60,7 +60,7 @@ class OpenStepParser:
 
 def check():
     root = Path(__file__).resolve().parents[1]
-    parser = OpenStepParser((root / "Shishi.xcodeproj/project.pbxproj").read_text(encoding="utf-8"))
+    parser = OpenStepParser((root / "Taskloom.xcodeproj/project.pbxproj").read_text(encoding="utf-8"))
     project = parser.value()
     assert parser.index == len(parser.tokens), "Trailing project tokens"
     objects = project["objects"]
@@ -96,19 +96,19 @@ def check():
         phase = objects[phase_id]
         if phase["isa"] == "PBXSourcesBuildPhase":
             sources.extend(paths[objects[item]["fileRef"]] for item in phase["files"])
-    expected = set((root / "Shishi").glob("*.swift")) | set((root / "Sources/ShishiCore").glob("*.swift"))
+    expected = set((root / "Taskloom").glob("*.swift")) | set((root / "Sources/TaskloomCore").glob("*.swift"))
     assert len(sources) == len(set(sources)), "Source compiled twice"
     assert set(sources) == {path.resolve() for path in expected}, "App sources do not match target membership"
     for config_id in objects[target["buildConfigurationList"]]["buildConfigurations"]:
         settings = objects[config_id]["buildSettings"]
         assert (root / settings["INFOPLIST_FILE"]).is_file()
         assert settings["TARGETED_DEVICE_FAMILY"] == "1"
-    info = plistlib.loads((root / "Shishi/Info.plist").read_bytes())
+    info = plistlib.loads((root / "Taskloom/Info.plist").read_bytes())
     assert info["UIApplicationSceneManifest"]["UIApplicationSupportsMultipleScenes"] is False
-    scheme = ET.parse(root / "Shishi.xcodeproj/xcshareddata/xcschemes/Shishi.xcscheme")
+    scheme = ET.parse(root / "Taskloom.xcodeproj/xcshareddata/xcschemes/Taskloom.xcscheme")
     for reference in scheme.findall(".//BuildableReference"):
         assert objects[reference.attrib["BlueprintIdentifier"]]["isa"] == "PBXNativeTarget"
-    for catalog in (root / "Shishi/Assets.xcassets").rglob("Contents.json"):
+    for catalog in (root / "Taskloom/Assets.xcassets").rglob("Contents.json"):
         for image in json.loads(catalog.read_text(encoding="utf-8")).get("images", []):
             filename = image.get("filename")
             if filename:

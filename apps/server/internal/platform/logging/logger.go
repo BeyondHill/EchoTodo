@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"shishi/server/internal/config"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/config"
 )
 
 func New(app config.AppConfig, cfg config.LogConfig) (*slog.Logger, error) {

@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"shishi/server/internal/modules/identity"
-	"shishi/server/internal/platform/database/sqlc"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/identity"
+	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/database/sqlc"
 )
 
 // Sessions keeps refresh history and serializes operations on the family row.
