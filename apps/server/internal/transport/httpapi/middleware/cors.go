@@ -6,7 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/BeyondHill/Taskloom/apps/server/internal/config"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/config"
 )
 
 func CORS(cfg config.CORSConfig) gin.HandlerFunc {

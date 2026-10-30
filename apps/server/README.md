@@ -1,4 +1,6 @@
-# Taskloom 服务端
+# 回响 / EchoTodo 服务端
+
+2026-10-30：源码模块更名为 EchoTodo；实际数据库、TASKLOOM 环境变量、JWT/Redis/监控标识与外部开发/发布服务仍保持原值，不需要因品牌更名重建账号或数据库。见[品牌兼容说明](../../docs/branding.md)。Git remote 和外部仓库未随 Go module 改名。
 
 基于用户指定的 [chenbb0128/go-template](https://github.com/chenbb0128/go-template) main 归档（提交前缀 6452988）开发，沿用 Gin、MySQL 8.4、database/sql、sqlc、Goose、Viper、slog、OpenAPI、Metrics/Tracing，以及可选 Redis/Asynq。未新增第三方依赖版本。
 
@@ -53,7 +55,7 @@ DSN 是本地示例，需要先创建开发数据库和账号；不要指向既�
 
 当前配置使用 Docker Desktop 引擎。本次没有切换 Ubuntu 引擎或修改原 WSL 启停入口；两套引擎的数据与镜像分别管理，不能把此处的数据库视为已在 Ubuntu 初始化。
 
-在基座目录执行以下命令，仅启动 Taskloom 与已存在的共享 MySQL：
+在基座目录执行以下命令，仅启动 EchoTodo 与已存在的共享 MySQL：
 
 ```powershell
 cd C:\Develop\Docker\docker-develop
@@ -63,11 +65,11 @@ docker compose logs --tail 80 go-taskloom-server
 Invoke-RestMethod http://127.0.0.1:18082/ready
 ```
 
-启动命令为 `sh scripts/docker-develop-start.sh`，会复用已有 Go 镜像和模块缓存离线编译 API/migrate，执行 `up` 迁移，成功后启动 API。迁移或编译失败会停止启动，不下载镜像、模块或新工具链；缓存缺失时需先按项目协作规则确认联网安装。修改服务端代码后，执行 `docker compose restart go-taskloom-server` 重新编译并启动。仅停止 Taskloom 使用 `docker compose stop go-taskloom-server`，共享 MySQL 可继续供其他项目使用。
+启动命令为 `sh scripts/docker-develop-start.sh`，会复用已有 Go 镜像和模块缓存离线编译 API/migrate，执行 `up` 迁移，成功后启动 API。迁移或编译失败会停止启动，不下载镜像、模块或新工具链；缓存缺失时需先按项目协作规则确认联网安装。修改服务端代码后，执行 `docker compose restart go-taskloom-server` 重新编译并启动。仅停止 EchoTodo 使用 `docker compose stop go-taskloom-server`，共享 MySQL 可继续供其他项目使用。
 
 随机数据库密码和稳定签名密钥保存于 `configs/config.docker-develop.local.yaml`，已被 Git 和 Docker 构建忽略。启动时显式读取该文件，原有基座 `.env` 不需改动。不要提交、删除或重新生成正在使用的私有配置，替换签名密钥会使已有 access token 失效。当前仅授予 `up` 迁移需要的权限，未授予 `DROP`。
 
-基座 `projects.json` 和主 Compose 仅追加本项目，`docker-compose.override.yml` 为 Taskloom 指定本机已有镜像并将 API 绑定 loopback；修改前的三份配置已保存到基座 `backups/taskloom-setup-*`。面板重新生成项目服务后，该 override 仍生效。不要执行全栈 `up` 或 `--remove-orphans` 来启动 Taskloom。
+基座 `projects.json` 和主 Compose 仅追加本项目，`docker-compose.override.yml` 为 EchoTodo 指定本机已有镜像并将 API 绑定 loopback；修改前的三份配置已保存到基座 `backups/taskloom-setup-*`。面板重新生成项目服务后，该 override 仍生效。不要执行全栈 `up` 或 `--remove-orphans` 来启动 EchoTodo。
 
 ### 独立 Compose（可选）
 
@@ -142,12 +144,12 @@ go test ./internal/modules/workspace/mysqlrepo -run TestRecordsMySQLIntegration 
 
 2026-10-10：在本机已有 MySQL 8.4 镜像的独立 tmpfs 容器中验证三份迁移、账号与会话轮换/重放/退出/禁用、并发 CAS、重新连接读取和用户隔离。本轮没有验证生产环境、Docker 构建或客户端联调。当前 Windows 环境未启用 CGO，-race 无法执行。
 
-2026-10-11：使用现有 docker-develop Go 1.25.13 镜像、离线模块缓存及共享 MySQL 8.0.46 启动Taskloom，三份迁移通过。真实 HTTP 冒烟验证健康、注册、登录、当前用户、工作区初始化/保存/版本冲突、重启就绪、工作区持久化与签名密钥稳定、刷新、退出撤销；测试账号及关联数据已清理。Compose 生效配置确认 API 只监听本机 `18082`，未注入共享 MySQL root 密码。未运行客户端回归、全项目测试或联网安装。
+2026-10-11：使用现有 docker-develop Go 1.25.13 镜像、离线模块缓存及共享 MySQL 8.0.46 启动EchoTodo，三份迁移通过。真实 HTTP 冒烟验证健康、注册、登录、当前用户、工作区初始化/保存/版本冲突、重启就绪、工作区持久化与签名密钥稳定、刷新、退出撤销；测试账号及关联数据已清理。Compose 生效配置确认 API 只监听本机 `18082`，未注入共享 MySQL root 密码。未运行客户端回归、全项目测试或联网安装。
 
 ## 边界
 
 - Service 不依赖 Gin、sqlc 或数据库事务对象；adapter 使用现有 sqlc 和 database/sql，生成代码不手改。
-- 业务组装位于 internal/app/api.go，保留上游 DEVELOPMENT.md 作为参考；Taskloom 实际接口以本 README 和 OpenAPI 为准。
+- 业务组装位于 internal/app/api.go，保留上游 DEVELOPMENT.md 作为参考；EchoTodo 实际接口以本 README 和 OpenAPI 为准。
 - 限流为单实例进程内状态，重启重置，不支持多实例共享限流。
 - 会话历史用于重放检测，本轮未实现过期清理、找回密码或用户删除。
 - 未自动提交、推送、配置远端或发布。

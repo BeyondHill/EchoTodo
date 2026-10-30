@@ -8,12 +8,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/BeyondHill/Taskloom/apps/server/internal/config"
-	identityapi "github.com/BeyondHill/Taskloom/apps/server/internal/modules/identity/api"
-	workspaceapi "github.com/BeyondHill/Taskloom/apps/server/internal/modules/workspace/api"
-	platformmetrics "github.com/BeyondHill/Taskloom/apps/server/internal/platform/metrics"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/transport/httpapi/middleware"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/transport/httpapi/response"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/config"
+	identityapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/identity/api"
+	workspaceapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/workspace/api"
+	platformmetrics "github.com/BeyondHill/EchoTodo/apps/server/internal/platform/metrics"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/transport/httpapi/middleware"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/transport/httpapi/response"
 )
 
 type ReadyCheck struct {

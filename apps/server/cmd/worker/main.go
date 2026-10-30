@@ -9,10 +9,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/BeyondHill/Taskloom/apps/server/internal/app"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/config"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/logging"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/telemetry"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/app"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/config"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/platform/logging"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/platform/telemetry"
 )
 
 func main() {

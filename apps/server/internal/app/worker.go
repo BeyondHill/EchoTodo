@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/BeyondHill/Taskloom/apps/server/internal/config"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/queue"
-	redisclient "github.com/BeyondHill/Taskloom/apps/server/internal/platform/redis"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/workers"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/config"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/platform/queue"
+	redisclient "github.com/BeyondHill/EchoTodo/apps/server/internal/platform/redis"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/workers"
 )
 
 type Worker struct {

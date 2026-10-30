@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/go-sql-driver/mysql"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/workspace"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/database"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/modules/workspace"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/platform/database"
 )
 
 // Opt-in only: this suite creates fixtures in an explicitly disposable _test

@@ -5,10 +5,10 @@ import (
 	"errors"
 
 	"github.com/gin-gonic/gin"
-	identityapi "github.com/BeyondHill/Taskloom/apps/server/internal/modules/identity/api"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/workspace"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/transport/httpapi/request"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/transport/httpapi/response"
+	identityapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/identity/api"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/modules/workspace"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/transport/httpapi/request"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/transport/httpapi/response"
 )
 
 type Service interface {

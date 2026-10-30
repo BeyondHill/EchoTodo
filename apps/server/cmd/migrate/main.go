@@ -11,8 +11,8 @@ import (
 
 	"github.com/pressly/goose/v3"
 
-	"github.com/BeyondHill/Taskloom/apps/server/internal/config"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/database"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/config"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/platform/database"
 )
 
 func main() {

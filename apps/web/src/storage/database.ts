@@ -11,7 +11,7 @@ function openDatabase(): Promise<IDBDatabase> {
     const request = indexedDB.open('taskloom',1);
     let blocked = false;
     request.onupgradeneeded = () => request.result.createObjectStore('workspace');
-    request.onblocked = () => { blocked = true; reject(new Error('数据库升级受阻，请关闭其他 Taskloom 标签页后重试')); };
+    request.onblocked = () => { blocked = true; reject(new Error('数据库升级受阻，请关闭其他回响标签页后重试')); };
     request.onerror = () => reject(new Error('无法打开本地数据库，请检查浏览器存储权限'));
     request.onsuccess = () => {
       if (blocked) { request.result.close(); return; }

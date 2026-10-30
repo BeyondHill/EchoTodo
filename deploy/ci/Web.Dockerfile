@@ -4,12 +4,12 @@ WORKDIR /src
 RUN npm install --global pnpm@11.21.0 --registry=https://registry.npmjs.org
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json ./apps/web/package.json
-RUN pnpm install --frozen-lockfile --filter taskloom
+RUN pnpm install --frozen-lockfile --filter echotodo
 COPY apps/web ./apps/web
 COPY contracts ./contracts
 ARG APP_SHA
 ENV VITE_API_BASE_URL=https://api-task.pdurl.cn/api/v1
-RUN pnpm --filter taskloom build && \
+RUN pnpm --filter echotodo build && \
     printf '%s\n' "$APP_SHA" > apps/web/dist/.deploy-sha && \
     grep -Rq 'https://api-task.pdurl.cn/api/v1' apps/web/dist/assets
 FROM nginxinc/nginx-unprivileged:stable-alpine

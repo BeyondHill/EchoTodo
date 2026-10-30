@@ -73,7 +73,7 @@ struct TodayView: View {
                     }
                 }
             }
-            .navigationTitle("Taskloom")
+            .navigationTitle("回响")
             .sheet(item: $editingTask) { TaskEditorView(task: $0) }
             .sheet(isPresented: $showingFeedbackSettings) { FeedbackSettingsView() }
         }
@@ -201,7 +201,7 @@ struct TaskRowView: View {
                 .accessibilityValue(task.status.label)
             } else {
                 Image(systemName: "square.stack.3d.up")
-                    .foregroundStyle(Color.taskloomGreen)
+                    .foregroundStyle(Color.echotodoGreen)
                     .frame(width: 32, height: 44)
                     .accessibilityHidden(true)
             }
@@ -226,7 +226,7 @@ struct TaskRowView: View {
                         Text("截止：\(due)").font(.caption).foregroundStyle(.secondary)
                     }
                     if !task.nextStep.isEmpty && task.status != .done {
-                        Text("下一步：\(task.nextStep)").font(.subheadline).foregroundStyle(Color.taskloomGreen)
+                        Text("下一步：\(task.nextStep)").font(.subheadline).foregroundStyle(Color.echotodoGreen)
                     }
                     if !children.isEmpty {
                         let progress = WorkspaceRules.progress(of: task.id, in: store.workspace)

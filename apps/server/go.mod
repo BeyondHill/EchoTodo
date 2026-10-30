@@ -1,4 +1,4 @@
-module github.com/BeyondHill/Taskloom/apps/server
+module github.com/BeyondHill/EchoTodo/apps/server
 
 go 1.24.3
 

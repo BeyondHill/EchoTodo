@@ -9,7 +9,7 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/workspace"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/modules/workspace"
 )
 
 // Records keeps all account writes under the settings row lock. Readers use a

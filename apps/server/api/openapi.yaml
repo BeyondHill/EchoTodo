@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
-  title: Taskloom API
+  title: EchoTodo API
   version: 0.1.0
   description: |
-    Taskloom 服务端：账号认证和个人工作区。项目、任务和设置独立存储，按记录版本原子提交，冲突返回 409。
+    EchoTodo 服务端：账号认证和个人工作区。项目、任务和设置独立存储，按记录版本原子提交，冲突返回 409。
     业务路由仅在 auth.enabled 启用后注册；不会自动上传客户端本地数据。
 servers:
   - url: http://localhost:8080

@@ -11,7 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/BeyondHill/Taskloom/apps/server/internal/transport/httpapi/response"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/transport/httpapi/response"
 )
 
 type Validator interface {

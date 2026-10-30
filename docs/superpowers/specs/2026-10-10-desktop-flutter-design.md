@@ -1,4 +1,4 @@
-# Taskloom Windows / macOS Flutter 客户端设计
+# EchoTodo Windows / macOS Flutter 客户端设计
 
 日期：2026-10-10（Asia/Shanghai）
 
@@ -46,7 +46,7 @@ apps/desktop/
 
 ## 4. 数据与规则
 
-沿用 Web 工作区 `schemaVersion: 1` 字段；工程和数据库标识统一使用 `taskloom`。工作区包含 revision、projects、tasks、settings；日期为设备本地日历的 `YYYY-MM-DD`，完成时间为 UTC ISO 8601。
+沿用 Web 工作区 `schemaVersion: 1` 字段；源码工程使用 `echotodo`，既有数据库和存储身份保留 Taskloom 兼容，见 ../../branding.md。工作区包含 revision、projects、tasks、settings；日期为设备本地日历的 `YYYY-MM-DD`，完成时间为 UTC ISO 8601。
 
 - 项目状态：active、paused、completed、archived；建筑字段保留 house、lighthouse、garden。
 - 任务类型：task、stage；状态：todo、doing、done；活动：work、study、life、entertainment。
@@ -72,7 +72,7 @@ Windows 使用 `%APPDATA%/TaskloomDesktop/workspace.json`。macOS 由自有 Meth
 
 ## 6. 界面
 
-沿用Taskloom白色留白、炭黑文字、草绿和奶油黄点缀。固定侧栏与主清单，列表行有完成、编辑、添加子任务入口；总任务显示子任务进度。表单限制窗口内宽高并支持滚动，中文日期选择器；保留有意义的键盘操作与控件标签。
+沿用EchoTodo白色留白、炭黑文字、草绿和奶油黄点缀。固定侧栏与主清单，列表行有完成、编辑、添加子任务入口；总任务显示子任务进度。表单限制窗口内宽高并支持滚动，中文日期选择器；保留有意义的键盘操作与控件标签。
 
 桌面视觉以 Web `apps/web/src/sketch.css` 的轻手绘手帐风为准：白底、炭黑轮廓、奶油黄选中、草绿状态、楷体标题、虚线分隔与不对称圆角。复用原创小芽与木牌插画；210px 侧栏、今日周日期条及宽屏右栏、月历/四象限纸卡、番茄圆环及右侧统计、胶带便签表单。窄窗侧栏收缩，低高度整页滚动；字体使用系统字体回退，不增加依赖。今日周条可选日，新增任务按所选日安排。番茄保留今日与此前最近 30 条记录。Web 保持现有实现。
 

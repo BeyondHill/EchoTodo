@@ -11,7 +11,7 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/requestid"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/platform/requestid"
 )
 
 func Tracing(serviceName string) gin.HandlerFunc {

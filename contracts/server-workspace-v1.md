@@ -1,4 +1,4 @@
-# Taskloom 远端工作区 v1（关系型分表）
+# EchoTodo 远端工作区 v1（关系型分表）
 
 服务端接口以 `apps/server/api/openapi.yaml` 为事实来源；本文件说明 Web 双模式保存、按记录版本和迁移边界。结构见 `apps/server/database/README.md`。
 

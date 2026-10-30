@@ -1,10 +1,10 @@
-# Taskloom iOS 技术栈与技术方案
+# EchoTodo iOS 技术栈与技术方案
 
 日期：2026-10-10（Asia/Shanghai）
 
 状态：用户于 2026-10-10 确认按本方案开始编码，并确认延续 Web 轻手绘手帐风。现已提供首版 Swift 源码、测试和 Xcode 工程；当前 Windows 没有 Swift/Xcode，尚未通过 Swift 编译、测试或模拟器验证。
 
-本方案扩展现有「Taskloom」产品到 iOS，不改变 Web 端现有数据。原产品设计中仅浏览器端的约束继续适用于 Web；iOS 范围以本次需求及本文为准。
+本方案扩展现有「EchoTodo」产品到 iOS，不改变 Web 端现有数据。原产品设计中仅浏览器端的约束继续适用于 Web；iOS 范围以本次需求及本文为准。
 
 范围更新：用户已移除小岛功能，iOS 不开发小岛，也不将其列入后续迁移计划。小芽仅保留为现有品牌插画。
 
@@ -65,25 +65,25 @@ Swift Package 用于核心规则与测试，不代替 iOS 应用工程。pnpm wo
 
 ```text
 apps/apple/
-├── Taskloom.xcodeproj/             # 应用 target 与共享 scheme
-├── Taskloom/                      # SwiftUI 应用
-│   ├── TaskloomApp.swift           # 启动、标签导航、全局错误提示
+├── EchoTodo.xcodeproj/             # 应用 target 与共享 scheme
+├── EchoTodo/                      # SwiftUI 应用
+│   ├── EchoTodoApp.swift           # 启动、标签导航、全局错误提示
 │   ├── WorkspaceStore.swift      # 主线程状态、用户操作与保存结果
 │   ├── TaskViews.swift           # 今日、任务列表、快速添加和任务行
 │   ├── TaskEditorView.swift      # 任务草稿与日期表单
 │   └── ProjectViews.swift        # 项目列表、详情、项目编辑
-├── Sources/TaskloomCore/
+├── Sources/EchoTodoCore/
 │   ├── Models.swift             # 项目、任务、工作区、枚举和本地日期
 │   ├── WorkspaceRules.swift     # 校验、筛选、完成与阶段进度
 │   └── WorkspacePersistence.swift # 文件存储与提交后的快照更新
-├── Tests/TaskloomCoreTests/        # 核心规则及存储边界测试
+├── Tests/EchoTodoCoreTests/        # 核心规则及存储边界测试
 ├── Package.swift                # 无外部依赖的核心测试入口
 └── README.md                    # Mac 上的打开、验证和签名步骤
 ```
 
-`Taskloom/NotebookTheme.swift` 与 `SproutBuddy.swift` 实现手帐配色、线条、卡片和原有小芽伙伴；`Assets.xcassets` 存放应用图标，`Info.plist` 限定单个应用场景。`scripts/check_project.py` 提供无需 Xcode 的工程检查，`scripts/check-ios.sh` 在 Mac 执行核心测试和一次模拟器编译。
+`EchoTodo/NotebookTheme.swift` 与 `SproutBuddy.swift` 实现手帐配色、线条、卡片和原有小芽伙伴；`Assets.xcassets` 存放应用图标，`Info.plist` 限定单个应用场景。`scripts/check_project.py` 提供无需 Xcode 的工程检查，`scripts/check-ios.sh` 在 Mac 执行核心测试和一次模拟器编译。
 
-首版 Xcode App target 引用 `Taskloom/` 和 `Sources/TaskloomCore/` 中的源码；Swift Package 独立编译同一份核心源码用于测试。不复制两份核心实现、不在应用中重复链接该模块。规模扩大后再按需改为独立模块依赖。
+首版 Xcode App target 引用 `EchoTodo/` 和 `Sources/EchoTodoCore/` 中的源码；Swift Package 独立编译同一份核心源码用于测试。不复制两份核心实现、不在应用中重复链接该模块。规模扩大后再按需改为独立模块依赖。
 
 跨端契约放在现有 `contracts/`，未来保存版本化字段定义、业务约束与共享测试样例；不要求 Swift 运行 TypeScript。
 
@@ -166,7 +166,7 @@ Web 的 IndexedDB 数据不会自动出现在 iPhone 上。字段保持相近也
 ## 8. iOS 交互与生命周期
 
 - 使用「今天 / 任务 / 项目」底部标签；项目详情进入原生导航，任务和项目编辑使用表单。
-- 原生 `List`、`Form`、`Picker`、`DatePicker`；白色留白、草绿点缀，延续Taskloom气质。
+- 原生 `List`、`Form`、`Picker`、`DatePicker`；白色留白、草绿点缀，延续EchoTodo气质。
 - 支持系统字体缩放、VoiceOver 操作标签；使用系统背景色适应浅色/深色模式，不写固定网页宽度。
 - 完成按钮、标题编辑入口、操作菜单是独立交互，避免整行点击误触完成。
 - 应用启动从文件恢复；用户操作完成时立即保存，不等到 App 退出。
@@ -190,7 +190,7 @@ Web 的 IndexedDB 数据不会自动出现在 iPhone 上。字段保持相近也
 
 1. 安装与 macOS 兼容的 Xcode，选择其命令行工具。
 2. 在 `apps/apple/` 运行 `swift test`，只验证本轮核心规则和存储边界。
-3. 打开 `Taskloom.xcodeproj`，选择 Taskloom scheme 和 iPhone 模拟器，编译运行。
+3. 打开 `EchoTodo.xcodeproj`，选择 EchoTodo scheme 和 iPhone 模拟器，编译运行。
 4. 真机运行选择自己的开发 Team 和唯一 Bundle Identifier；模拟器无需配置开发 Team。
 5. 检查创建、安排、编辑、完成、撤回、阶段派生、项目状态限制和结束 App 后恢复。
 6. 检查保存失败保留草稿、读取损坏文件禁止覆盖；按需在开发环境执行，不清理用户正式数据。

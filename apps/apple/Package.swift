@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "TaskloomCore",
+    name: "EchoTodoCore",
     platforms: [.iOS(.v17), .macOS(.v13)],
-    products: [.library(name: "TaskloomCore", targets: ["TaskloomCore"])],
+    products: [.library(name: "EchoTodoCore", targets: ["EchoTodoCore"])],
     targets: [
-        .target(name: "TaskloomCore"),
-        .testTarget(name: "TaskloomCoreTests", dependencies: ["TaskloomCore"])
+        .target(name: "EchoTodoCore"),
+        .testTarget(name: "EchoTodoCoreTests", dependencies: ["EchoTodoCore"])
     ]
 )

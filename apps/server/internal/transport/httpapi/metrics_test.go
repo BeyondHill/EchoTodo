@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BeyondHill/Taskloom/apps/server/internal/config"
-	platformmetrics "github.com/BeyondHill/Taskloom/apps/server/internal/platform/metrics"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/transport/httpapi"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/config"
+	platformmetrics "github.com/BeyondHill/EchoTodo/apps/server/internal/platform/metrics"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/transport/httpapi"
 )
 
 func TestRouterMetricsEndpoint(t *testing.T) {

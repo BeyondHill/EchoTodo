@@ -5,10 +5,10 @@
 // 'flutter create' template.
 
 // The application's name. By default this is also the title of the Flutter window.
-PRODUCT_NAME = taskloom_desktop
+PRODUCT_NAME = echotodo_desktop
 
 // The application's bundle identifier
 PRODUCT_BUNDLE_IDENTIFIER = dev.taskloom.taskloomDesktop
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 dev.taskloom. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 dev.echotodo. All rights reserved.

@@ -7,8 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/requestid"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/telemetry"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/platform/requestid"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/platform/telemetry"
 )
 
 func AccessLog(logger *slog.Logger) gin.HandlerFunc {

@@ -3,7 +3,7 @@ ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=https://goproxy.cn,direct GOTELEMETR
 WORKDIR /src
 COPY . .
 ARG DEPENDENCY_MODE=mod
-RUN if [ "$DEPENDENCY_MODE" = mod ]; then sha256sum go.mod go.sum > /tmp/taskloom-locks && go mod vendor && sha256sum -c /tmp/taskloom-locks; fi
+RUN if [ "$DEPENDENCY_MODE" = mod ]; then sha256sum go.mod go.sum > /tmp/echotodo-locks && go mod vendor && sha256sum -c /tmp/echotodo-locks; fi
 RUN go test -mod=vendor ./internal/modules/workspace/... -count=1 && \
     go test -mod=vendor ./internal/platform/database -run TestNormalizeMySQLDSN -count=1 && \
     go test -mod=vendor ./internal/transport/httpapi -run TestBusinessWorkspaceAuthenticationAndRecordChanges -count=1 && \

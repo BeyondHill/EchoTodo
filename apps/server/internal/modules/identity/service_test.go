@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/identity"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/token"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/modules/identity"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/platform/token"
 )
 
 type memoryUsers struct {

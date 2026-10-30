@@ -6,9 +6,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/requestid"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/telemetry"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/transport/httpapi/response"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/platform/requestid"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/platform/telemetry"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/transport/httpapi/response"
 )
 
 func Recovery(logger *slog.Logger) gin.HandlerFunc {

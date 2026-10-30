@@ -1,11 +1,11 @@
-# Taskloom
+# 回响 / EchoTodo
 
 记下事情，逐件完成。
 
-Taskloom 是一个独立的个人待办与项目管理工具，不依赖或集成其他业务项目。记录、安排和推进任务是核心，慢慢獭作为可隐藏的附属陪伴提供温和反馈。
+回响（EchoTodo）是一个独立的个人待办与项目管理工具，不依赖或集成其他业务项目。记录、安排和推进任务是核心，慢慢獭作为可隐藏的附属陪伴提供温和反馈。
 
 
-2026-10-14：产品统一更名为 **Taskloom**，Web、iOS、桌面端及接口文档使用新展示名称。工程目录、包名、Bundle ID、存储路径、数据库和会话标识统一使用 Taskloom；旧本机存储不自动迁移，开发数据库已备份后转入 taskloom_dev。App Store 同名及商标尚未核查；建议英文商店展示名为 `Taskloom: To-Do & Projects`，正式上架时再配置。
+2026-10-30：产品统一更名为 **回响 / EchoTodo**，Web、iOS、桌面窗口使用中文名，包名、源码工程和接口文档使用 EchoTodo。品牌寄语为「念念不忘，必有回响」。既有存储、登录和外部部署标识保留 Taskloom 兼容，不执行数据库迁移或线上改名；具体边界见[品牌与兼容标识](docs/branding.md)。App Store 名称和商标可用性尚未核查，商店完整名称待正式上架时确认。
 
 ## 当前状态
 
@@ -22,9 +22,9 @@ Taskloom 是一个独立的个人待办与项目管理工具，不依赖或集�
 ## 工程结构
 
 ```text
-Taskloom/
+EchoTodo/
 ├── apps/
-│   ├── web/       # 当前 Vue 浏览器端（Taskloom）
+│   ├── web/       # 当前 Vue 浏览器端（EchoTodo）
 │   ├── apple/     # SwiftUI iOS 首版工程（待 Mac 验证）
 │   ├── desktop/   # 独立 Flutter 桌面端
 │   └── server/    # Go 服务端：账号与个人工作区 API
@@ -53,7 +53,7 @@ pnpm dev -- --port 5174
 
 ```bash
 pnpm test:domain
-pnpm --filter taskloom test:workspace
+pnpm --filter echotodo test:workspace
 pnpm typecheck
 pnpm build
 ```
@@ -108,7 +108,7 @@ Web 未登录时本地使用，登录后工作区以服务端为准并自动保�
 
 ## 设计文档
 
-- [首版产品设计](docs/superpowers/specs/2026-10-08-taskloom-design.md)
+- [首版产品设计](docs/superpowers/specs/2026-10-08-echotodo-design.md)
 - [工程协作规则](AGENTS.md)
 - [首轮任务与本地保存计划](docs/superpowers/plans/2026-10-08-task-local-mvp.md)
 

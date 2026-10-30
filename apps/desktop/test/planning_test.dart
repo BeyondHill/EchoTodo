@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:taskloom_desktop/domain/models.dart';
-import 'package:taskloom_desktop/domain/planning.dart';
+import 'package:echotodo_desktop/domain/models.dart';
+import 'package:echotodo_desktop/domain/planning.dart';
 
 void main() {
   test('切月夹到月底，闰年和跨年有效', () {

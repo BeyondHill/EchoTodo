@@ -8,7 +8,7 @@ const route=useRoute();
 const session=computed(()=>focus.state.session);
 const initialTitle=document.title;
 watch(()=>[session.value?.status,focus.timeLabel,session.value?.mode],()=>{
-  document.title=session.value ? session.value.status==='completed' ? `${session.value.mode==='countup'?'已记录':'到时了'} · Taskloom` : `${focus.timeLabel}${session.value.status==='paused'?' 已暂停':''} · ${session.value.mode==='break'?'休息':session.value.mode==='countup'?'正计时':'专注'} · Taskloom` : initialTitle;
+  document.title=session.value ? session.value.status==='completed' ? `${session.value.mode==='countup'?'已记录':'到时了'} · 回响` : `${focus.timeLabel}${session.value.status==='paused'?' 已暂停':''} · ${session.value.mode==='break'?'休息':session.value.mode==='countup'?'正计时':'专注'} · 回响` : initialTitle;
 },{immediate:true});
 onUnmounted(()=>{document.title=initialTitle;});
 async function action(kind:'pause'|'resume'|'reset') {try{await focus[kind]();}catch{/* Visible store error. */}}

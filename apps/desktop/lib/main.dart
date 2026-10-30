@@ -9,16 +9,16 @@ import 'ui/journal_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const TaskloomApp());
+  runApp(const EchoTodoApp());
 }
 
-class TaskloomApp extends StatefulWidget {
-  const TaskloomApp({super.key});
+class EchoTodoApp extends StatefulWidget {
+  const EchoTodoApp({super.key});
   @override
-  State<TaskloomApp> createState() => _TaskloomAppState();
+  State<EchoTodoApp> createState() => _EchoTodoAppState();
 }
 
-class _TaskloomAppState extends State<TaskloomApp> {
+class _EchoTodoAppState extends State<EchoTodoApp> {
   WorkspaceController? _controller;
   String? _startupError;
   late final AppLifecycleListener _lifecycle;
@@ -49,7 +49,7 @@ class _TaskloomAppState extends State<TaskloomApp> {
       }
       setState(() => _controller = controller);
     } catch (_) {
-      if (mounted) setState(() => _startupError = '无法打开本地数据目录，请检查系统权限后重新启动 Taskloom。');
+      if (mounted) setState(() => _startupError = '无法打开本地数据目录，请检查系统权限后重新启动回响。');
     }
   }
 
@@ -64,7 +64,7 @@ class _TaskloomAppState extends State<TaskloomApp> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Taskloom',
+    title: '回响',
     debugShowCheckedModeBanner: false,
     locale: const Locale('zh', 'CN'),
     supportedLocales: const [Locale('zh', 'CN')],

@@ -1,4 +1,4 @@
-# Taskloom 服务端前端对接指南
+# EchoTodo 服务端前端对接指南
 
 本文是 Web、桌面端和其他客户端的快速对接入口。完整机器可读定义见同目录的 [openapi.yaml](openapi.yaml)，数据表见 [数据库字段字典](../database/README.md)，工作区边界见 [跨端契约](../../../contracts/server-workspace-v1.md)。
 

@@ -1,16 +1,16 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:taskloom_desktop/domain/models.dart';
-import 'package:taskloom_desktop/domain/workspace_rules.dart';
-import 'package:taskloom_desktop/storage/workspace_repository.dart';
-import 'package:taskloom_desktop/state/workspace_controller.dart';
+import 'package:echotodo_desktop/domain/models.dart';
+import 'package:echotodo_desktop/domain/workspace_rules.dart';
+import 'package:echotodo_desktop/storage/workspace_repository.dart';
+import 'package:echotodo_desktop/state/workspace_controller.dart';
 
 void main() {
   late Directory directory;
   late WorkspaceRepository repository;
   setUp(() async {
-    directory = await Directory.systemTemp.createTemp('taskloom-desktop-test-');
+    directory = await Directory.systemTemp.createTemp('echotodo-desktop-test-');
     repository = WorkspaceRepository(directory);
   });
   tearDown(() async {

@@ -1,9 +1,9 @@
-# Taskloom 工程协作规则
+# 回响 / EchoTodo 工程协作规则
 
 ## 产品边界
 
-- 本工程的产品名为「Taskloom」，副标题为「记下事情，逐件完成」，是独立的浏览器端个人待办工具。
-- 2026-10-14 用户批准上线前统一改名：工程目录为 Taskloom，包名、Bundle ID、存储路径、环境变量与数据库统一使用 taskloom / Taskloom / TASKLOOM，不保留旧命名兼容层；开发库迁移前须备份。Web 小岛已替换为慢慢獭陪伴。
+- 本工程的中文产品名为「回响」，英文名为 EchoTodo，副标题为「记下事情，逐件完成」，品牌寄语为「念念不忘，必有回响」。任务管理是核心。
+- 2026-10-30 用户批准全项目更名：展示、包名、源码与本地工程使用回响 / EchoTodo / echotodo。保留此前 Taskloom 的 Bundle ID、本地数据库和存储路径、会话与通信键、TASKLOOM 环境变量、MySQL/Redis/JWT/监控命名空间以及 NAS/Jenkins/Git 外部地址，避免改名中断现有数据和部署；这条兼容策略取代 2026-10-14 的无兼容层策略。不得在未确认、未备份时迁移这些稳定标识。详见 docs/branding.md。
 - Web 位于 `apps/web/`，SwiftUI 位于 `apps/apple/`，Flutter 桌面端位于 `apps/desktop/`。Go 服务端位于 `apps/server/`，使用独立 Go module；跨端契约位于 `contracts/`。
 - 任务管理是核心，慢慢獭是可隐藏的温和陪伴反馈层；旧 building 字段保留兼容，不迁移数据。
 - 优先优化记录、安排、执行、完成与回顾的 Todo 流程；宠物不以美术、养成或经营玩法分散开发重心。

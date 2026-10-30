@@ -1,4 +1,4 @@
-# Taskloom服务端首版实施计划
+# EchoTodo服务端首版实施计划
 
 > For agentic workers: 使用 superpowers:subagent-driven-development 按任务实施，遵循测试先行；用户已授权开始实施，不进行提交、推送或部署。
 
@@ -25,7 +25,7 @@ Files: apps/server 基座；internal/modules/identity/{service,auth,ports,errors
 
 Interfaces: identity.Service 提供 Register、Login、Refresh、Authenticate、Logout；Principal 包含 User、FamilyID。HTTP 层通过 Service 获得可信身份；认证错误使用 identity 稳定领域错误。
 
-- [x] 导入 main 提交 6452988 的模板并重命名 module 为 github.com/BeyondHill/Taskloom/apps/server，不初始化嵌套 Git。
+- [x] 导入 main 提交 6452988 的模板并重命名 module 为 github.com/BeyondHill/EchoTodo/apps/server，不初始化嵌套 Git。
 - [x] 先写用户注册冲突、密码错误、令牌过期/算法限制、刷新重放、退出撤销、禁用用户测试。
 - [x] 使用 `go test ./internal/modules/identity/... ./internal/platform/token/...` 确认红灯；仅实现使这些行为通过的代码。
 - [x] 写 MySQL sessions 迁移和查询；生成 sqlc 代码，不手改生成目录。

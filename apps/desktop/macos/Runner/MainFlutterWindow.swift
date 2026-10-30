@@ -7,7 +7,7 @@ class MainFlutterWindow: NSWindow {
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
-    self.title = "Taskloom"
+    self.title = "回响"
     self.setContentSize(NSSize(width: 1120, height: 760))
     self.contentMinSize = NSSize(width: 640, height: 480)
 

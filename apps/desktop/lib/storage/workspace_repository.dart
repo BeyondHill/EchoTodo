@@ -31,7 +31,7 @@ class WorkspaceRepository {
       if (root == null || root.isEmpty) throw StateError('无法找到本机应用数据目录');
       return WorkspaceRepository(Directory(root));
     }
-    throw UnsupportedError('Taskloom 桌面端目前支持 Windows 和 macOS');
+    throw UnsupportedError('回响桌面端目前支持 Windows 和 macOS');
   }
 
   File _file(String name) =>
@@ -50,7 +50,7 @@ class WorkspaceRepository {
     if (_closed) throw StateError('工作区已经关闭');
     if (_lock != null) return;
     // POSIX file locks can be process-scoped; guard aliases within this process too.
-    if (!_ownedPaths.add(_lockKey)) throw StateError('另一个 Taskloom 窗口正在使用本地数据，请先关闭该窗口');
+    if (!_ownedPaths.add(_lockKey)) throw StateError('另一个回响窗口正在使用本地数据，请先关闭该窗口');
     RandomAccessFile? handle;
     try {
       await directory.create(recursive: true);
@@ -61,7 +61,7 @@ class WorkspaceRepository {
       await handle?.close();
       _ownedPaths.remove(_lockKey);
       if (error is FileSystemException && handle != null) {
-        throw StateError('无法锁定本地数据，可能已由另一个 Taskloom 进程打开');
+        throw StateError('无法锁定本地数据，可能已由另一个回响进程打开');
       }
       rethrow;
     }

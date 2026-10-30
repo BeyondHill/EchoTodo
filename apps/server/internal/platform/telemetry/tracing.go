@@ -15,7 +15,7 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/BeyondHill/Taskloom/apps/server/internal/config"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/config"
 )
 
 type ShutdownFunc func(context.Context) error

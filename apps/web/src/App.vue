@@ -29,7 +29,7 @@ onUnmounted(() => {stopPet?.();stopFocus?.();stopAccount?.();stopWorkspace?.();}
 <template>
   <div class="app-shell sketch-shell" :class="{'reduce-motion':store.state.settings.reduceMotion}">
     <aside class="sidebar">
-      <RouterLink to="/today" class="brand"><span class="brand-mark"><SketchArt kind="sprout"/></span><span>Taskloom<small>记下事情，逐件完成</small></span></RouterLink>
+      <RouterLink to="/today" class="brand"><span class="brand-mark"><SketchArt kind="sprout"/></span><span>回响<small>记下事情，逐件完成</small></span></RouterLink>
       <div class="nav-caption">清单</div>
       <nav aria-label="任务导航" class="nav-links">
         <RouterLink v-for="item in navigation" :key="item.path" :to="item.path" class="nav-link"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path :d="item.icon"/></svg>{{item.label}}<span v-if="item.path === '/inbox' && inbox" class="count">{{inbox}}</span></RouterLink>
@@ -41,7 +41,7 @@ onUnmounted(() => {stopPet?.();stopFocus?.();stopAccount?.();stopWorkspace?.();}
         <RouterLink v-for="project in projects" :key="project.id" :to="`/projects/${project.id}`" class="project-link"><span class="project-dot"></span><span class="truncate">{{project.title}}</span><span v-if="project.status==='paused'" class="text-xs">暂歇</span></RouterLink>
         <span v-if="!projects.length" class="empty-nav">暂无项目</span>
       </nav>
-      <div class="sidebar-bottom"><RouterLink to="/settings" class="settings-link">⚙ 设置与账号</RouterLink><small>{{account.user?`@${account.user.username} · 云端保存`:'Taskloom · 本地使用'}}</small></div>
+      <div class="sidebar-bottom"><RouterLink to="/settings" class="settings-link">⚙ 设置与账号</RouterLink><small>{{account.user?`@${account.user.username} · 云端保存`:'回响 · 本地使用'}}</small></div>
     </aside>
     <main class="main-area">
       <div class="topline"><span class="workspace-label">个人工作区</span><span class="save-status" aria-live="polite"><i class="save-dot" aria-hidden="true"></i>{{store.loading?'正在读取工作区…':store.saving ? '正在保存…' : store.error?'数据尚未同步，请重试':store.mode==='migration'?'请先在设置与账号中选择迁移':store.notice || (store.mode==='cloud' ? '数据已保存到云端' : '数据保存在本机')}}</span></div>

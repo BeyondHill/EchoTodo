@@ -21,7 +21,7 @@
 | 项目 | 默认决策 |
 |---|---|
 | 项目名称 | `taskloom-server` |
-| Go Module | `github.com/BeyondHill/Taskloom/apps/server`，开发前替换为正式地址 |
+| Go Module | `github.com/BeyondHill/EchoTodo/apps/server`，开发前替换为正式地址 |
 | 架构 | 模块化单体 Modular Monolith |
 | HTTP | Gin + 标准库 `http.Server` |
 | 数据库 | MySQL 8.4 LTS、`database/sql`、sqlc |

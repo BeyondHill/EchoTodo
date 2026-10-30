@@ -6,7 +6,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		B00000000000000000000001 /* TaskloomApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000001; };
+		B00000000000000000000001 /* EchoTodoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000001; };
 		B00000000000000000000002 /* WorkspaceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000002; };
 		B00000000000000000000003 /* TaskViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000003; };
 		B00000000000000000000004 /* TaskEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000004; };
@@ -21,7 +21,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		F00000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskloomApp.swift; sourceTree = "<group>"; };
+		F00000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EchoTodoApp.swift; sourceTree = "<group>"; };
 		F00000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceStore.swift; sourceTree = "<group>"; };
 		F00000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskViews.swift; sourceTree = "<group>"; };
 		F00000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskEditorView.swift; sourceTree = "<group>"; };
@@ -32,7 +32,7 @@
 		F00000000000000000000009 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceRules.swift; sourceTree = "<group>"; };
 		F0000000000000000000000A = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspacePersistence.swift; sourceTree = "<group>"; };
 		F0000000000000000000000B = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		F0000000000000000000000C /* Taskloom.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Taskloom.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F0000000000000000000000C /* EchoTodo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = EchoTodo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F0000000000000000000000D = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		F0000000000000000000000E = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InteractionFeedback.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -47,31 +47,31 @@
 			children = (A00000000000000000000002, A00000000000000000000003, A00000000000000000000004);
 			sourceTree = "<group>";
 		};
-		A00000000000000000000002 /* Taskloom */ = {
+		A00000000000000000000002 /* EchoTodo */ = {
 			isa = PBXGroup;
 			children = (F00000000000000000000001, F00000000000000000000002, F00000000000000000000003, F00000000000000000000004, F00000000000000000000005, F00000000000000000000006, F00000000000000000000007, F0000000000000000000000E, F0000000000000000000000B, F0000000000000000000000D);
-			path = Taskloom;
+			path = EchoTodo;
 			sourceTree = "<group>";
 		};
 		A00000000000000000000003 /* Core */ = {
 			isa = PBXGroup;
 			children = (F00000000000000000000008, F00000000000000000000009, F0000000000000000000000A);
 			name = Core;
-			path = Sources/TaskloomCore;
+			path = Sources/EchoTodoCore;
 			sourceTree = "<group>";
 		};
 		A00000000000000000000004 /* Products */ = {isa = PBXGroup; children = (F0000000000000000000000C); name = Products; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		C00000000000000000000001 /* Taskloom */ = {
+		C00000000000000000000001 /* EchoTodo */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = E00000000000000000000001;
 			buildPhases = (D00000000000000000000002, D00000000000000000000001, D00000000000000000000003);
 			buildRules = ();
 			dependencies = ();
-			name = Taskloom;
-			productName = Taskloom;
+			name = EchoTodo;
+			productName = EchoTodo;
 			productReference = F0000000000000000000000C;
 			productType = "com.apple.product-type.application";
 		};
@@ -120,8 +120,8 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Taskloom/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Taskloom";
+				INFOPLIST_FILE = EchoTodo/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "回响";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -145,8 +145,8 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Taskloom/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Taskloom";
+				INFOPLIST_FILE = EchoTodo/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "回响";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

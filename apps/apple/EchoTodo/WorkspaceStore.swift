@@ -82,5 +82,5 @@ final class WorkspaceStore: ObservableObject {
 }
 
 extension Color {
-    static var taskloomGreen: Color { NotebookTheme.accent }
+    static var echotodoGreen: Color { NotebookTheme.accent }
 }

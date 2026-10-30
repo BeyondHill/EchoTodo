@@ -20,16 +20,16 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/pressly/goose/v3"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/config"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/identity"
-	identityapi "github.com/BeyondHill/Taskloom/apps/server/internal/modules/identity/api"
-	identityrepo "github.com/BeyondHill/Taskloom/apps/server/internal/modules/identity/mysqlrepo"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/workspace"
-	workspaceapi "github.com/BeyondHill/Taskloom/apps/server/internal/modules/workspace/api"
-	workspacerepo "github.com/BeyondHill/Taskloom/apps/server/internal/modules/workspace/mysqlrepo"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/database"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/token"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/transport/httpapi"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/config"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/modules/identity"
+	identityapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/identity/api"
+	identityrepo "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/identity/mysqlrepo"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/modules/workspace"
+	workspaceapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/workspace/api"
+	workspacerepo "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/workspace/mysqlrepo"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/platform/database"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/platform/token"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/transport/httpapi"
 )
 
 // Opt-in: only a dedicated empty test database may be used. No existing user

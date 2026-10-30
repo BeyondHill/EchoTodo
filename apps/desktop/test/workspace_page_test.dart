@@ -2,14 +2,14 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:taskloom_desktop/domain/models.dart';
-import 'package:taskloom_desktop/domain/focus.dart';
-import 'package:taskloom_desktop/domain/workspace_rules.dart';
-import 'package:taskloom_desktop/state/workspace_controller.dart';
-import 'package:taskloom_desktop/storage/workspace_repository.dart';
-import 'package:taskloom_desktop/ui/workspace_page.dart';
-import 'package:taskloom_desktop/ui/focus_page.dart';
-import 'package:taskloom_desktop/ui/journal_theme.dart';
+import 'package:echotodo_desktop/domain/models.dart';
+import 'package:echotodo_desktop/domain/focus.dart';
+import 'package:echotodo_desktop/domain/workspace_rules.dart';
+import 'package:echotodo_desktop/state/workspace_controller.dart';
+import 'package:echotodo_desktop/storage/workspace_repository.dart';
+import 'package:echotodo_desktop/ui/workspace_page.dart';
+import 'package:echotodo_desktop/ui/focus_page.dart';
+import 'package:echotodo_desktop/ui/journal_theme.dart';
 
 void main() {
   late Directory directory;
@@ -18,7 +18,7 @@ void main() {
   var repositoryClosed = false;
   setUp(() async {
     repositoryClosed = false;
-    directory = await Directory.systemTemp.createTemp('taskloom-ui-test-');
+    directory = await Directory.systemTemp.createTemp('echotodo-ui-test-');
     repository = WorkspaceRepository(directory);
     controller = WorkspaceController(repository);
     await controller.reload();
@@ -64,6 +64,15 @@ void main() {
     expect(controller.focus.saving, isFalse);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('侧栏展示回响品牌并保留待办与专注入口', (tester) async {
+    await mount(tester);
+    expect(find.text('回响'), findsOneWidget);
+    expect(find.text('回响 · 本地版'), findsOneWidget);
+    expect(find.text('全部任务'), findsOneWidget);
+    expect(find.text('番茄钟'), findsOneWidget);
+    expect(find.text('Taskloom'), findsNothing);
+  });
 
   testWidgets('今日周条选择日期后，新增任务安排到该日', (tester) async {
     await mount(tester);

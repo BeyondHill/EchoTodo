@@ -3,7 +3,7 @@ import UIKit
 
 @main
 @MainActor
-struct TaskloomApp: App {
+struct EchoTodoApp: App {
     @StateObject private var store = WorkspaceStore()
 
     var body: some Scene {

@@ -9,9 +9,9 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 
-	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/workspace"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/database"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/platform/database/sqlc"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/modules/workspace"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/platform/database"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/platform/database/sqlc"
 )
 
 type Repository struct{ queries *sqlc.Queries }

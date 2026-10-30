@@ -1,12 +1,12 @@
 {
-  "name": "taskloom-workspace",
+  "name": "echotodo-workspace",
   "private": true,
   "packageManager": "pnpm@11.21.0",
   "scripts": {
-    "dev": "pnpm --filter taskloom dev",
-    "build": "pnpm --filter taskloom build",
-    "typecheck": "pnpm --filter taskloom typecheck",
-    "test:domain": "pnpm --filter taskloom test:domain",
-    "preview": "pnpm --filter taskloom preview"
+    "dev": "pnpm --filter echotodo dev",
+    "build": "pnpm --filter echotodo build",
+    "typecheck": "pnpm --filter echotodo typecheck",
+    "test:domain": "pnpm --filter echotodo test:domain",
+    "preview": "pnpm --filter echotodo preview"
   }
 }

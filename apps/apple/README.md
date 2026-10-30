@@ -1,4 +1,6 @@
-# Taskloom iOS 客户端（首版代码，待 Mac 验证）
+# 回响 / EchoTodo iOS 客户端（首版代码，待 Mac 验证）
+
+2026-10-30：应用显示「回响」，工程与 scheme 为 EchoTodo，核心模块为 EchoTodoCore。Bundle ID、存储路径与反馈偏好保持旧值以保留数据，见[品牌兼容说明](../../docs/branding.md)。
 
 推荐使用 Swift + SwiftUI，最低 iOS 17；首版提供任务、项目、总任务和一级子任务管理，在设备本地保存，不接云同步或第三方依赖。
 
@@ -24,11 +26,11 @@
 ## 在 Mac 打开运行
 
 1. 使用支持 iOS 17 / Swift 5.9 或更新版本的 Xcode；macOS 和真机系统须与所选 Xcode 兼容。
-2. 从仓库根目录执行 `open apps/apple/Taskloom.xcodeproj`。
-3. 选择 **Taskloom** scheme、iPhone 模拟器，按 **⌘R** 编译运行。
+2. 从仓库根目录执行 `open apps/apple/EchoTodo.xcodeproj`。
+3. 选择 **EchoTodo** scheme、iPhone 模拟器，按 **⌘R** 编译运行。
 4. 真机运行前在 target 的 **Signing & Capabilities** 选择自己的 **Team**，把 `com.example.taskloom` 改为自己的唯一 Bundle Identifier。模拟器不需要开发 Team。
 
-应用 target 编译 `Taskloom/` 和 `Sources/TaskloomCore/` 的源码。Swift Package 单独编译核心规则用于测试；Xcode 应用 scheme 中没有测试 target，⌘U 不会执行下面的核心测试。
+应用 target 编译 `EchoTodo/` 和 `Sources/EchoTodoCore/` 的源码。Swift Package 单独编译核心规则用于测试；Xcode 应用 scheme 中没有测试 target，⌘U 不会执行下面的核心测试。
 
 ## 核心测试
 

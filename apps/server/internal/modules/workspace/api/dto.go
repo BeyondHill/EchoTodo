@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/workspace"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/transport/httpapi/response"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/modules/workspace"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/transport/httpapi/response"
 )
 
 type SaveRequest struct {

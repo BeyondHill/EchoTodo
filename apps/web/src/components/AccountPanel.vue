@@ -30,7 +30,7 @@ async function migrate() {try {await workspace.migrateLocalToCloud();await refre
 async function useCloud() {try {await workspace.useCloudWorkspace();await refreshBackups();}catch(e){error.value=message(e);}}
 function download(value:unknown,name:string) {
   const blob=new Blob([JSON.stringify(value,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);
-  const link=document.createElement('a');link.href=url;link.download=`taskloom-${name}-${new Date().toISOString().replace(/[:.]/g,'-')}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  const link=document.createElement('a');link.href=url;link.download=`echotodo-${name}-${new Date().toISOString().replace(/[:.]/g,'-')}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 async function exportLocal() {download(workspace.state,'workspace-backup');}
 async function exportPreviousLocal() {try {const backup=await loadWorkspaceBackup();if(!backup)throw new Error('还没有本地备份');download(backup,'before-cloud');}catch(e){error.value=message(e);}}

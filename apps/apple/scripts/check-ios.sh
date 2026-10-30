@@ -4,8 +4,8 @@ set -euo pipefail
 apple_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 swift test --package-path "$apple_dir"
 xcodebuild \
-  -project "$apple_dir/Taskloom.xcodeproj" \
-  -scheme Taskloom \
+  -project "$apple_dir/EchoTodo.xcodeproj" \
+  -scheme EchoTodo \
   -configuration Debug \
   -sdk iphonesimulator \
   -destination 'generic/platform=iOS Simulator' \

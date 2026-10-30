@@ -3,7 +3,7 @@ package app
 import (
 	"io"
 	"log/slog"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/config"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/config"
 	"testing"
 )
 

@@ -456,7 +456,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Taskloom', style: Journal.heading(25)),
+              Text('回响', style: Journal.heading(25)),
                       const Text(
                         '记下事情，逐件完成',
                         style: TextStyle(fontSize: 10, color: Journal.muted),
@@ -578,7 +578,7 @@ class _WorkspacePageState extends State<WorkspacePage>
             const Padding(
               padding: EdgeInsets.only(top: 28),
               child: Text(
-                'Taskloom · 本地版',
+                '回响 · 本地版',
                 style: TextStyle(fontSize: 10, color: Journal.muted),
               ),
             ),

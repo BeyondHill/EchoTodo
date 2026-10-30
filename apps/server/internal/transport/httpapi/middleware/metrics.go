@@ -5,7 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	platformmetrics "github.com/BeyondHill/Taskloom/apps/server/internal/platform/metrics"
+	platformmetrics "github.com/BeyondHill/EchoTodo/apps/server/internal/platform/metrics"
 )
 
 func Metrics(metrics *platformmetrics.Metrics) gin.HandlerFunc {

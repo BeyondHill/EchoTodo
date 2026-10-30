@@ -1,9 +1,9 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:taskloom_desktop/domain/models.dart';
-import 'package:taskloom_desktop/domain/focus.dart';
-import 'package:taskloom_desktop/storage/workspace_repository.dart';
-import 'package:taskloom_desktop/state/focus_controller.dart';
+import 'package:echotodo_desktop/domain/models.dart';
+import 'package:echotodo_desktop/domain/focus.dart';
+import 'package:echotodo_desktop/storage/workspace_repository.dart';
+import 'package:echotodo_desktop/state/focus_controller.dart';
 
 void main() {
   final start = DateTime(2026, 10, 10, 12);
@@ -53,7 +53,7 @@ void main() {
     );
   });
   test('重启恢复时间戳，到时写一次记录；损坏专注文件拒绝覆盖', () async {
-    final directory = await Directory.systemTemp.createTemp('taskloom-focus-');
+    final directory = await Directory.systemTemp.createTemp('echotodo-focus-');
     var repo = WorkspaceRepository(directory);
     var now = start;
     var controller = FocusController(repo, now: () => now);

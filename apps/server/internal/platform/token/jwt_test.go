@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v4"
-	"github.com/BeyondHill/Taskloom/apps/server/internal/modules/identity"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/modules/identity"
 )
 
 func TestJWTRejectsInvalidClaimsAndAlgorithms(t *testing.T) {
