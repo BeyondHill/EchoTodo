@@ -1,0 +1,121 @@
+.postmark {display:none;}
+/* 海风来信。以主题属性隔离，原来的手帐界面不加载海岸背景。 */
+html:root[data-scene=coast] {
+  --page:#fcfaf4;--sidebar:#f8f5eb;--surface:#fffefa;--ink:#2b3d50;
+  --muted:#637080;--faint:#81909e;--line:#e3e3da;--hover:#f1f4f4;
+  --accent:#285e89;--accent-soft:#e5eff6;--leaf:#4884ab;--warm:#a35f2a;
+  --marker:#ffdc86aa;--note:#eaf3f7;--butter:#f8cc63;
+  --shadow:0 2px 6px #43443108,0 6px 18px #43443104;
+  --td-brand-color-hover:#366f99;--td-brand-color-active:#204e70;
+  --coast-seal:#b04c36;--coast-soft:#fbe9dc;--sea:#347ca9;
+}
+html:root[data-scene=coast][data-theme=dark] {
+  --page:#171f2e;--sidebar:#1d2738;--surface:#242f41;--ink:#f8f2e5;
+  --muted:#bdc6d3;--faint:#9bacc3;--line:#3e4b60;--hover:#2e3c51;
+  --accent:#a5d4f6;--accent-soft:#314864;--leaf:#8ab8dc;--warm:#ffbc78;
+  --marker:#ad73455c;--note:#243953;--butter:#fbc35f;--shadow:none;
+  --td-brand-color-hover:#b9dff8;--td-brand-color-active:#86bde5;
+  --coast-seal:#ffae91;--coast-soft:#493635;--sea:#94d3f8;
+}
+[data-scene=coast] .sketch-shell.app-shell {background-image:none;}
+[data-scene=coast] .side-item.router-link-active::before {clip-path:none;border-radius:9px;background:var(--accent-soft);}
+[data-scene=coast] .side-item.router-link-active .ui-icon {color:var(--coast-seal);}
+[data-scene=coast] .mobile-tabs .selected::before {background:var(--marker);}
+[data-scene=coast] .sketch-shell .main-area:has(.daily-page) {
+  --gutter:clamp(28px,3vw,52px);
+  --vista:clamp(226px,calc((100vw - 224px)*.254),365px);
+  --overlap:23px;
+  padding-inline:var(--gutter);padding-top:0;
+}
+[data-scene=coast] .main-area:has(.daily-page)>:is(.error-banner,.task-reminder,.focus-mini-bar,.focus-storage-error,.entertainment-notice) {margin-block:14px;}
+[data-scene=coast] .daily-page {position:relative;padding-top:calc(var(--vista) - var(--overlap));}
+[data-scene=coast] .daily-page .page-heading {
+  position:absolute;inset:0 calc(-1 * var(--gutter)) auto;height:var(--vista);margin:0;
+  flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:20px;
+  padding:clamp(30px,3.1vw,54px) var(--gutter) 0;color:white;
+  background:linear-gradient(109deg,#0c355f85 0%,#16426a44 21%,transparent 43%),
+    url('./assets/coast-day.webp') center 42% / cover no-repeat #589fc5;
+}
+[data-scene=coast][data-theme=dark] .daily-page .page-heading {
+  background-image:linear-gradient(100deg,#12234555,transparent 50%),url('./assets/coast-night.webp');
+  background-color:#1f3662;
+}
+[data-scene=coast] .daily-page .page-heading h1 {
+  color:inherit;flex-direction:column;align-items:flex-start;gap:8px;
+  font-size:clamp(39px,3.85vw,58px);letter-spacing:.055em;
+  text-shadow:0 1px 4px #14345185,0 3px 16px #0d386980;
+}
+[data-scene=coast] .daily-page .day-label {
+  color:inherit;align-self:flex-start;font:500 15px/1.5 var(--font-sans);letter-spacing:.06em;
+  text-shadow:0 1px 4px #143f6ee0;
+}
+[data-scene=coast] .daily-page .journal-title::after,
+[data-scene=coast] .daily-page .sun-doodle,
+[data-scene=coast] .agenda-rail .progress-card::before {display:none;}
+[data-scene=coast] .daily-page .page-heading .heading-actions :is(.create-task,.text-button) {
+  background:#fffdf2;color:#254766;border:1px solid #fff7;
+  min-height:37px;padding:7px 14px;border-radius:20px;box-shadow:0 2px 8px #1438592b;
+}
+[data-scene=coast] .daily-page .page-heading .heading-actions :is(.create-task,.text-button):hover {background:#ffeabb;color:#354963;}
+[data-scene=coast] .day-layout {gap:clamp(22px,2.45vw,42px);}
+[data-scene=coast] .day-week,[data-scene=coast] .agenda-rail {position:relative;}
+[data-scene=coast] .day-week {border-radius:16px;box-shadow:0 3px 12px #1428350d;padding-block:9px 7px;}
+[data-scene=coast] .date-button[aria-pressed=true] strong,
+[data-scene=coast] .month-grid button[aria-pressed=true] {background:var(--coast-soft);color:var(--coast-seal);}
+[data-scene=coast] .date-button[aria-pressed=true] strong::before,
+[data-scene=coast] .month-grid button[aria-pressed=true]::before {background:var(--coast-seal);}
+[data-scene=coast] .agenda-rail .progress-card {
+  background:var(--note);border:1px solid color-mix(in srgb,var(--sea) 14%,var(--surface));
+  border-radius:16px;box-shadow:0 3px 12px #1428350a;padding-top:13px;
+}
+[data-scene=coast] .day-summary-top {position:relative;isolation:isolate;}
+[data-scene=coast] .postmark {display:block;position:absolute;right:59px;width:30%;bottom:28px;z-index:-1;color:var(--sea);opacity:.25;}
+[data-scene=coast] .agenda-rail h2 {font-weight:700;}
+[data-scene=coast] .day-ring .ring-sketch {stroke-width:1.4;stroke-dasharray:1 4;}
+[data-scene=coast] .agenda-rail .day-summary-top {padding-bottom:9px;}
+[data-scene=coast] .agenda-rail .rail-stat {height:36px;}
+[data-scene=coast] .day-plan {margin-top:16px;}
+[data-scene=coast] .day-group {margin-bottom:13px;}
+[data-scene=coast] .day-plan .day-group summary {padding-block:4px 8px;}
+[data-scene=coast] .todo-line {min-height:56px;padding-block:6px;}
+[data-scene=coast] .day-plan .plan-empty {min-height:220px;padding-block:20px 28px;}
+[data-scene=coast] .plan-empty .paper-letter {width:168px;height:auto;margin:0 0 6px;}
+[data-scene=coast] .daily-page .list-controls {margin-block:17px 13px;}
+[data-scene=coast] .day-priority summary .ui-icon:first-child {stroke:var(--coast-seal);}
+[data-scene=coast] .day-group.day-doing summary span::after {background:color-mix(in srgb,var(--sea) 22%,transparent);}
+[data-scene=coast] .scene-options button[aria-pressed=true] {background:var(--accent);color:var(--on-accent);}
+@media(max-width:1120px){
+  [data-scene=coast] .sketch-shell .main-area:has(.daily-page) {--gutter:23px;--vista:clamp(215px,calc((100vw - 192px)*.259),245px);}
+  [data-scene=coast] .daily-page .page-heading {padding-top:25px;gap:16px;}
+  [data-scene=coast] .daily-page .page-heading h1 {font-size:37px;}
+  [data-scene=coast] .daily-page .day-label {font-size:14px;}
+}
+@media(max-width:960px) {
+  [data-scene=coast] .daily-page .page-heading {background-position:74% 40%;}
+  [data-scene=coast] .daily-page .page-heading h1 {font-size:34px;}
+  [data-scene=coast] .daily-page .page-heading::before {content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,#10346188,transparent 53%);}
+  [data-scene=coast] .daily-page .heading-actions {position:relative;}
+}
+@media(max-width:700px) {
+  [data-scene=coast] .sketch-shell .main-area:has(.daily-page) {--gutter:16px;--vista:calc(clamp(148px,44vw,228px) + env(safe-area-inset-top));--overlap:16px;}
+  [data-scene=coast] .sketch-shell .main-area:has(.daily-page):has(>.task-reminder,>.error-banner,>.focus-mini-bar,>.focus-storage-error,>.entertainment-notice){padding-top:calc(44px + env(safe-area-inset-top));}
+  [data-scene=coast] .main-area:has(.daily-page) .mobile-search {top:calc(12px + env(safe-area-inset-top));background:var(--surface);box-shadow:0 1px 6px #27486521;border-radius:50%;width:35px;height:35px;color:var(--ink);}
+  [data-scene=coast] .daily-page .page-heading {padding:calc(22px + env(safe-area-inset-top)) 20px 0;gap:10px;background-position:96% 42%;}
+  [data-scene=coast] .daily-page .page-heading h1 {font-size:32px;gap:3px;}
+  [data-scene=coast] .daily-page .day-label {font-size:13px;}
+  [data-scene=coast] .daily-page .page-heading .heading-actions .create-task {min-height:44px;padding:0;border:0;background:var(--accent);color:var(--on-accent);border-radius:50%;}
+  [data-scene=coast] .daily-page .page-heading .heading-actions .text-button {min-height:30px;padding:4px 12px;}
+  [data-scene=coast] .mobile-progress {margin-block:10px;}
+  [data-scene=coast] .day-week {padding-block:6px 5px;}
+  [data-scene=coast] .daily-page .list-controls {margin-block:10px;}
+  [data-scene=coast] .day-plan {margin-top:12px;}
+  [data-scene=coast] .day-plan .plan-empty {min-height:185px;padding-block:14px 18px;}
+  [data-scene=coast] .plan-empty .paper-letter {width:132px;}
+  [data-scene=coast] .agenda-rail .progress-card {padding:5px 13px;}
+}
+
+@media(max-width:365px) {
+  [data-scene=coast] .daily-page .page-heading {padding:calc(15px + env(safe-area-inset-top)) 15px 0;gap:7px;background-position:94% 42%;}
+  [data-scene=coast] .daily-page .page-heading h1 {font-size:29px;}
+  [data-scene=coast] .daily-page .day-label {font-size:12px;letter-spacing:.02em;}
+}

@@ -7,8 +7,6 @@ import { localDate } from '../domain/views.ts';
 import { loadFocusState, saveFocusState } from '../storage/database.ts';
 import { entertainmentBudget, entertainmentNeedsConfirmation } from '../domain/activity.ts';
 import { useWorkspace } from './useWorkspace.ts';
-import { focusFeedback } from '../domain/pet.ts';
-import { usePet } from './usePet.ts';
 
 export const usePomodoro=defineStore('pomodoro',()=>{
   const workspace=useWorkspace();
@@ -37,7 +35,6 @@ export const usePomodoro=defineStore('pomodoro',()=>{
   let chain:Promise<void>=Promise.resolve();
   let channel:BroadcastChannel|undefined;
   let refreshPending=false;
-  let suppressSettlementFeedback=false;
   async function reload() {
     if(saving.value){refreshPending=true;return;}
     if(loading.value)return;
@@ -45,12 +42,9 @@ export const usePomodoro=defineStore('pomodoro',()=>{
     try {state.value=await loadFocusState();ready.value=true;error.value='';notice.value='';now.value=Date.now();}
     catch(e){error.value=e instanceof Error?e.message:'无法读取番茄钟';}
     finally{loading.value=false;}
-    suppressSettlementFeedback=true;
     tick();
-    suppressSettlementFeedback=false;
   }
   function mutate(change:(current:FocusState)=>FocusState):Promise<void> {
-    const silent=suppressSettlementFeedback;
     const operation=chain.then(async()=>{
       if(!ready.value || loading.value)throw new Error('请先读取番茄钟数据');
       saving.value=true;
@@ -60,8 +54,6 @@ export const usePomodoro=defineStore('pomodoro',()=>{
         const previous=state.value;
         const candidate=change(completeSession(previous,Date.now()));
         state.value=await saveFocusState(candidate,previous.revision);
-        const feedback=focusFeedback(previous,state.value);
-        if(feedback && !silent)usePet().show(feedback);
         now.value=Date.now();
         notice.value='已保存在此浏览器';
         channel?.postMessage(state.value.revision);

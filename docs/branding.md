@@ -1,6 +1,6 @@
 # 回响 / EchoTodo 品牌与兼容标识
 
-2026-10-30 用户确认：中文名「回响」，英文名 EchoTodo。功能说明「记下事情，逐件完成」，品牌寄语「念念不忘，必有回响」。待办是产品核心，慢慢獭继续作为可隐藏的陪伴。
+2026-10-30 用户确认：中文名「回响」，英文名 EchoTodo。功能说明「记下事情，逐件完成」，品牌寄语「念念不忘，必有回响」。待办是产品核心，首页围绕每日安排与专注展开。
 
 ## 当前命名
 
@@ -15,7 +15,7 @@
 
 此次是品牌和源码改名，不是数据迁移。保留下面的原值，以便新版本继续读取旧记录并兼容现有部署：
 
-- Web IndexedDB `taskloom`、`taskloom-session-v1:` 登录缓存、`taskloom.pet.preferences.v1` 宠物偏好、`taskloom-pomodoro` 多标签页番茄钟通信。
+- Web IndexedDB `taskloom`、`taskloom-session-v1:` 登录缓存、`taskloom-pomodoro` 多标签页番茄钟通信。
 - iOS `com.example.taskloom` Bundle ID、`Application Support/Taskloom/workspace.json` 和 `taskloom.feedback.*` 偏好。正式签名身份需在 Mac 确认；已有安装不能随意换 Bundle ID。
 - 桌面 macOS `dev.taskloom.taskloomDesktop` Bundle ID、Windows/macOS `TaskloomDesktop` 数据目录和 `dev.taskloom/storage` 原生通道。
 - 服务端 `TASKLOOM_*` 环境变量、数据库/账号/DSN、JWT issuer/audience、Redis 与队列前缀、metrics namespace。`.env.example`、`config.example.yaml`、Compose 继续使用这些兼容标识；不自动读取 `ECHOTODO_*`。

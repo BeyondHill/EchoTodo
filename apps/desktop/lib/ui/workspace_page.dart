@@ -4,6 +4,9 @@ import 'package:flutter/services.dart';
 import '../domain/models.dart';
 import '../domain/workspace_rules.dart';
 import '../domain/planning.dart';
+import '../domain/planner.dart';
+import 'workspace_tools.dart';
+import 'review_page.dart';
 import '../state/workspace_controller.dart';
 import 'task_editor.dart';
 import 'project_editor.dart';
@@ -12,11 +15,20 @@ import 'task_quadrants.dart';
 import 'focus_page.dart';
 import 'journal_theme.dart';
 import 'journal_widgets.dart';
+import 'coast_day.dart';
+import 'journal_ink.dart';
 import 'sketch_art.dart';
 
 class WorkspacePage extends StatefulWidget {
   final WorkspaceController controller;
-  const WorkspacePage({super.key, required this.controller});
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode>? onThemeChanged;
+  const WorkspacePage({
+    super.key,
+    required this.controller,
+    this.themeMode = ThemeMode.system,
+    this.onThemeChanged,
+  });
   @override
   State<WorkspacePage> createState() => _WorkspacePageState();
 }
@@ -29,6 +41,8 @@ class _WorkspacePageState extends State<WorkspacePage>
   late String _selectedOn;
   late String _dayOn;
   String? _projectId;
+  String? _focusTaskId;
+  final _collapsedGroups = <String>{'completed'};
   late String _today;
   late final Timer _clock;
   bool _dialogOpen = false;
@@ -47,6 +61,7 @@ class _WorkspacePageState extends State<WorkspacePage>
     'done': '已完成',
     'projects': '项目管理',
     'focus': '番茄钟',
+    'review': '每日回顾',
   };
 
   @override
@@ -59,11 +74,19 @@ class _WorkspacePageState extends State<WorkspacePage>
     WidgetsBinding.instance.addObserver(this);
   }
 
+  void _selectDay(String day) {
+    if (_dayOn == day) return;
+    _dayOn = day;
+    _collapsedGroups
+      ..clear()
+      ..add('completed');
+  }
+
   void _refreshDay() {
     final day = localDay(DateTime.now());
     if (mounted && day != _today)
       setState(() {
-        if (_dayOn == _today) _dayOn = day;
+        if (_dayOn == _today) _selectDay(day);
         _today = day;
       });
   }
@@ -81,21 +104,68 @@ class _WorkspacePageState extends State<WorkspacePage>
     super.dispose();
   }
 
-  Future<void> _openTask({TodoTask? task, TodoTask? parent}) async {
+  Future<void> _search() async {
+    if (_busy || _dialogOpen) return;
+    _dialogOpen = true;
+    Object? result;
+    try {
+      result = await showDialog<Object>(
+        context: context,
+        builder: (_) => WorkspaceSearch(_controller.state),
+      );
+    } finally {
+      _dialogOpen = false;
+    }
+    if (!mounted) return;
+    if (result is TodoTask) await _openTask(task: result);
+    if (result is TodoProject) {
+      final id = result.id;
+      setState(() {
+        _view = 'project';
+        _projectId = id;
+      });
+    }
+  }
+
+  Future<void> _openTask({
+    TodoTask? task,
+    TodoTask? parent,
+    String? scheduledOn,
+  }) async {
     if (_busy || _dialogOpen) return;
     _dialogOpen = true;
     try {
-      await showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => TaskEditor(
-          controller: _controller,
-          task: task,
-          parent: parent,
-          projectId: _view == 'project' ? _projectId : null,
-          scheduledOn: _newTaskDay,
-        ),
+      final editor = TaskEditor(
+        controller: _controller,
+        task: task,
+        parent: parent,
+        projectId: _view == 'project' ? _projectId : null,
+        scheduledOn: scheduledOn ?? _newTaskDay,
       );
+      if (task != null && MediaQuery.sizeOf(context).width >= 900) {
+        await showGeneralDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          barrierColor: const Color(0x30272c42),
+          transitionDuration: _controller.state.settings.reduceMotion
+              ? Duration.zero
+              : context.motion,
+          pageBuilder: (_, _, _) => editor,
+          transitionBuilder: (_, animation, _, child) => SlideTransition(
+            position: Tween(
+              begin: const Offset(.35, 0),
+              end: Offset.zero,
+            ).animate(animation.drive(CurveTween(curve: Curves.easeOutCubic))),
+            child: child,
+          ),
+        );
+      } else {
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => editor,
+        );
+      }
     } finally {
       _dialogOpen = false;
     }
@@ -165,9 +235,31 @@ class _WorkspacePageState extends State<WorkspacePage>
     });
   }
 
+  Future<void> _changeDailyTask(TodoTask task, {bool priority = false}) async {
+    if (_busy) return;
+    await _controller.mutate((state) {
+      final current = state.task(task.id);
+      if (current == null || current.status == 'done') return state;
+      final updated = priority
+          ? current.copyWith(important: !current.important)
+          : current.copyWith(
+              status: current.status == 'doing' ? 'todo' : 'doing',
+            );
+      return WorkspaceRules.upsertTask(state, updated, DateTime.now());
+    });
+  }
+
+  void _openFocus([TodoTask? task]) => setState(() {
+    _focusTaskId = _controller.focus.state.active ? null : task?.id;
+    _view = 'focus';
+  });
+
   Widget _layouts() => Padding(
-    padding: const EdgeInsets.only(bottom: 20),
+    padding: const EdgeInsets.only(bottom: 12),
     child: Wrap(
+      alignment: _view == 'today'
+          ? WrapAlignment.spaceBetween
+          : WrapAlignment.start,
       spacing: 18,
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -182,14 +274,27 @@ class _WorkspacePageState extends State<WorkspacePage>
           enabled: !_busy,
           onChanged: (value) => setState(() => _layout = value),
         ),
-        Text(
-          _layout == 'quadrants'
-              ? '按当前清单范围自动归类。'
-              : _layout == 'calendar' && _view == 'future'
-              ? '查看整月安排，包含完成记录。'
-              : '同一批任务，可按清单或四象限查看。',
-          style: const TextStyle(fontSize: 12, color: Journal.muted),
-        ),
+        if (_view == 'today')
+          TextButton.icon(
+            onPressed: _busy
+                ? null
+                : () => setState(() {
+                    _view = 'future';
+                    _layout = 'calendar';
+                    _selectedOn = _dayOn;
+                  }),
+            icon: const Icon(Icons.calendar_month_outlined, size: 17),
+            label: const Text('查看月历'),
+          )
+        else
+          Text(
+            _layout == 'quadrants'
+                ? '按当前清单范围自动归类。'
+                : _layout == 'calendar' && _view == 'future'
+                ? '查看整月安排，包含完成记录。'
+                : '同一批任务，可按清单或四象限查看。',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
       ],
     ),
   );
@@ -197,11 +302,19 @@ class _WorkspacePageState extends State<WorkspacePage>
   @override
   Widget build(BuildContext context) => Shortcuts(
     shortcuts: const {
+      SingleActivator(LogicalKeyboardKey.keyK, control: true): _SearchIntent(),
+      SingleActivator(LogicalKeyboardKey.keyK, meta: true): _SearchIntent(),
       SingleActivator(LogicalKeyboardKey.keyN, control: true): _NewTaskIntent(),
       SingleActivator(LogicalKeyboardKey.keyN, meta: true): _NewTaskIntent(),
     },
     child: Actions(
       actions: {
+        _SearchIntent: CallbackAction<_SearchIntent>(
+          onInvoke: (_) {
+            unawaited(_search());
+            return null;
+          },
+        ),
         _NewTaskIntent: CallbackAction<_NewTaskIntent>(
           onInvoke: (_) {
             unawaited(_openTask());
@@ -215,7 +328,11 @@ class _WorkspacePageState extends State<WorkspacePage>
           listenable: Listenable.merge([_controller, _controller.focus]),
           builder: (context, _) => LayoutBuilder(
             builder: (context, constraints) {
-              final compact = constraints.maxWidth < 700;
+              final compact = constraints.maxWidth < 760;
+              final coast = _controller.ready && _view == 'today';
+              final alertInset = EdgeInsets.symmetric(
+                horizontal: coast ? CoastDay.gutter(constraints.maxWidth) : 0,
+              );
               return Scaffold(
                 body: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -224,62 +341,42 @@ class _WorkspacePageState extends State<WorkspacePage>
                       width: compact ? 64 : 210,
                       child: _sidebar(compact),
                     ),
-                    const DashedRule(vertical: true, color: Color(0xffd9d9d0)),
+                    const JournalRule(vertical: true),
                     Expanded(
                       child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          compact
-                              ? 18
-                              : (constraints.maxWidth * .036).clamp(22, 68),
-                          28,
-                          compact
-                              ? 18
-                              : (constraints.maxWidth * .036).clamp(22, 68),
-                          22,
-                        ),
+                        padding: coast
+                            ? EdgeInsets.zero
+                            : EdgeInsets.symmetric(
+                                horizontal: compact
+                                    ? 18
+                                    : (constraints.maxWidth * .029).clamp(
+                                        20,
+                                        54,
+                                      ),
+                                vertical: 24,
+                              ),
                         child: _ScrollableSheet(
                           key: ValueKey(_view),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Row(
-                                children: [
-                                  const Text(
-                                    '个人工作区',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: Journal.muted,
-                                    ),
+                              if (_controller.error != null)
+                                Padding(
+                                  padding: alertInset,
+                                  child: _errorBanner(),
+                                ),
+                              if (_controller.ready)
+                                Padding(
+                                  padding: alertInset,
+                                  child: TaskReminders(
+                                    controller: _controller,
+                                    onEdit: (t) => _openTask(task: t),
                                   ),
-                                  const Spacer(),
-                                  Container(
-                                    width: 6,
-                                    height: 6,
-                                    decoration: const BoxDecoration(
-                                      color: Color(0xff8e9d5d),
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 7),
-                                  Text(
-                                    _controller.saving ||
-                                            _controller.focus.saving
-                                        ? '正在保存…'
-                                        : '数据保存在本机',
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.bodySmall,
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 17),
-                              const DashedRule(),
-                              const SizedBox(height: 28),
-                              if (_controller.error != null) _errorBanner(),
+                                ),
                               if (_controller.focus.error != null &&
                                   _view != 'focus')
                                 Padding(
-                                  padding: const EdgeInsets.only(bottom: 16),
+                                  padding: alertInset.copyWith(bottom: 16),
                                   child: Card(
                                     key: const Key('focus-storage-error'),
                                     color: Theme.of(
@@ -322,107 +419,31 @@ class _WorkspacePageState extends State<WorkspacePage>
                                           ),
                                   ),
                                 )
+                              else if (coast)
+                                Expanded(child: _todayPage(constraints.biggest))
+                              else if (_view == 'review')
+                                Expanded(
+                                  child: ReviewPage(
+                                    controller: _controller,
+                                    today: _today,
+                                    onEdit: (t) => _openTask(task: t),
+                                    onAdd: (day) => _openTask(scheduledOn: day),
+                                  ),
+                                )
                               else ...[
                                 _heading(),
-                                const SizedBox(height: 25),
-                                if (_view == 'today') ...[
-                                  WeekStrip(
-                                    day: _dayOn,
-                                    today: _today,
-                                    enabled: !_busy,
-                                    onSelect: (day) =>
-                                        setState(() => _dayOn = day),
-                                    onCalendar: () => setState(() {
-                                      _view = 'future';
-                                      _layout = 'calendar';
-                                      _selectedOn = _dayOn;
-                                    }),
-                                  ),
-                                  const SizedBox(height: 26),
-                                ],
-                                if (_view != 'projects' &&
-                                    _view != 'focus') ...[
-                                  _layouts(),
-                                ],
+                                const SizedBox(height: 20),
                                 Expanded(
                                   child: _view == 'projects'
                                       ? _projectList()
                                       : _view == 'focus'
-                                      ? FocusPage(controller: _controller)
-                                      : Row(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.stretch,
-                                                children: [
-                                                  _capture(),
-                                                  const SizedBox(height: 7),
-                                                  Expanded(
-                                                    child: _taskContent(),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                            if (_view == 'today' &&
-                                                _layout != 'quadrants' &&
-                                                constraints.maxWidth >
-                                                    1100) ...[
-                                              const SizedBox(width: 44),
-                                              SizedBox(
-                                                width: 266,
-                                                child: TodayRail(
-                                                  tasks: WorkspaceRules.select(
-                                                    _controller.state,
-                                                    'today',
-                                                    _dayOn,
-                                                  ),
-                                                  state: _controller.state,
-                                                  isToday: _dayOn == _today,
-                                                  busy: _busy,
-                                                  onInbox: () => setState(
-                                                    () => _view = 'inbox',
-                                                  ),
-                                                  onNewProject: () =>
-                                                      _openProject(),
-                                                  onProject: (p) =>
-                                                      setState(() {
-                                                        _view = 'project';
-                                                        _projectId = p.id;
-                                                      }),
-                                                ),
-                                              ),
-                                            ],
-                                          ],
-                                        ),
+                                      ? FocusPage(
+                                          controller: _controller,
+                                          initialTaskId: _focusTaskId,
+                                        )
+                                      : _planningArea(),
                                 ),
                               ],
-                              const SizedBox(height: 22),
-                              const DashedRule(),
-                              const SizedBox(height: 14),
-                              const Wrap(
-                                alignment: WrapAlignment.spaceBetween,
-                                spacing: 16,
-                                runSpacing: 4,
-                                children: [
-                                  Text(
-                                    '无需账号 · 不上传任务数据',
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      color: Journal.muted,
-                                    ),
-                                  ),
-                                  Text(
-                                    '试用阶段，重要事项请另留副本',
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      color: Journal.muted,
-                                    ),
-                                  ),
-                                ],
-                              ),
                             ],
                           ),
                         ),
@@ -438,233 +459,352 @@ class _WorkspacePageState extends State<WorkspacePage>
     ),
   );
 
-  Widget _sidebar(bool compact) => Material(
-    color: Journal.sidebar,
-    child: Padding(
-      padding: EdgeInsets.fromLTRB(compact ? 8 : 20, 28, compact ? 8 : 20, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (compact)
-            const Center(child: SketchArt(kind: 'sprout', width: 48))
-          else
-            Row(
-              children: [
-                const SketchArt(kind: 'sprout', width: 48),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-              Text('回响', style: Journal.heading(25)),
-                      const Text(
-                        '记下事情，逐件完成',
-                        style: TextStyle(fontSize: 10, color: Journal.muted),
-                      ),
-                    ],
-                  ),
+  Widget _todayPage(Size window) {
+    final rail = window.width >= 1060 && _layout != 'quadrants';
+    final tasks = WorkspaceRules.select(_controller.state, 'today', _dayOn);
+    return CoastDay(
+      window: window,
+      date: DateTime.parse(_dayOn),
+      onToday: _dayOn == _today
+          ? null
+          : () => setState(() => _selectDay(_today)),
+      onAdd: _busy ? null : () => _openTask(),
+      pending: rail || tasks.isEmpty
+          ? null
+          : tasks.where((task) => task.status != 'done').length,
+      child: _planningArea(
+        railTasks: rail ? tasks : null,
+        gap: (window.width * .0245).clamp(22, 42),
+      ),
+    );
+  }
+
+  Widget _planningArea({List<TodoTask>? railTasks, double gap = 0}) {
+    final daily = _view == 'today';
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (daily) ...[
+                WeekStrip(
+                  key: const Key('coast-week'),
+                  day: _dayOn,
+                  today: _today,
+                  enabled: !_busy,
+                  onSelect: (day) => setState(() => _selectDay(day)),
+                  tasks: _controller.state.tasks,
                 ),
+                const SizedBox(height: 14),
               ],
+              _layouts(),
+              _capture(),
+              const SizedBox(height: 10),
+              Expanded(child: _taskContent()),
+            ],
+          ),
+        ),
+        if (railTasks != null) ...[
+          SizedBox(width: gap),
+          SizedBox(
+            width: 308,
+            child: TodayRail(
+              day: _dayOn,
+              focus: _controller.focus,
+              onFocus: () => _openFocus(),
+              tasks: railTasks,
+              state: _controller.state,
+              isToday: _dayOn == _today,
+              busy: _busy,
+              onInbox: () => setState(() => _view = 'inbox'),
+              onNewProject: () => _openProject(),
+              onSelect: (day) => setState(() => _selectDay(day)),
+              onProject: (p) => setState(() {
+                _view = 'project';
+                _projectId = p.id;
+              }),
             ),
-          const SizedBox(height: 34),
-          if (!compact)
-            const Padding(
-              padding: EdgeInsets.only(left: 12, bottom: 10),
-              child: Text(
-                '清单',
-                style: TextStyle(fontSize: 11, color: Journal.muted),
-              ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _sidebar(bool compact) {
+    final colors = context.palette;
+    final saving = _controller.saving || _controller.focus.saving;
+    final failed = _controller.error != null || _controller.focus.error != null;
+    final shortcut = Theme.of(context).platform == TargetPlatform.macOS
+        ? '⌘ K'
+        : 'Ctrl K';
+    final appearance = PopupMenuButton<ThemeMode>(
+      tooltip: '外观',
+      initialValue: widget.themeMode,
+      onSelected: widget.onThemeChanged,
+      itemBuilder: (_) => [
+        for (final entry in const {
+          ThemeMode.system: '跟随系统',
+          ThemeMode.light: '浅色模式',
+          ThemeMode.dark: '深色模式',
+        }.entries)
+          CheckedPopupMenuItem(
+            value: entry.key,
+            checked: entry.key == widget.themeMode,
+            child: Text(entry.value),
+          ),
+      ],
+      icon: Icon(
+        colors.brightness == Brightness.dark
+            ? Icons.dark_mode_outlined
+            : Icons.light_mode_outlined,
+        size: 18,
+      ),
+    );
+    Widget navigation(List<Widget> items) => CustomScrollView(
+      slivers: [
+        SliverList.list(children: items),
+        if (!compact)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: IgnorePointer(
+              child: CustomPaint(painter: PaperPlane(colors)),
             ),
-          Expanded(
-            child: ListView(
-              padding: EdgeInsets.zero,
+          ),
+      ],
+    );
+    Widget label(String title) => Padding(
+      padding: const EdgeInsets.fromLTRB(12, 18, 8, 8),
+      child: Text(title, style: Theme.of(context).textTheme.bodySmall),
+    );
+    return Material(
+      color: colors.surfaceContainerLow,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          compact ? 8 : 14,
+          22,
+          compact ? 8 : 14,
+          18,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              mainAxisAlignment: compact
+                  ? MainAxisAlignment.center
+                  : MainAxisAlignment.start,
               children: [
-                _nav('today', Icons.access_time, compact),
-                _nav('all', Icons.format_list_bulleted, compact),
-                _nav('future', Icons.calendar_today_outlined, compact),
-                _nav('inbox', Icons.inbox_outlined, compact),
-                _nav('done', Icons.check, compact),
-                const SizedBox(height: 12),
-                _nav('focus', Icons.timer_outlined, compact),
-                const SizedBox(height: 28),
-                if (!compact)
-                  const Padding(
-                    padding: EdgeInsets.only(left: 12, bottom: 10),
-                    child: Text(
-                      '项目',
-                      style: TextStyle(fontSize: 11, color: Journal.muted),
+                const SproutMark(),
+                if (!compact) ...[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('回响', style: Journal.brand),
+                        Text(
+                          '记下事情，逐件完成',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
                     ),
                   ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 20),
+            Tooltip(
+              message: '全局搜索  $shortcut',
+              child: OutlinedButton(
+                key: const Key('workspace-search'),
+                onPressed: _busy ? null : _search,
+                style: OutlinedButton.styleFrom(
+                  padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 12),
+                  foregroundColor: context.muted,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.search_rounded, size: 19),
+                    if (!compact) ...[
+                      const SizedBox(width: 8),
+                      const Text('搜索'),
+                      const Spacer(),
+                      Text(
+                        shortcut,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: navigation([
+                if (!compact) label('清单'),
+                _nav('today', Icons.wb_sunny_outlined, compact),
+                _nav('all', Icons.format_list_bulleted_rounded, compact),
+                _nav('future', Icons.calendar_month_outlined, compact),
+                _nav('inbox', Icons.inbox_outlined, compact),
+                _nav('done', Icons.check_circle_outline_rounded, compact),
+                if (!compact) label('工具') else const SizedBox(height: 6),
+                _nav('focus', Icons.timer_outlined, compact),
+                _nav('review', Icons.fact_check_outlined, compact),
+                if (!compact) label('项目') else const SizedBox(height: 6),
                 _nav('projects', Icons.folder_outlined, compact),
-                if (!compact) ...[
+                if (!compact)
                   for (final project in _controller.state.projects.where(
                     (p) => p.status != 'archived',
                   ))
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 3),
+                    Material(
+                      color: _view == 'project' && _projectId == project.id
+                          ? colors.primaryContainer
+                          : Colors.transparent,
+                      borderRadius: Journal.corners,
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(7),
+                        borderRadius: Journal.corners,
                         onTap: () => setState(() {
                           _view = 'project';
                           _projectId = project.id;
                         }),
-                        child: Container(
+                        child: Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
+                            horizontal: 16,
                             vertical: 9,
-                          ),
-                          decoration: BoxDecoration(
-                            color:
-                                _view == 'project' && _projectId == project.id
-                                ? const Color(0xffedf1dc)
-                                : null,
-                            borderRadius: BorderRadius.circular(7),
                           ),
                           child: Row(
                             children: [
-                              Transform.rotate(
-                                angle: -.15,
-                                child: Container(
-                                  width: 8,
-                                  height: 8,
-                                  decoration: BoxDecoration(
-                                    color: project.building == 'garden'
-                                        ? const Color(0xffbfce8a)
-                                        : project.building == 'lighthouse'
-                                        ? const Color(0xffbacbd0)
-                                        : const Color(0xffdfc68a),
-                                    borderRadius: BorderRadius.circular(2),
-                                  ),
-                                ),
+                              Icon(
+                                Icons.circle,
+                                size: 9,
+                                color: switch (project.building) {
+                                  'garden' => const Color(0xff8c7cb5),
+                                  'lighthouse' => const Color(0xff7197bb),
+                                  _ => const Color(0xffd2a14b),
+                                },
                               ),
-                              const SizedBox(width: 10),
+                              const SizedBox(width: 14),
                               Expanded(
                                 child: Text(
                                   project.title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    color: Color(0xff64655e),
-                                  ),
                                 ),
                               ),
                               if (project.status == 'paused')
-                                const Text(
+                                Text(
                                   '暂歇',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    color: Journal.muted,
-                                  ),
+                                  style: Theme.of(context).textTheme.bodySmall,
                                 ),
                             ],
                           ),
                         ),
                       ),
                     ),
-                  if (_controller.state.projects.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: Text(
-                        '暂无项目',
-                        style: TextStyle(fontSize: 12, color: Journal.muted),
-                      ),
-                    ),
-                ],
-              ],
+              ]),
             ),
-          ),
-          if (!compact)
-            const Padding(
-              padding: EdgeInsets.only(top: 28),
-              child: Text(
-                '回响 · 本地版',
-                style: TextStyle(fontSize: 10, color: Journal.muted),
+            const SizedBox(height: 10),
+            const JournalRule(),
+            const SizedBox(height: 12),
+            Tooltip(
+              message: failed ? '保存或读取失败，请检查上方错误提示' : '数据保存在本机。重要事项请另留副本。',
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (!compact || widget.onThemeChanged == null || failed)
+                    Icon(
+                      failed ? Icons.error_outline : Icons.laptop_mac_outlined,
+                      size: 18,
+                      color: failed ? colors.error : context.muted,
+                    ),
+                  if (!compact) ...[
+                    const SizedBox(width: 10),
+                    Text(
+                      failed
+                          ? '请检查保存状态'
+                          : saving
+                          ? '正在保存…'
+                          : '回响 · 本地版',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const Spacer(),
+                  ],
+                  if (widget.onThemeChanged != null && (!compact || !failed))
+                    appearance,
+                ],
               ),
             ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _nav(String view, IconData icon, bool compact) {
-    final selected = _view == view;
+    final selected = _view == view, colors = context.palette;
     final inbox = view == 'inbox'
         ? WorkspaceRules.select(_controller.state, 'inbox', _today).length
         : 0;
+    final ink = selected ? colors.onPrimaryContainer : colors.onSurface;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.only(bottom: 3),
       child: Tooltip(
         message: compact ? _titles[view]! : '',
-        child: InkWell(
-          key: Key('nav-$view'),
-          borderRadius: BorderRadius.circular(8),
-          onTap: () => setState(() {
-            _view = view;
-            _projectId = null;
-          }),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 44),
-            padding: EdgeInsets.symmetric(
-              horizontal: compact ? 8 : 12,
-              vertical: 10,
-            ),
-            decoration: BoxDecoration(
-              color: selected ? const Color(0xfffff7db) : null,
-              border: Border.all(
-                color: selected ? Journal.pencil : Colors.transparent,
-                width: 1.4,
-              ),
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(8),
-                topRight: Radius.circular(12),
-                bottomLeft: Radius.circular(7),
-                bottomRight: Radius.circular(9),
-              ),
-              boxShadow: selected
-                  ? const [
-                      BoxShadow(color: Color(0xffeee7ce), offset: Offset(2, 2)),
-                    ]
-                  : null,
-            ),
-            child: Row(
-              mainAxisAlignment: compact
-                  ? MainAxisAlignment.center
-                  : MainAxisAlignment.start,
-              children: [
-                Icon(
-                  icon,
-                  size: 19,
-                  color: selected ? Journal.ink : const Color(0xff60615a),
+        child: Semantics(
+          selected: selected,
+          button: true,
+          child: Material(
+            color: selected ? colors.primaryContainer : Colors.transparent,
+            animationDuration: context.motion,
+            borderRadius: Journal.corners,
+            child: InkWell(
+              key: Key('nav-$view'),
+              borderRadius: Journal.corners,
+              onTap: () => setState(() {
+                _view = view;
+                _focusTaskId = null;
+                _projectId = null;
+              }),
+              child: Container(
+                height: 40,
+                padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 12),
+                child: Row(
+                  mainAxisAlignment: compact
+                      ? MainAxisAlignment.center
+                      : MainAxisAlignment.start,
+                  children: [
+                    Icon(
+                      icon,
+                      size: 19,
+                      color: selected ? colors.tertiary : context.muted,
+                    ),
+                    if (!compact) ...[
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          _titles[view]!,
+                          style: TextStyle(
+                            color: ink,
+                            fontSize: 14,
+                            fontWeight: selected
+                                ? FontWeight.w600
+                                : FontWeight.normal,
+                          ),
+                        ),
+                      ),
+                      if (inbox > 0)
+                        Text(
+                          '$inbox',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      if (view == 'focus' && _controller.focus.state.active)
+                        Icon(Icons.circle, size: 7, color: colors.primary),
+                    ],
+                  ],
                 ),
-                if (!compact) ...[
-                  const SizedBox(width: 11),
-                  Expanded(
-                    child: Text(
-                      _titles[view]!,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: selected ? Journal.ink : const Color(0xff60615a),
-                        fontWeight: selected
-                            ? FontWeight.w600
-                            : FontWeight.normal,
-                      ),
-                    ),
-                  ),
-                  if (inbox > 0)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xfff1e0a1),
-                        borderRadius: BorderRadius.circular(5),
-                      ),
-                      child: Text(
-                        '$inbox',
-                        style: const TextStyle(fontSize: 11),
-                      ),
-                    ),
-                ],
-              ],
+              ),
             ),
           ),
         ),
@@ -696,74 +836,26 @@ class _WorkspacePageState extends State<WorkspacePage>
   );
 
   Widget _heading() {
-    final date = DateTime.parse(_view == 'today' ? _dayOn : _today);
-    final tasks = WorkspaceRules.select(_controller.state, 'today', _dayOn);
-    final pending = tasks.where((t) => t.status != 'done').length;
     final title = _view == 'project'
         ? _project?.title ?? '项目不存在'
-        : _view == 'today' && _dayOn != _today
-        ? '${date.month}月${date.day}日'
         : _titles[_view]!;
-    const captions = {
-      'all': '跨日期、跨项目查看任务。',
-      'future': '查看之后安排的任务。',
-      'inbox': '尚未设置安排日期的任务。',
-      'done': '查看完成记录，也可以撤回完成。',
-      'focus': '计时帮你开始，任务是否完成仍由你决定。',
-      'projects': '管理项目与阶段，逐件推进。',
-    };
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 20,
-      runSpacing: 12,
+      spacing: 14,
+      runSpacing: 8,
       children: [
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              _view == 'focus'
-                  ? '给事情留一段专心的时间'
-                  : '${date.month}月${date.day}日 星期${['一', '二', '三', '四', '五', '六', '日'][date.weekday - 1]}',
-              style: const TextStyle(fontSize: 12, color: Journal.muted),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 18,
-              runSpacing: 8,
-              children: [
-                JournalTitle(title),
-                if (_view == 'today')
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xfff4f5ef),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      pending > 0
-                          ? '$pending 件待完成'
-                          : tasks.isEmpty
-                          ? '尚未安排任务'
-                          : '已全部完成',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ),
-              ],
-            ),
-            if (_view != 'today')
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  _view == 'project'
-                      ? _project?.description ?? '管理任务、阶段与下一步。'
-                      : captions[_view] ?? '',
-                  style: const TextStyle(fontSize: 13, color: Journal.muted),
-                ),
+            JournalTitle(title),
+            if (_view == 'project' &&
+                (_project?.description.isNotEmpty ?? false))
+              Text(
+                _project!.description,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: context.muted),
               ),
           ],
         ),
@@ -771,11 +863,6 @@ class _WorkspacePageState extends State<WorkspacePage>
           spacing: 8,
           runSpacing: 8,
           children: [
-            if (_view == 'today' && _dayOn != _today)
-              OutlinedButton(
-                onPressed: () => setState(() => _dayOn = _today),
-                child: const Text('回到今天'),
-              ),
             if (_view == 'project' && _project != null)
               OutlinedButton(
                 onPressed: _busy ? null : () => _openProject(_project),
@@ -811,46 +898,31 @@ class _WorkspacePageState extends State<WorkspacePage>
             padding: EdgeInsets.only(bottom: 12),
             child: Text('这个项目已完成。继续添加任务前，请在项目设置中恢复为“进行中”。'),
           ),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: TextField(
-                key: const Key('quick-title'),
-                controller: _quickTitle,
-                enabled: !_busy && !completedProject,
-                maxLength: 200,
-                style: const TextStyle(fontSize: 12),
-                decoration: InputDecoration(
-                  counterText: '',
-                  prefixIcon: const Icon(
-                    Icons.add,
-                    size: 20,
-                    color: Journal.muted,
-                  ),
-                  hintText: _newTaskDay != null
-                      ? '记下一件要做的事，按 Enter 加入'
-                      : '记一件事，稍后安排',
-                ),
-                onSubmitted: (_) => _quickAdd(),
-              ),
+        TextField(
+          key: const Key('quick-title'),
+          controller: _quickTitle,
+          enabled: !_busy && !completedProject,
+          maxLength: 200,
+          decoration: InputDecoration(
+            counterText: '',
+            prefixIcon: Icon(
+              Icons.add_rounded,
+              size: 21,
+              color: context.palette.primary,
             ),
-            const SizedBox(width: 12),
-            SizedBox(
-              height: 42,
-              child: FilledButton(
-                key: const Key('quick-add'),
-                onPressed: _busy || completedProject ? null : _quickAdd,
-                child: Text(
-                  _view == 'today' && _dayOn == _today
-                      ? '加入今天'
-                      : _newTaskDay != null
-                      ? '加入所选日期'
-                      : '收进待安排',
-                ),
-              ),
+            hintText: _newTaskDay != null ? '记下一件事，按 Enter 添加' : '记一件事，稍后安排',
+            suffixIcon: IconButton(
+              key: const Key('quick-add'),
+              tooltip: _view == 'today' && _dayOn == _today
+                  ? '加入今天'
+                  : _newTaskDay != null
+                  ? '加入所选日期'
+                  : '收进待安排',
+              onPressed: _busy || completedProject ? null : _quickAdd,
+              icon: const Icon(Icons.keyboard_return_rounded, size: 18),
             ),
-          ],
+          ),
+          onSubmitted: (_) => _quickAdd(),
         ),
       ],
     );
@@ -906,12 +978,11 @@ class _WorkspacePageState extends State<WorkspacePage>
         taskBuilder: _taskRow,
         onMove: (task, quadrant) => unawaited(_moveTask(task, quadrant)),
       );
+    if (_view == 'today') return _dailyList(tasks, overdue);
     return ListView(
       children: [
         SectionHeading(
-          _view == 'today'
-              ? (_dayOn == _today ? '今日待办' : '当天待办')
-              : _view == 'all'
+          _view == 'all'
               ? '全部任务'
               : _view == 'project'
               ? '项目任务'
@@ -920,9 +991,7 @@ class _WorkspacePageState extends State<WorkspacePage>
               : _view == 'done'
               ? '完成记录'
               : '未来安排',
-          note: _view == 'today'
-              ? '已完成 ${tasks.where((t) => t.status == 'done').length} / ${tasks.length}'
-              : '${tasks.length} 件事',
+          note: '${tasks.length} 件事',
         ),
         if (tasks.isEmpty)
           const Padding(
@@ -931,7 +1000,7 @@ class _WorkspacePageState extends State<WorkspacePage>
               children: [
                 Text(
                   '这里还没有任务',
-                  style: TextStyle(fontSize: 18, color: Journal.ink),
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
                 ),
                 SizedBox(height: 8),
                 Text('一件一件记下，逐件完成。'),
@@ -939,11 +1008,136 @@ class _WorkspacePageState extends State<WorkspacePage>
             ),
           ),
         _ruledTasks(tasks),
-        if (overdue.isNotEmpty) ...[
-          const SizedBox(height: 28),
-          SectionHeading('此前未完成', note: '${overdue.length} 件'),
-          _ruledTasks(overdue),
-        ],
+      ],
+    );
+  }
+
+  Widget _dailyList(List<TodoTask> tasks, List<TodoTask> overdue) {
+    final today = _dayOn == _today;
+    final groups = [
+      (
+        'doing',
+        '正在进行',
+        tasks.where((t) => t.status == 'doing').toList(),
+        context.palette.primary,
+      ),
+      (
+        'priority',
+        today ? '今日重点' : '当天重点',
+        tasks.where((t) => t.status == 'todo' && t.important).toList(),
+        Journal.highlight,
+      ),
+      (
+        'todo',
+        today ? '今日待办' : '当天待办',
+        tasks.where((t) => t.status == 'todo' && !t.important).toList(),
+        Colors.transparent,
+      ),
+      ('overdue', '此前未完成', overdue, Colors.transparent),
+      (
+        'completed',
+        '已完成',
+        tasks.where((t) => t.status == 'done').toList(),
+        Colors.transparent,
+      ),
+    ];
+    return ListView(
+      key: ValueKey('daily-$_dayOn'),
+      children: [
+        if (tasks.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Paper(
+              shadow: false,
+              child: Column(
+                children: [
+                  const SizedBox(height: 12),
+                  const SketchArt(kind: 'letter', width: 154),
+                  const SizedBox(height: 8),
+                  Text(
+                    today ? '今天还没有安排' : '这天还没有安排',
+                    style: Journal.heading(18),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '在上方记下一件事，或从待安排中挑选。',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() => _view = 'inbox'),
+                    child: const Text('查看待安排 →'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        for (final (id, title, items, color) in groups)
+          if (items.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            InkWell(
+              key: Key('daily-$id'),
+              onTap: () => setState(() {
+                if (!_collapsedGroups.remove(id)) _collapsedGroups.add(id);
+              }),
+              child: Container(
+                height: 38,
+                child: Row(
+                  children: [
+                    AnimatedRotation(
+                      turns: _collapsedGroups.contains(id) ? -.25 : 0,
+                      duration: context.motion,
+                      child: Icon(
+                        Icons.expand_more,
+                        size: 18,
+                        color: context.muted,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    CustomPaint(
+                      painter: color == Colors.transparent
+                          ? null
+                          : MarkerStroke(
+                              id == 'priority'
+                                  ? color.withValues(
+                                      alpha:
+                                          context.palette.brightness ==
+                                              Brightness.dark
+                                          ? .3
+                                          : .75,
+                                    )
+                                  : color.withValues(alpha: .22),
+                            ),
+                      child: Text(
+                        title,
+                        style: Journal.brand.copyWith(
+                          fontSize: 18,
+                          height: 1.3,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      '${items.length}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (!_collapsedGroups.contains(id))
+              Paper(
+                shadow: false,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Column(
+                  children: [
+                    for (final task in items) ...[
+                      if (task != items.first) const JournalRule(),
+                      _taskRow(task),
+                    ],
+                  ],
+                ),
+              ),
+          ],
       ],
     );
   }
@@ -960,18 +1154,105 @@ class _WorkspacePageState extends State<WorkspacePage>
     return ordered.map(_taskRow).toList();
   }
 
-  Widget _ruledTasks(List<TodoTask> tasks) => Container(
-    margin: const EdgeInsets.only(left: 10),
-    padding: const EdgeInsets.only(left: 14),
-    decoration: const BoxDecoration(
-      border: Border(left: BorderSide(color: Color(0xffead6c9))),
-    ),
-    child: Column(children: _taskRows(tasks)),
-  );
+  Widget _ruledTasks(List<TodoTask> tasks) => tasks.isEmpty
+      ? const SizedBox.shrink()
+      : Paper(
+          shadow: false,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Column(children: _taskRows(tasks)),
+        );
+
+  Future<void> _taskMenu(TodoTask task, Offset at) async {
+    if (_busy || _dialogOpen) return;
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final local = overlay.globalToLocal(at);
+    final canAct =
+        task.status != 'done' &&
+        !_controller.state.tasks.any((t) => t.parentId == task.id);
+    final tomorrow = shiftDay(_today, 1);
+    PopupMenuEntry<String> choice(
+      String value,
+      IconData icon,
+      String caption,
+    ) => PopupMenuItem(
+      value: value,
+      height: 38,
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: context.muted),
+          const SizedBox(width: 10),
+          Text(caption),
+        ],
+      ),
+    );
+    final action = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromLTWH(local.dx, local.dy, 0, 0),
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        choice('edit', Icons.edit_outlined, '编辑任务'),
+        if (canAct) ...[
+          choice(
+            'activity',
+            task.status == 'doing'
+                ? Icons.pause_rounded
+                : Icons.play_arrow_rounded,
+            task.status == 'doing' ? '回到待办' : '开始任务',
+          ),
+          choice(
+            'focus',
+            Icons.timer_outlined,
+            _controller.focus.state.active ? '查看计时' : '专注',
+          ),
+          choice(
+            'priority',
+            Icons.star_outline_rounded,
+            task.important ? '取消重要' : '标记重要',
+          ),
+          const PopupMenuDivider(),
+          if (task.scheduledOn != _today)
+            choice('today', Icons.today_outlined, '移到今天'),
+          if (task.scheduledOn != tomorrow)
+            choice('tomorrow', Icons.event_outlined, '移到明天'),
+        ],
+        if (task.kind == 'stage') choice('child', Icons.add, '添加子任务'),
+      ],
+    );
+    if (!mounted || _busy || action == null) return;
+    switch (action) {
+      case 'edit':
+        await _openTask(task: task);
+      case 'child':
+        await _openTask(parent: task);
+      case 'activity':
+        await _changeDailyTask(task);
+      case 'priority':
+        await _changeDailyTask(task, priority: true);
+      case 'focus':
+        _openFocus(task);
+      case 'today':
+      case 'tomorrow':
+        await _controller.mutate((state) {
+          final current = state.task(task.id);
+          if (current == null || current.status == 'done') return state;
+          return WorkspaceRules.upsertTask(
+            state,
+            current.copyWith(
+              scheduledOn: action == 'today' ? _today : tomorrow,
+            ),
+            DateTime.now(),
+          );
+        });
+    }
+  }
 
   Widget _taskRow(TodoTask task) {
     final state = _controller.state;
     final progress = WorkspaceRules.progress(state, task.id);
+    final daily = _view == 'today' && _layout != 'quadrants';
+    final actionable = daily && task.status != 'done' && progress.total == 0;
     final project = state.project(task.projectId);
     final badges = <String>[
       if (task.kind == 'stage')
@@ -987,127 +1268,176 @@ class _WorkspacePageState extends State<WorkspacePage>
             'entertainment': '娱乐',
           }[task.category] ??
           task.category,
-      if (task.scheduledOn != null) '安排 ${task.scheduledOn}',
+      if (task.scheduledOn != null && (!daily || task.scheduledOn != _today))
+        '安排 ${task.scheduledOn}',
       if (task.dueOn != null) '截止 ${task.dueOn}',
+      if (task.reminderAt != null && task.status != 'done')
+        '提醒 ${reminderLabel(task.reminderAt!)}',
       if (project != null && _view != 'project') project.title,
     ];
-    return Padding(
-      padding: EdgeInsets.only(left: task.parentId != null ? 20 : 0),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 18),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Checkbox(
-                  key: Key('complete-${task.id}'),
-                  value: task.status == 'done',
-                  onChanged: _busy || progress.total > 0
-                      ? null
-                      : (_) => _toggle(task),
-                ),
-                Expanded(
-                  child: InkWell(
-                    onTap: _busy ? null : () => _openTask(task: task),
-                    borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
+    final colors = context.palette;
+    final done = task.status == 'done';
+    final doing = task.status == 'doing';
+    return GestureDetector(
+      onSecondaryTapDown: _busy
+          ? null
+          : (details) => _taskMenu(task, details.globalPosition),
+      behavior: HitTestBehavior.opaque,
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: task.parentId == null ? 0 : 14,
+          top: 6,
+          bottom: 6,
+        ),
+        child: Material(
+          color: daily && doing
+              ? colors.primaryContainer.withValues(alpha: .5)
+              : Colors.transparent,
+          borderRadius: Journal.corners,
+          child: Row(
+            children: [
+              Checkbox(
+                key: Key('complete-${task.id}'),
+                value: done,
+                onChanged: _busy || progress.total > 0
+                    ? null
+                    : (_) => _toggle(task),
+              ),
+              Expanded(
+                child: InkWell(
+                  onTap: _busy ? null : () => _openTask(task: task),
+                  borderRadius: Journal.corners,
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          task.title,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: done
+                                ? FontWeight.normal
+                                : FontWeight.w500,
+                            color: done ? context.muted : colors.onSurface,
+                            decoration: done
+                                ? TextDecoration.lineThrough
+                                : null,
+                          ),
+                        ),
+                        if (task.nextStep.isNotEmpty && !done)
                           Text(
-                            task.title,
+                            '↳ ${task.nextStep}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 15,
-                              height: 1.7,
-                              fontWeight: task.status == 'done'
-                                  ? FontWeight.normal
-                                  : FontWeight.w500,
-                              color: task.status == 'done'
-                                  ? const Color(0xff77786f)
-                                  : Journal.ink,
-                              decoration: task.status == 'done'
-                                  ? TextDecoration.lineThrough
-                                  : null,
+                              fontSize: 13,
+                              color: colors.primary,
                             ),
                           ),
-                          if (task.nextStep.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(
-                                '↳ ${task.nextStep}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xff78654b),
-                                ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 4,
+                          children: [
+                            if (task.important && !actionable)
+                              _badge(
+                                '重要',
+                                colors.secondaryContainer,
+                                colors.onSecondaryContainer,
                               ),
-                            ),
-                          if (badges.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Wrap(
-                                spacing: 10,
-                                runSpacing: 5,
-                                children: [
-                                  if (task.important)
-                                    _badge(
-                                      '重要',
-                                      const Color(0xfffff1bc),
-                                      const Color(0xff75632e),
-                                    ),
-                                  if (task.urgent)
-                                    _badge(
-                                      '紧急',
-                                      const Color(0xfffcece6),
-                                      const Color(0xff925348),
-                                    ),
-                                  if (task.status == 'doing')
-                                    _badge(
-                                      '进行中',
-                                      const Color(0xffeff3df),
-                                      const Color(0xff52613d),
-                                    ),
-                                  for (final badge in badges)
-                                    Text(
-                                      badge,
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        color: Journal.muted,
-                                      ),
-                                    ),
-                                ],
+                            if (task.urgent)
+                              _badge(
+                                '紧急',
+                                colors.errorContainer,
+                                colors.onErrorContainer,
                               ),
-                            ),
-                          if (progress.total > 0)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 10),
-                              child: JournalProgress(
-                                value: progress.completed / progress.total,
+                            if (doing && (!daily || task.scheduledOn != _dayOn))
+                              _badge(
+                                '进行中',
+                                colors.primaryContainer,
+                                colors.onPrimaryContainer,
                               ),
+                            for (final badge in badges)
+                              Text(
+                                badge,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                          ],
+                        ),
+                        if (progress.total > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: JournalProgress(
+                              value: progress.completed / progress.total,
                             ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
-                if (task.kind == 'stage' && task.parentId == null)
-                  IconButton(
-                    key: Key('add-child-${task.id}'),
-                    tooltip: '添加子任务',
-                    onPressed: _busy ? null : () => _openTask(parent: task),
-                    icon: const Icon(Icons.add, size: 20),
-                  ),
+              ),
+              if (actionable) ...[
                 IconButton(
-                  tooltip: '编辑任务',
-                  onPressed: _busy ? null : () => _openTask(task: task),
-                  icon: const Icon(Icons.more_horiz, size: 22),
+                  key: Key('activity-${task.id}'),
+                  tooltip: doing ? '回到待办' : '开始',
+                  onPressed: _busy ? null : () => _changeDailyTask(task),
+                  icon: Icon(
+                    doing
+                        ? Icons.pause_circle_outline_rounded
+                        : Icons.play_circle_outline_rounded,
+                    color: colors.primary,
+                    size: 20,
+                  ),
+                ),
+                IconButton(
+                  key: Key('focus-${task.id}'),
+                  tooltip: _controller.focus.state.active ? '查看计时' : '专注',
+                  onPressed: _busy ? null : () => _openFocus(task),
+                  icon: const Icon(Icons.timer_outlined, size: 19),
+                ),
+                IconButton(
+                  key: Key('priority-${task.id}'),
+                  tooltip: task.important ? '取消重要' : '标记重要',
+                  onPressed: _busy
+                      ? null
+                      : () => _changeDailyTask(task, priority: true),
+                  icon: Icon(
+                    task.important
+                        ? Icons.star_rounded
+                        : Icons.star_border_rounded,
+                    color: task.important
+                        ? const Color(0xffd49c2c)
+                        : context.muted,
+                    size: 21,
+                  ),
                 ),
               ],
-            ),
+              if (task.kind == 'stage' && task.parentId == null)
+                IconButton(
+                  key: Key('add-child-${task.id}'),
+                  tooltip: '添加子任务',
+                  onPressed: _busy ? null : () => _openTask(parent: task),
+                  icon: const Icon(Icons.add, size: 19),
+                ),
+              Builder(
+                builder: (button) => IconButton(
+                  tooltip: '更多操作',
+                  onPressed: _busy
+                      ? null
+                      : () {
+                          final box = button.findRenderObject() as RenderBox;
+                          _taskMenu(
+                            task,
+                            box.localToGlobal(Offset(0, box.size.height)),
+                          );
+                        },
+                  icon: const Icon(Icons.more_horiz, size: 19),
+                ),
+              ),
+            ],
           ),
-          const DashedRule(color: Color(0xffdeded5)),
-        ],
+        ),
       ),
     );
   }
@@ -1164,4 +1494,8 @@ class _ScrollableSheet extends StatelessWidget {
 
 class _NewTaskIntent extends Intent {
   const _NewTaskIntent();
+}
+
+class _SearchIntent extends Intent {
+  const _SearchIntent();
 }

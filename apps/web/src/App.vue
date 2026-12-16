@@ -1,57 +1,119 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted } from 'vue';
+import SearchDialog from './components/SearchDialog.vue';
+import TaskReminders from './components/TaskReminders.vue';
+import TaskForm from './components/TaskForm.vue';
+import type { Task } from './domain/model.ts';
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useWorkspace } from './state/useWorkspace.ts';
 import { selectTasks, localDate } from './domain/views.ts';
-import SketchArt from './components/SketchArt.vue';
+import UiIcon from './components/UiIcon.vue';
+import type { IconName } from './components/UiIcon.vue';
+import { startTheme, useTheme } from './state/useTheme.ts';
 import FocusBar from './components/FocusBar.vue';
 import EntertainmentNotice from './components/EntertainmentNotice.vue';
 import { usePomodoro } from './state/usePomodoro.ts';
-import { usePet } from './state/usePet.ts';
 import { useAccount } from './state/useAccount.ts';
 const store = useWorkspace();
 const account=useAccount();
 const route=useRoute();
 const focus=usePomodoro();
-const pet=usePet();
-let stopPet:(()=>void)|undefined;
+const searching=ref(false);
+const editing=shallowRef<Task>();
+const shortcut=navigator.platform.includes('Mac')?'⌘ K':'Ctrl K';
+watch(()=>account.sessionId,()=>{searching.value=false;editing.value=undefined;});
+function openTask(task:Task) {
+  searching.value=false;
+  editing.value=task;
+}
+function searchKey(e:KeyboardEvent) {
+  if(e.isComposing || e.altKey || e.shiftKey || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase()!=='k') return;
+  if(!store.ready || document.querySelector('[aria-modal="true"]')) return;
+  e.preventDefault();
+  searching.value=true;
+}
+onMounted(()=>window.addEventListener('keydown',searchKey));
+onUnmounted(()=>window.removeEventListener('keydown',searchKey));
 let stopFocus: (()=>void)|undefined;
 let stopAccount:(()=>void)|undefined;
 let stopWorkspace:(()=>void)|undefined;
 const inbox = computed(() => selectTasks(store.state.tasks,'inbox',localDate()).length);
 const projects = computed(() => store.state.projects.filter(p => p.status !== 'archived'));
-const navigation = [{path:'/today',icon:'M12 8v4l3 2 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',label:'今天'},{path:'/future',icon:'M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4',label:'未来安排'},{path:'/inbox',icon:'M4 4h16v16H4z M4 14h5l2 3h2l2-3h5',label:'待安排'},{path:'/done',icon:'M5 12l4 4L19 6',label:'已完成'}];
-navigation.splice(1,0,{path:'/all',icon:'M8 6h12 M8 12h12 M8 18h12 M3 6h1 M3 12h1 M3 18h1',label:'全部任务'});
-onMounted(() => { stopPet=pet.startRuntime(); stopFocus=focus.startRuntime(); stopWorkspace=store.startRuntime(); stopAccount=account.startRuntime(); void store.reload(); });
-onUnmounted(() => {stopPet?.();stopFocus?.();stopAccount?.();stopWorkspace?.();});
+const stopTheme=startTheme();
+onUnmounted(stopTheme);
+const {resolved,choose}=useTheme();
+type Link = {path:string; icon:IconName; label:string};
+const navigation:Link[]=[
+  {path:'/today',icon:'sun',label:'今天'},
+  {path:'/all',icon:'list',label:'全部任务'},
+  {path:'/future',icon:'calendar',label:'未来安排'},
+  {path:'/inbox',icon:'inbox',label:'待安排'},
+  {path:'/done',icon:'done',label:'已完成'},
+];
+const tools:Link[]=[
+  {path:'/focus',icon:'focus',label:'番茄钟'},
+  {path:'/review',icon:'review',label:'每日回顾'},
+];
+const mobile:Link[]=[
+  navigation[0],{path:'/future?layout=month',icon:'calendar',label:'日历'},
+  {path:'/focus',icon:'focus',label:'专注'},
+  {path:'/projects',icon:'projects',label:'项目'},
+  {path:'/settings',icon:'grid',label:'我的'},
+];
+const mobileActive=computed(()=>['/today','/future','/focus'].includes(route.path)?route.path:route.path.startsWith('/projects')?'/projects':'/settings');
+const saveLabel=computed(()=>store.loading?'读取中…':store.saving?'保存中…':store.error?'尚未同步':store.mode==='migration'?'等待迁移':store.notice || (store.mode==='cloud'?'已保存到云端':'已保存在本机'));
+watch(()=>route.path,()=>{searching.value=false;window.scrollTo(0,0);});
+onMounted(() => { stopFocus=focus.startRuntime(); stopWorkspace=store.startRuntime(); stopAccount=account.startRuntime(); void store.reload(); });
+onUnmounted(() => {stopFocus?.();stopAccount?.();stopWorkspace?.();});
 </script>
 
 <template>
   <div class="app-shell sketch-shell" :class="{'reduce-motion':store.state.settings.reduceMotion}">
-    <aside class="sidebar">
-      <RouterLink to="/today" class="brand"><span class="brand-mark"><SketchArt kind="sprout"/></span><span>回响<small>记下事情，逐件完成</small></span></RouterLink>
-      <div class="nav-caption">清单</div>
-      <nav aria-label="任务导航" class="nav-links">
-        <RouterLink v-for="item in navigation" :key="item.path" :to="item.path" class="nav-link"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path :d="item.icon"/></svg>{{item.label}}<span v-if="item.path === '/inbox' && inbox" class="count">{{inbox}}</span></RouterLink>
+    <aside class="desktop-nav">
+      <RouterLink to="/today" class="wordmark" title="回响 · 记下事情，逐件完成">
+        <img src="./assets/sprout.svg" width="35" height="35" alt="">
+        回响
+      </RouterLink>
+      <button class="sidebar-search" :disabled="!store.ready" aria-label="全局搜索" @click="searching=true"><UiIcon name="search"/>搜索<kbd>{{shortcut}}</kbd></button>
+      <nav v-for="(items,index) in [navigation,tools]" :key="index" :aria-label="index?'效率工具':'任务导航'">
+        <h2>{{index?'工具':'清单'}}</h2>
+        <RouterLink v-for="item in items" :key="item.path" :to="item.path" class="side-item">
+          <UiIcon :name="item.icon"/>{{item.label}}
+          <span v-if="item.path==='/inbox' && inbox" class="nav-count">{{inbox}}</span>
+          <span v-if="item.path==='/focus' && focus.state.session?.status==='running'" class="nav-count">{{focus.timeLabel}}</span>
+        </RouterLink>
       </nav>
-      <RouterLink to="/focus" class="nav-link focus-nav"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M9 2h6 M12 2v3 M18 5l2 2 M12 9v5l3 2"/><circle cx="12" cy="14" r="8"/></svg>番茄钟<span v-if="focus.state.session?.status==='running'" class="focus-nav-time">{{focus.timeLabel}}</span></RouterLink>
-      <RouterLink to="/pet" class="nav-link pet-nav"><span class="nav-icon" aria-hidden="true">♡</span>慢慢獭</RouterLink>
-      <div class="nav-caption mt-8">项目</div>
-      <nav aria-label="项目导航" class="project-links">
-        <RouterLink v-for="project in projects" :key="project.id" :to="`/projects/${project.id}`" class="project-link"><span class="project-dot"></span><span class="truncate">{{project.title}}</span><span v-if="project.status==='paused'" class="text-xs">暂歇</span></RouterLink>
-        <span v-if="!projects.length" class="empty-nav">暂无项目</span>
+      <nav aria-label="项目导航">
+        <h2><RouterLink to="/projects">项目</RouterLink><RouterLink to="/projects?new=1" aria-label="新建项目"><UiIcon name="plus"/></RouterLink></h2>
+        <RouterLink to="/projects" class="side-item"><UiIcon name="projects"/>我的项目</RouterLink>
+        <RouterLink v-for="p in projects" :key="p.id" :to="'/projects/'+encodeURIComponent(p.id)" class="side-item sub-item"><i></i><span class="truncate">{{p.title}}</span></RouterLink>
       </nav>
-      <div class="sidebar-bottom"><RouterLink to="/settings" class="settings-link">⚙ 设置与账号</RouterLink><small>{{account.user?`@${account.user.username} · 云端保存`:'回响 · 本地使用'}}</small></div>
+      <div class="nav-sketch" aria-hidden="true"></div>
+      <div class="nav-foot">
+        <div class="nav-foot-actions">
+          <RouterLink to="/settings" class="side-item"><UiIcon name="settings"/>设置与账号</RouterLink>
+          <button class="plain-icon" :title="resolved==='dark'?'切到浅色模式':'切到深色模式'" :aria-label="resolved==='dark'?'切到浅色模式':'切到深色模式'" @click="choose(resolved==='dark'?'light':'dark')"><UiIcon :name="resolved==='dark'?'sun':'moon'"/></button>
+        </div>
+        <span class="save-label" aria-live="polite"><i :class="{warn:store.error || store.mode==='migration'}"></i>{{account.user?'@'+account.user.username+' · ':''}}{{saveLabel}}</span>
+      </div>
     </aside>
+    <nav class="mobile-tabs" aria-label="主导航">
+      <RouterLink v-for="item in mobile" :key="item.path" :to="item.path" :class="{selected:mobileActive===item.path.split('?')[0]}">
+        <UiIcon :name="item.icon"/>{{item.label}}
+      </RouterLink>
+    </nav>
     <main class="main-area">
-      <div class="topline"><span class="workspace-label">个人工作区</span><span class="save-status" aria-live="polite"><i class="save-dot" aria-hidden="true"></i>{{store.loading?'正在读取工作区…':store.saving ? '正在保存…' : store.error?'数据尚未同步，请重试':store.mode==='migration'?'请先在设置与账号中选择迁移':store.notice || (store.mode==='cloud' ? '数据已保存到云端' : '数据保存在本机')}}</span></div>
+      <button class="mobile-search plain-icon" aria-label="全局搜索" :disabled="!store.ready" @click="searching=true"><UiIcon name="search"/></button>
       <div v-if="store.error" class="error-banner" role="alert"><span>{{store.error}}</span><button class="button secondary" :disabled="store.saving || store.loading" @click="store.reload">刷新数据 / 重试</button></div>
+      <TaskReminders v-if="store.ready && store.mode!=='migration'" :key="account.sessionId" @edit="openTask"/>
       <FocusBar/>
       <EntertainmentNotice/>
       <div v-if="store.loading && !store.ready" class="loading-state" role="status">正在打开你的待办清单…</div>
       <RouterView v-else-if="store.ready || route.path==='/settings'" :key="account.sessionId" />
       <div v-else class="empty-state"><h1>暂时无法读取工作区</h1><p>没有覆盖原来的记录。检查网络或浏览器存储权限后重试。</p></div>
-      <footer class="app-footer"><span>{{!account.user?'未登录 · 工作区保存在本机':store.mode==='cloud'?'已登录 · 工作区保存到云端':store.mode==='migration'?'已登录 · 等待确认本机记录迁移':'已登录 · 正在读取云端工作区'}}</span><span>试用阶段，重要事项请另留副本</span></footer>
+      <div v-if="store.notice || store.saving" role="status" class="mobile-save">{{saveLabel}}</div>
     </main>
+    <SearchDialog v-if="searching && store.ready" @close="searching=false" @edit="openTask"/>
+    <TaskForm v-if="editing" :task="editing" :projects="store.state.projects" @close="editing=undefined" @saved="editing=undefined"/>
   </div>
 </template>

@@ -69,9 +69,9 @@ class _ProjectEditorState extends State<ProjectEditor> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       '项目便签',
-                      style: TextStyle(fontSize: 10, color: Journal.muted),
+                      style: TextStyle(fontSize: 10, color: context.muted),
                     ),
                     Text(
                       widget.project == null ? '新建项目' : '项目设置',

@@ -3,6 +3,7 @@ import 'dart:ui' show AppExitResponse;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'state/workspace_controller.dart';
+import 'storage/theme_preference.dart';
 import 'storage/workspace_repository.dart';
 import 'ui/workspace_page.dart';
 import 'ui/journal_theme.dart';
@@ -21,6 +22,8 @@ class EchoTodoApp extends StatefulWidget {
 class _EchoTodoAppState extends State<EchoTodoApp> {
   WorkspaceController? _controller;
   String? _startupError;
+  late final ThemePreference _appearance;
+  ThemeMode _themeMode = ThemeMode.system;
   late final AppLifecycleListener _lifecycle;
   @override
   void initState() {
@@ -29,7 +32,9 @@ class _EchoTodoAppState extends State<EchoTodoApp> {
     _lifecycle = AppLifecycleListener(
       onExitRequested: () async {
         final controller = _controller;
-        return controller == null || await controller.requestClose()
+        if (controller == null) return AppExitResponse.exit;
+        await _appearance.pending;
+        return await controller.requestClose()
             ? AppExitResponse.exit
             : AppExitResponse.cancel;
       },
@@ -38,10 +43,12 @@ class _EchoTodoAppState extends State<EchoTodoApp> {
 
   Future<void> _initialize() async {
     try {
-      final controller = WorkspaceController(
-        await WorkspaceRepository.desktop(),
-      );
+      final repository = await WorkspaceRepository.desktop();
+      final controller = WorkspaceController(repository);
+      _appearance = ThemePreference(repository.directory);
+      final mode = _appearance.load();
       await controller.reload();
+      _themeMode = await mode;
       if (!mounted) {
         controller.dispose();
         await controller.close();
@@ -70,8 +77,17 @@ class _EchoTodoAppState extends State<EchoTodoApp> {
     supportedLocales: const [Locale('zh', 'CN')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     theme: Journal.theme,
+    darkTheme: Journal.darkTheme,
+    themeMode: _themeMode,
     home: _controller != null
-        ? WorkspacePage(controller: _controller!)
+        ? WorkspacePage(
+            controller: _controller!,
+            themeMode: _themeMode,
+            onThemeChanged: (mode) {
+              setState(() => _themeMode = mode);
+              _appearance.save(mode);
+            },
+          )
         : Scaffold(
             body: Center(
               child: Padding(

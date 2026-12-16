@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import '../domain/models.dart';
+import '../domain/planner.dart';
 import '../domain/workspace_rules.dart';
 import '../state/workspace_controller.dart';
 import 'note_dialog.dart';
 import 'journal_theme.dart';
-import 'sketch_art.dart';
 
 class TaskEditor extends StatefulWidget {
   final WorkspaceController controller;
@@ -28,6 +28,14 @@ class _TaskEditorState extends State<TaskEditor> {
   late String _kind, _status, _category;
   late bool _important, _urgent;
   String? _projectId, _scheduledOn, _startOn, _dueOn, _error;
+  String? _reminderAt;
+  String _frequency = 'none';
+  int _count = 7, _interval = 2;
+  bool _submitting = false;
+  bool get _canRepeat =>
+      widget.task == null && !_isChild && _kind == 'task' && _status != 'done';
+  bool get _repeating => _canRepeat && _frequency != 'none';
+  String? get _anchor => _scheduledOn ?? _startOn;
   bool get _hasChildren =>
       widget.controller.state.tasks.any((t) => t.parentId == _original.id);
   bool get _isChild => _original.parentId != null;
@@ -56,6 +64,7 @@ class _TaskEditorState extends State<TaskEditor> {
     _scheduledOn = _original.scheduledOn;
     _startOn = _original.startOn;
     _dueOn = _original.dueOn;
+    _reminderAt = _original.reminderAt;
   }
 
   @override
@@ -66,7 +75,173 @@ class _TaskEditorState extends State<TaskEditor> {
     super.dispose();
   }
 
+  void _preset(int offset) {
+    final day = DateTime.parse(_anchor!);
+    final reminder = DateTime(
+      day.year,
+      day.month,
+      day.day + offset,
+      offset == 0 ? 9 : 20,
+    );
+    setState(() => _reminderAt = reminder.toUtc().toIso8601String());
+  }
+
+  Future<void> _chooseReminder() async {
+    final initial = _reminderAt != null
+        ? DateTime.parse(_reminderAt!).toLocal()
+        : _anchor != null
+        ? DateTime.parse('${_anchor}T09:00')
+        : DateTime.now().add(const Duration(minutes: 10));
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(1),
+      lastDate: DateTime(9999, 12, 31),
+      helpText: '提醒日期',
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initial),
+      helpText: '提醒时间',
+    );
+    if (!mounted || time == null) return;
+    final reminder = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
+    setState(() => _reminderAt = reminder.toUtc().toIso8601String());
+  }
+
+  Widget _repeatOptions(bool busy) {
+    String? preview, issue;
+    if (_repeating) {
+      try {
+        final last = repeatDates(
+          _scheduledOn ?? '',
+          _frequency,
+          _count,
+          _interval,
+        ).last;
+        preview = '至 $last，共创建 $_count 件独立任务。提醒和截止日期随每次安排顺延。';
+      } on FormatException catch (e) {
+        issue = e.message;
+      }
+    }
+    Widget number(String label, int value, ValueChanged<int> change) =>
+        Expanded(
+          child: TextFormField(
+            key: ValueKey(label),
+            initialValue: value.toString(),
+            enabled: !busy,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(labelText: label),
+            onChanged: (v) => setState(() => change(int.tryParse(v) ?? 0)),
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 16),
+        DropdownButtonFormField<String>(
+          key: const Key('repeat-frequency'),
+          initialValue: _frequency,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: '重复安排'),
+          items: [
+            for (final entry in repeats.entries)
+              DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+          ],
+          onChanged: busy ? null : (v) => setState(() => _frequency = v!),
+        ),
+        if (_repeating) ...[
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              if (_frequency == 'custom') ...[
+                number('间隔天数', _interval, (n) => _interval = n),
+                const SizedBox(width: 12),
+              ],
+              number('总次数（含首次）', _count, (n) => _count = n),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            issue ?? preview!,
+            style: TextStyle(
+              fontSize: 12,
+              color: issue == null
+                  ? context.muted
+                  : Theme.of(context).colorScheme.error,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _reminderOptions(bool busy) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: busy ? null : _chooseReminder,
+              icon: const Icon(Icons.notifications_none, size: 18),
+              label: Text(
+                _reminderAt == null
+                    ? '设置应用内提醒'
+                    : '提醒  ${reminderLabel(_reminderAt!)}',
+              ),
+            ),
+          ),
+          if (_reminderAt != null)
+            IconButton(
+              tooltip: '清除提醒',
+              onPressed: busy ? null : () => setState(() => _reminderAt = null),
+              icon: const Icon(Icons.close, size: 18),
+            ),
+        ],
+      ),
+      if (_anchor != null)
+        Wrap(
+          spacing: 6,
+          children: [
+            TextButton(
+              onPressed: busy ? null : () => _preset(0),
+              child: const Text('当天 09:00'),
+            ),
+            if (_anchor != '0001-01-01')
+              TextButton(
+                onPressed: busy ? null : () => _preset(-1),
+                child: const Text('前一天 20:00'),
+              ),
+          ],
+        ),
+      if (_reminderAt != null)
+        Text(
+          '仅在打开回响时提示，错过的提醒会在下次打开时显示。',
+          style: TextStyle(color: context.muted, fontSize: 12),
+        ),
+    ],
+  );
+
   Future<void> _save() async {
+    if (_submitting) return;
+    if (_repeating) {
+      try {
+        repeatDates(_scheduledOn ?? '', _frequency, _count, _interval);
+      } on FormatException catch (e) {
+        setState(() => _error = e.message);
+        return;
+      }
+    }
+    _submitting = true;
     final now = DateTime.now();
     final draft = _original.copyWith(
       title: _title.text,
@@ -81,18 +256,24 @@ class _TaskEditorState extends State<TaskEditor> {
       scheduledOn: _scheduledOn,
       startOn: _startOn,
       dueOn: _dueOn,
+      reminderAt: _reminderAt,
       completedAt: _status == 'done'
           ? _original.completedAt ?? now.toUtc().toIso8601String()
           : null,
     );
     final saved = await widget.controller.mutate(
-      (state) => WorkspaceRules.upsertTask(state, draft, now),
+      (state) => _repeating
+          ? addSeries(state, draft, _frequency, _count, _interval)
+          : WorkspaceRules.upsertTask(state, draft, now),
     );
     if (!mounted) return;
     if (saved) {
       Navigator.of(context).pop();
     } else {
-      setState(() => _error = widget.controller.error);
+      setState(() {
+        _submitting = false;
+        _error = widget.controller.error;
+      });
     }
   }
 
@@ -104,6 +285,7 @@ class _TaskEditorState extends State<TaskEditor> {
       return PopScope(
         canPop: !busy,
         child: NoteDialog(
+          sidePanel: widget.task != null,
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: 540,
@@ -117,19 +299,13 @@ class _TaskEditorState extends State<TaskEditor> {
                 children: [
                   Row(
                     children: [
-                      const SketchArt(kind: 'sprout', width: 50),
-                      const SizedBox(width: 16),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            Text(
                               '事情便签',
-                              style: TextStyle(
-                                fontSize: 10,
-                                color: Journal.muted,
-                                letterSpacing: 1,
-                              ),
+                              style: Theme.of(context).textTheme.bodySmall,
                             ),
                             Text(
                               widget.task != null
@@ -141,6 +317,13 @@ class _TaskEditorState extends State<TaskEditor> {
                             ),
                           ],
                         ),
+                      ),
+                      IconButton(
+                        tooltip: '关闭',
+                        onPressed: busy
+                            ? null
+                            : () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.close_rounded),
                       ),
                     ],
                   ),
@@ -344,6 +527,8 @@ class _TaskEditorState extends State<TaskEditor> {
                             firstDay: _startOn,
                             onChanged: (v) => setState(() => _dueOn = v),
                           ),
+                          if (_canRepeat) _repeatOptions(busy),
+                          _reminderOptions(busy),
                           if (_error != null)
                             Padding(
                               padding: const EdgeInsets.only(top: 16),
@@ -359,7 +544,7 @@ class _TaskEditorState extends State<TaskEditor> {
                     ),
                   ),
                   const SizedBox(height: 20),
-                  const DashedRule(),
+                  const JournalRule(),
                   const SizedBox(height: 12),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
@@ -373,7 +558,13 @@ class _TaskEditorState extends State<TaskEditor> {
                       const SizedBox(width: 12),
                       FilledButton(
                         onPressed: busy ? null : _save,
-                        child: Text(busy ? '正在保存…' : '保存'),
+                        child: Text(
+                          busy
+                              ? '正在保存…'
+                              : _repeating
+                              ? '创建 $_count 件任务'
+                              : '保存',
+                        ),
                       ),
                     ],
                   ),

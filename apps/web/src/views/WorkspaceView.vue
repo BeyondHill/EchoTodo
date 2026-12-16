@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Button, Input, InputNumber, RadioGroup } from 'tdesign-vue-next';
+import UiIcon from '../components/UiIcon.vue';
+import QuietLandscape from '../components/QuietLandscape.vue';
+import PaperLetter from '../components/PaperLetter.vue';
+import { useTheme } from '../state/useTheme.ts';
+import { swipeDirection } from '../domain/navigation.ts';
+import { Button, Input, InputNumber } from 'tdesign-vue-next';
 import type { InputProps } from 'tdesign-vue-next';
 import { useWorkspace } from '../state/useWorkspace.ts';
-import { localDate, selectTasks, selectTaskOverview } from '../domain/views.ts';
+import { localDate, selectTasks, selectTaskOverview, groupDailyTasks, scheduledTaskCounts } from '../domain/views.ts';
 import type { TaskQuadrant, OverviewRange, OverviewStatus } from '../domain/views.ts';
 import type { Task, Project } from '../domain/model.ts';
 import { createTask, upsertTask, setTaskCompletion, taskProjectIssue } from '../domain/tasks.ts';
@@ -13,8 +18,7 @@ import { calendarWeek, quickDate, resolveSelectedDay } from '../domain/dates.ts'
 import TaskForm from '../components/TaskForm.vue';
 import TaskList from '../components/TaskList.vue';
 import ProjectPanel from '../components/ProjectPanel.vue';
-import PetCompanion from '../components/PetCompanion.vue';
-import { usePet } from '../state/usePet.ts';
+import DailyOverview from '../components/DailyOverview.vue';
 import MonthCalendar from '../components/MonthCalendar.vue';
 import TaskQuadrants from '../components/TaskQuadrants.vue';
 import SelectField from '../components/SelectField.vue';
@@ -24,7 +28,8 @@ import AccountPanel from '../components/AccountPanel.vue';
 const route = useRoute();
 const router = useRouter();
 const store = useWorkspace();
-const pet=usePet();
+const {mode,choose,temporary,scene,chooseScene,previewing}=useTheme();
+const modeOptions=[{value:'system',label:'跟随系统'},{value:'light',label:'浅色'},{value:'dark',label:'深色'}] as const;
 const now = ref(new Date());
 let clock: ReturnType<typeof setInterval>;
 onMounted(()=>{ clock=setInterval(()=>now.value=new Date(),30000); });
@@ -47,6 +52,19 @@ function showAllPending() {
 const isMonth = computed(()=>view.value==='future' && route.query.layout==='month');
 const isQuadrants = computed(()=>route.query.layout==='quadrants');
 const layoutOptions = computed(()=>[{label:'清单',value:'list'},{label:'四象限',value:'quadrants'},...(view.value==='future'?[{label:'月历',value:'month'}]:[])]);
+let weekTouch:Touch|undefined;
+function shiftWeek(offset:number) {
+  if(store.saving) return;
+  const day=quickDate(offset*7,'0001-01-01','9999-12-31',dayDate.value);
+  if(day) selectDay(day);
+}
+function finishWeek(event:TouchEvent) {
+  const start=weekTouch, end=event.changedTouches[0];
+  weekTouch=undefined;
+  if(!start || !end || start.identifier!==end.identifier) return;
+  const direction=swipeDirection(end.clientX-start.clientX,end.clientY-start.clientY);
+  if(direction) shiftWeek(direction==='left'?1:-1);
+}
 const selectedOn = computed(()=>resolveSelectedDay(route.query.date,today.value));
 const isToday = computed(()=>selectedOn.value===today.value);
 const dayDate = computed(()=>view.value==='today' ? new Date(`${selectedOn.value}T12:00:00`) : now.value);
@@ -64,10 +82,28 @@ const caption: Record<string,string> = {today:'',all:'跨日期、跨项目查�
 const tasks = computed(()=>view.value==='all'?overview.value.tasks:view.value==='project' ? store.state.tasks.filter(t=>t.projectId===project.value?.id) : view.value==='settings' ? [] : selectTasks(store.state.tasks,isMonth.value?'today':view.value as 'today'|'future'|'inbox'|'done',view.value==='today'||isMonth.value?selectedOn.value:today.value));
 const overdue = computed(()=>selectTasks(store.state.tasks,'overdue',today.value));
 const quadrantTasks = computed(()=>view.value==='today' && isToday.value ? [...tasks.value,...overdue.value] : tasks.value);
+const dailyGroups = computed(()=>{
+  const {doing,priority,todo,done}=groupDailyTasks(tasks.value);
+  return [
+    {id:'doing',label:'正在进行',items:doing},
+    {id:'priority',label:isToday.value?'今日重点':'当天重点',items:priority},
+    {id:'todo',label:isToday.value?'今日待办':'当天待办',items:todo},
+    {id:'overdue',label:'此前未完成',items:isToday.value?overdue.value:[]},
+    {id:'done',label:'已完成',items:done},
+  ].filter(group=>group.items.length);
+});
 const complete = computed(()=>tasks.value.filter(t=>t.status==='done').length);
 const inboxCount = computed(()=>selectTasks(store.state.tasks,'inbox',today.value).length);
 const activeProjects = computed(()=>store.state.projects.filter(p=>p.status==='active'));
+const projectProgress=computed(()=>{
+  const parents=new Set(tasks.value.map(t=>t.parentId));
+  const leaves=tasks.value.filter(t=>!parents.has(t.id));
+  return {total:leaves.length,done:leaves.filter(t=>t.status==='done').length};
+});
 const weekdays = computed(()=>calendarWeek(dayDate.value));
+const weekCounts=computed(()=>scheduledTaskCounts(store.state.tasks,{
+  from:weekdays.value[0].date,through:weekdays.value[6].date,
+}));
 const taskForm = ref(false);
 const editedTask = ref<Task>();
 const parentTask = ref<Task>();
@@ -104,6 +140,16 @@ async function schedule(task:Task,offset:0|1) {
     store.notice=offset===0?'已安排到今天':'已安排到明天';
   } catch { /* Failed persistence leaves the original task in place and shows store.error. */ }
 }
+async function togglePriority(task:Task) {
+  if(store.saving)return;
+  try {
+    await store.mutate(state=>{
+      const current=state.tasks.find(t=>t.id===task.id);
+      if(!current || current.status==='done')throw new Error('任务已更新，请重新查看清单');
+      return upsertTask(state,{...current,important:!task.important});
+    });
+  } catch { /* The workspace shows save errors and keeps the last saved order. */ }
+}
 async function activity(task:Task) {
   try {await store.mutate(s=>setTaskActivity(s,task.id,task.status==='doing'?'todo':'doing'));}
   catch { /* store retains visible error */ }
@@ -130,21 +176,73 @@ async function projectSaved(id:string) {projectForm.value=false; await router.pu
 
 <template>
   <div class="sketch-workspace" :class="{'daily-page':view==='today','project-page':view==='project','overview-page':view==='all','priority-page':isQuadrants}">
-  <header class="page-heading"><div><p class="eyebrow">{{dayDate.toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})}}</p><h1>{{title}}<span v-if="view==='today'" class="today-heading-count">{{tasks.length-complete ? `${tasks.length-complete} 件待完成` : tasks.length ? '已全部完成' : '尚未安排任务'}}</span></h1><p v-if="view!=='today'" class="muted">{{view==='project' ? project?.description || '管理任务、阶段与下一步。' : caption[view]}}</p></div><div class="flex flex-wrap gap-2"><button v-if="view==='today' && !isToday" type="button" class="button secondary" @click="selectDay(today)">回到今天</button><button v-if="view==='project' && project" class="button secondary" @click="openProject(project)">项目设置</button><button v-if="view!=='settings'" class="button" :disabled="store.saving || (view==='project' && !project) || !!projectIssue" @click="openTask()">＋ 添加任务</button></div></header>
+  <div :class="{'day-layout':view==='today' && !isQuadrants}">
+  <section class="workspace-main">
+    <header class="page-heading">
+      <div>
+        <h1><span v-if="view==='today'" class="journal-title">{{title}}</span><template v-else>{{isMonth?'月历':title}}</template>
+          <span v-if="view==='today'" class="day-label">{{isToday ? dayLabel + ' ' : ''}}{{dayDate.toLocaleDateString('zh-CN',{weekday:'long'})}}</span>
+          <svg v-if="view==='today' && isToday" aria-hidden="true" class="sun-doodle" viewBox="0 0 82 50" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9" fill="none">
+            <path fill="#ffcf60" stroke="none" d="M25 31C18 9 51 2 54 22c4 20-25 25-29 9Z"/>
+            <path d="M36 11c-17 2-18 25-3 29 21 6 28-25 7-29l-6 1M20 15l-5-4m14-4-1-5m12 4 1-5m10 9 4-5m2 13 7-3M17 25l-9-1m12 11-6 3m14 4-2 5"/>
+            <path d="M33 23v2m10-3v2m-8 6q4 3 7-1" stroke="#514133"/>
+            <path fill="var(--surface)" d="M41 42c-2-5 2-10 8-9 3-13 20-11 20 0 9-1 11 10 4 10-10 0-20 1-32-1Z"/>
+            <path d="M58 29q4-2 7 2m-16 15h12" stroke-width="1.2"/>
+          </svg>
+        </h1>
+        <p v-if="view==='project' && project?.description" class="muted">{{project.description}}</p>
+      </div>
+      <div class="heading-actions">
+        <button v-if="view==='today' && !isToday" type="button" class="text-button" @click="selectDay(today)">回到今天</button>
+        <button v-if="view==='project' && project" class="button secondary" @click="openProject(project)">项目设置</button>
+        <button v-if="view!=='settings'" class="button create-task" aria-label="添加任务" :disabled="store.saving || (view==='project' && !project) || !!projectIssue" @click="openTask()">
+          <UiIcon name="plus"/><span>添加任务</span>
+        </button>
+      </div>
+    </header>
   <template v-if="view==='settings'">
+    <nav class="mobile-shortcuts" aria-label="更多功能">
+      <RouterLink to="/all"><UiIcon name="list"/>全部任务</RouterLink>
+      <RouterLink to="/inbox"><UiIcon name="inbox"/>待安排 {{inboxCount || ''}}</RouterLink>
+      <RouterLink to="/done"><UiIcon name="done"/>已完成</RouterLink>
+      <RouterLink to="/review"><UiIcon name="review"/>每日回顾</RouterLink>
+    </nav>
     <AccountPanel/>
-    <section class="surface settings-panel"><h2>显示与动画</h2><label class="flex items-center gap-3 mt-5"><input type="checkbox" :checked="store.state.settings.reduceMotion" :disabled="store.saving" @change="toggleMotion">减少非必要动画</label><p class="muted mt-3">同时遵循浏览器的减少动态效果设置。</p><div class="mt-5"><Button variant="outline" @click="pet.setHidden(!pet.hidden)">{{pet.hidden?'显示慢慢獭陪伴':'隐藏慢慢獭陪伴'}}</Button><p class="muted mt-3">只影响今日与专注页面，不影响任务和计时。<RouterLink to="/pet" class="text-button">查看宠物</RouterLink></p><p v-if="pet.error" class="form-error" role="alert">{{pet.error}}</p></div></section>
+    <section class="surface settings-panel"><h2>外观与动画</h2>
+      <div class="switch-row scene-options" role="group" aria-label="主题风格">
+        <button type="button" :aria-pressed="scene==='coast'" @click="chooseScene('coast')">海风来信</button>
+        <button type="button" :aria-pressed="scene==='sketch'" @click="chooseScene('sketch')">手绘手帐</button>
+      </div>
+      <p v-if="previewing" class="muted mt-3">正在预览，点击上方风格即可设为默认。</p>
+      <div class="switch-row" role="group" aria-label="外观">
+        <button v-for="option in modeOptions" :key="option.value" :aria-pressed="mode===option.value" @click="choose(option.value)">{{option.label}}</button>
+      </div>
+      <p v-if="temporary" class="muted">浏览器存储不可用，主题仅对本次打开有效。</p>
+      <label class="flex items-center gap-3 mt-5"><input type="checkbox" :checked="store.state.settings.reduceMotion" :disabled="store.saving" @change="toggleMotion">减少非必要动画</label><p class="muted mt-3">同时遵循浏览器的减少动态效果设置。</p></section>
     <section class="surface settings-panel"><h2>每日娱乐预算</h2><p class="muted mt-3">工作、学习、生活和娱乐都可以安排。这里的预算只用于提醒，不会监控或阻止游戏。</p><div ref="entertainmentInput" class="settings-number-row"><label for="entertainment-minutes" class="sr-only">每日娱乐预算（分钟）</label><InputNumber v-model="entertainmentBudget" :min="0" :max="720" :decimal-places="0" :disabled="store.saving" theme="column"/><span>分钟 / 天</span><Button variant="outline" :disabled="store.saving" :loading="store.saving" @click="saveEntertainmentBudget">保存预算</Button></div><p class="muted mt-3">0 表示不预留娱乐时间，仍可主动确认继续计时。</p></section>
-    <section class="surface settings-panel"><h2>工作区数据</h2><p class="muted mt-4">目前有 {{store.state.projects.length}} 个项目、{{store.state.tasks.length}} 件任务。未登录保存在本机，登录后自动保存到当前账号的云端工作区。</p><p class="muted mt-3">本机与云端工作区独立。清除站点数据、使用无痕模式、换浏览器或更换网址，可能无法访问本机记录；同一账号登录后可以读取云端记录。</p><p class="preview-note mt-4">可在账号区域导出 JSON 备份。文件导入与提醒留待后续增量；关闭网页后不会继续提醒。</p></section>
+    <section class="surface settings-panel"><h2>工作区数据</h2><p class="muted mt-4">目前有 {{store.state.projects.length}} 个项目、{{store.state.tasks.length}} 件任务。未登录保存在本机，登录后自动保存到当前账号的云端工作区。</p><p class="muted mt-3">本机与云端工作区独立。清除站点数据、使用无痕模式、换浏览器或更换网址，可能无法访问本机记录；同一账号登录后可以读取云端记录。</p><p class="preview-note mt-4">可在账号区域导出 JSON 备份。每日一句只存在此浏览器。应用关闭期间不会弹出提醒，重要事项请另留备份。</p></section>
     <section class="surface settings-panel"><h2>项目与归档</h2><div class="mt-4 space-y-2"><div v-for="p in store.state.projects" :key="p.id" class="flex justify-between gap-4 items-center"><RouterLink :to="`/projects/${p.id}`" class="text-button">{{p.title}}</RouterLink><button class="button secondary" @click="openProject(p)">{{{active:'进行中',paused:'暂歇',completed:'已完成',archived:'已归档'}[p.status]}} · 管理</button></div><p v-if="!store.state.projects.length" class="muted">还没有项目。不需要建项目，也能直接记录任务。</p></div><button class="button mt-5" @click="openProject()">＋ 新建项目</button></section>
   </template>
   <template v-else>
     <section v-if="view==='project' && project" class="project-journal" aria-label="项目概况">
       <span class="project-status-mark">{{{active:'进行中',paused:'暂歇',completed:'已完成',archived:'已归档'}[project.status]}}</span>
-      <div class="project-journal-copy"><span class="journal-label">项目手帐</span><p>{{{active:'正在一步步推进',paused:'暂歇一下，随时可以继续',completed:'这个目标已经完成',archived:'已归档，记录仍然保留'}[project.status]}}</p><small>项目管归属，安排日期决定哪天做。</small></div>
-      <div class="project-journal-progress"><span>任务完成</span><strong>{{complete}}<small> / {{tasks.length}}</small></strong><div class="progress-track" role="progressbar" aria-label="项目任务完成进度" :aria-valuenow="tasks.length?Math.round(complete/tasks.length*100):0" aria-valuemin="0" aria-valuemax="100"><div :style="{width:`${tasks.length?complete/tasks.length*100:0}%`}"></div></div></div>
+      <span>{{projectProgress.done}} / {{projectProgress.total}} 件完成</span>
+      <progress :max="projectProgress.total || 1" :value="projectProgress.done" aria-label="项目任务完成进度"></progress>
     </section>
-    <section v-if="view==='today'" class="week-strip" aria-label="本周日期"><div class="month-label">{{dayDate.toLocaleDateString('zh-CN',{month:'long'})}}<span>{{dayDate.getFullYear()}}</span></div><div class="week-days"><button v-for="day in weekdays" :key="day.date" type="button" class="week-day" :class="{'is-selected':day.date===selectedOn}" :aria-label="`${day.date}${day.date===today?'，今天':''}`" :aria-pressed="day.date===selectedOn" :aria-current="day.date===today?'date':undefined" :disabled="store.saving" @click="selectDay(day.date)"><span>{{day.label}}</span><strong>{{day.day}}</strong></button></div><div class="week-overview"><p class="week-note">{{weekdays.some(day=>day.date===today)?'本周':'所选周'}}</p><RouterLink :to="{path:'/future',query:{layout:'month',date:selectedOn}}" class="text-button">查看月历</RouterLink></div></section>
+    <section v-if="view==='today'" class="day-week" aria-label="本周日期"
+      @touchstart.passive="weekTouch=$event.touches.length===1?$event.touches[0]:undefined" @touchcancel="weekTouch=undefined" @touchend.passive="finishWeek">
+      <button class="plain-icon week-step" aria-label="上一周" @click="shiftWeek(-1)"><UiIcon name="left"/></button>
+      <button v-for="day in weekdays" :key="day.date" type="button" class="date-button"
+        :aria-label="day.date+(day.date===today?'，今天':'')" :title="weekCounts[day.date] ? weekCounts[day.date].pending+' 件待完成，'+weekCounts[day.date].done+' 件已完成' : undefined"
+        :aria-pressed="day.date===selectedOn" :aria-current="day.date===today?'date':undefined" :disabled="store.saving" @click="selectDay(day.date)">
+        <span>{{day.label}}</span><strong>{{day.day}}</strong><i v-if="weekCounts[day.date]" :class="{'all-done':!weekCounts[day.date].pending}" aria-hidden="true"></i>
+      </button>
+      <button class="plain-icon week-step" aria-label="下一周" @click="shiftWeek(1)"><UiIcon name="right"/></button>
+    </section>
+    <div v-if="view==='today'" class="mobile-progress">
+      <progress :max="tasks.length || 1" :value="complete" aria-label="任务完成进度"></progress>
+      <span>{{complete}} / {{tasks.length}} 已完成</span>
+    </div>
     <section v-if="view==='all'" class="overview-filters" aria-label="全部任务筛选">
       <div class="overview-filter-fields">
         <SelectField :model-value="overviewRange" label="时间范围" :options="[{value:'all',label:'全部时间'},{value:'three-days',label:'三日内'},{value:'week',label:'本周'},{value:'month',label:'本月'}]" :disabled="store.saving" @update:model-value="changeOverviewFilter('range',$event)"/>
@@ -157,7 +255,17 @@ async function projectSaved(id:string) {projectForm.value=false; await router.pu
         <button type="button" class="text-button" :disabled="store.saving" @click="showAllPending">查看全部未完成</button>
       </div>
     </section>
-    <div class="schedule-view-switch"><RadioGroup :value="isMonth?'month':isQuadrants?'quadrants':'list'" theme="button" variant="default-filled" :options="layoutOptions" :disabled="store.saving" name="task-layout" @change="changeTaskLayout"/><span class="muted">{{isMonth?'查看整月安排，包含完成记录。':isQuadrants?'按当前清单范围自动归类，编辑任务可调整重要和紧急。':view==='future'?'包含未来单日安排和仍覆盖未来日期的未完成任务。':'同一批任务，可按清单或四象限查看。'}}</span></div>
+    <div class="list-controls">
+      <div class="switch-row" role="group" aria-label="任务视图">
+        <button v-for="option in layoutOptions" :key="option.value" :aria-pressed="option.value===(isMonth?'month':isQuadrants?'quadrants':'list')" :disabled="store.saving" @click="changeTaskLayout(option.value)">
+          <UiIcon :name="option.value==='list'?'list':option.value==='month'?'calendar':'grid'"/>{{option.label}}
+        </button>
+      </div>
+      <RouterLink v-if="view==='today'" :to="{path:'/future',query:{layout:'month',date:selectedOn}}" class="calendar-link">
+        <UiIcon name="calendar"/>查看月历
+      </RouterLink>
+      <span v-else-if="view!=='project' && !isMonth" class="muted">{{caption[view]}}</span>
+    </div>
     <template v-if="isMonth">
       <MonthCalendar :tasks="store.state.tasks" :selected-on="selectedOn" :today="today" :disabled="store.saving" @select="selectCalendarDay"/>
       <section class="month-selected-tasks" aria-label="所选日期任务">
@@ -169,25 +277,41 @@ async function projectSaved(id:string) {projectForm.value=false; await router.pu
     <div v-else class="workspace-columns task-workspace">
       <section class="tasks-column">
         <div v-if="projectIssue" class="form-error mb-4" role="status"><p>这个项目已完成。要继续添加任务，请先在项目设置中将状态改为“进行中”。</p><button type="button" class="text-button mt-2" :disabled="store.saving" @click="openProject(project)">项目设置 · 恢复项目</button></div>
-        <form class="quick-capture-components" novalidate @submit.prevent="quickAdd">
-          <label class="quick-capture-field"><span class="sr-only">快速记下一个想法</span><Input v-model="quickTitle" :placeholder="view==='today'?(isToday?'今天要做什么？':`${dayLabel}要做什么？`):'记一件事，稍后安排'" :maxlength="200" :disabled="store.saving || !!projectIssue" :status="quickError?'error':'default'" clearable size="large" autocomplete="off" @change="quickError=''" @enter="quickEnter"/></label>
-          <Button type="submit" theme="primary" size="large" :loading="store.saving" :disabled="store.saving || !!projectIssue">{{view==='today'?(isToday?'加入今天':'加入当天'):'收进待安排'}}</Button>
+        <form class="quick-capture-components fast-entry" novalidate @submit.prevent="quickAdd">
+          <svg class="entry-pencil" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+            <path d="m3 22 2-7L17 3q2-2 5 1t0 5L10 21Z" fill="var(--marker)"/>
+            <path d="m5 15 5 6m5-16 5 6M4 20l2 2M9 16l8-8M12 23q6-2 11-1"/>
+          </svg><label class="quick-capture-field"><span class="sr-only">快速记下一个想法</span><Input v-model="quickTitle" :placeholder="view==='today'?(isToday?'快速添加任务':`${dayLabel}要做什么？`):'记一件事，稍后安排'" :maxlength="200" :disabled="store.saving || !!projectIssue" :status="quickError?'error':'default'" clearable size="large" autocomplete="off" @change="quickError=''" @enter="quickEnter"/></label>
+          <button type="submit" class="enter-task" :aria-label="view==='today'?(isToday?'加入今天':'加入当天'):'收进待安排'" :disabled="store.saving || !!projectIssue || !quickTitle.trim()">
+            <UiIcon name="enter"/>
+          </button>
         </form><p v-if="quickError" class="form-error mt-2" role="alert">{{quickError}}</p>
-        <div class="section-heading"><h2>{{view==='all'?'筛选结果':view==='project'?'项目任务':view==='today'?(isToday?'今日待办':'当天待办'):view==='future'?'未来安排':view==='inbox'?'待安排的事':'完成记录'}}</h2><span class="muted text-sm">{{view==='today'?`已完成 ${complete} / ${tasks.length}`:`${tasks.length} 件事`}}</span></div>
+        <div v-if="view!=='today' || isQuadrants" class="section-heading"><h2>{{view==='all'?'筛选结果':view==='project'?'项目任务':view==='today'?(isToday?'今日待办':'当天待办'):view==='future'?'未来安排':view==='inbox'?'待安排的事':'完成记录'}}</h2><span class="muted text-sm">{{view==='today'?`已完成 ${complete} / ${tasks.length}`:`${tasks.length} 件事`}}</span></div>
         <p v-if="isQuadrants && view==='today' && isToday && overdue.length" class="quadrant-scope-note muted">四象限同时包含 {{overdue.length}} 件此前未完成事项，安排日期保持不变。</p>
         <TaskQuadrants v-if="isQuadrants" :tasks="quadrantTasks" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow" @move="moveToQuadrant" @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @child="task=>openTask(undefined,task)"/>
-        <div v-else class="surface task-surface"><TaskList v-if="tasks.length" :tasks="tasks" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow" @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @child="task=>openTask(undefined,task)"/><div v-else class="empty-state"><span class="empty-illustration" aria-hidden="true">{{view==='done'?'✓':'＋'}}</span><h3>{{view==='today'?(isToday?'今天还没有任务':'这天还没有任务'):view==='done'?'暂无完成记录':'暂无任务'}}</h3><p>{{view==='today'?(isToday?'直接在上方添加，或从待安排中选择任务。':'直接在上方添加，任务会安排到所选日期。'):'添加任务后，会显示在对应清单中。'}}</p><RouterLink v-if="view==='today'" to="/inbox" class="button secondary mt-4">查看待安排</RouterLink><button v-else-if="view!=='done'" class="button secondary mt-4" :disabled="store.saving || !!projectIssue || (view==='project'&&!project)" @click="openTask()">添加任务</button></div></div>
-        <template v-if="view==='today' && isToday && overdue.length && !isQuadrants"><div class="section-heading"><h2>此前未完成</h2><span class="muted text-sm">{{overdue.length}} 件</span></div><div class="surface task-surface"><TaskList :tasks="overdue" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow" @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @child="task=>openTask(undefined,task)"/></div></template>
+        <div v-else-if="view==='today'" :key="selectedOn" class="day-plan">
+          <div v-if="!tasks.length" class="plan-empty">
+            <PaperLetter v-if="scene==='coast'"/>
+            <QuietLandscape v-else/>
+            <h2>{{isToday?'今天还没有安排':'这天还没有安排'}}</h2>
+            <p>记下一件想做的事，或从<RouterLink to="/inbox" class="text-button">待安排</RouterLink>中挑选。</p>
+          </div>
+          <details v-for="group in dailyGroups" :key="group.id" :class="['day-group','day-'+group.id]" :open="group.id!=='done'">
+            <summary><UiIcon :name="group.id==='priority'?'star':group.id==='doing'?'play':group.id==='done'?'done':group.id==='overdue'?'clock':'list'"/><span>{{group.label}}</span><small>{{group.items.length}}</small><UiIcon name="down"/></summary>
+            <TaskList daily :tasks="group.items" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow"
+              @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @priority="togglePriority" @child="task=>openTask(undefined,task)"/>
+          </details>
+        </div>
+        <div v-else class="surface task-surface"><TaskList v-if="tasks.length" :tasks="tasks" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow" @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @child="task=>openTask(undefined,task)"/><div v-else class="empty-state"><span class="empty-illustration" aria-hidden="true">{{view==='done'?'✓':'＋'}}</span><h3>{{view==='done'?'暂无完成记录':'暂无任务'}}</h3><p>添加任务后，会显示在对应清单中。</p><button v-if="view!=='done'" class="button secondary mt-4" :disabled="store.saving || !!projectIssue || (view==='project'&&!project)" @click="openTask()">添加任务</button></div></div>
         <div v-if="view!=='today'" class="below-list"><span>快速记录的任务默认进入待安排。</span><button class="text-button" @click="openProject()">＋ 新建项目</button></div>
-        <p v-else class="capture-hint">{{isToday?'快速添加直接加入今天；未确定时间的事可以先收进待安排。':`快速添加将安排到 ${selectedOn}；不会更改其他任务的日期。`}}</p>
       </section>
-      <aside v-if="view==='today'" class="daily-rail" :aria-label="isToday?'今日概况':'当天概况'">
-        <PetCompanion/>
-        <section class="daily-progress"><h2>{{isToday?'今日进度':'当天进度'}}</h2><p class="daily-progress-number">{{complete}}<span>/ {{tasks.length}} 件</span></p><div class="progress-track" role="progressbar" :aria-label="isToday?'今日完成进度':'当天完成进度'" :aria-valuenow="tasks.length?Math.round(complete/tasks.length*100):0" aria-valuemin="0" aria-valuemax="100"><div :style="{width:`${tasks.length?complete/tasks.length*100:0}%`}"></div></div><p class="rail-note">{{tasks.length ? complete===tasks.length ? (isToday?'今天安排的任务已完成。':'当天安排的任务已完成。') : `还有 ${tasks.length-complete} 件任务未完成。` : '安排任务后，在这里查看进度。'}}</p><RouterLink to="/inbox" class="rail-inbox"><span>待安排</span><strong>{{inboxCount}}</strong><span aria-hidden="true">→</span></RouterLink></section>
-        <section class="daily-projects"><div class="rail-heading"><h2>进行中的项目</h2><button type="button" class="text-button" :disabled="store.saving" @click="openProject()">＋ 新建</button></div><div class="daily-project-list"><RouterLink v-for="p in activeProjects" :key="p.id" :to="`/projects/${p.id}`" class="daily-project-item" :title="p.title"><strong>{{p.title}}</strong><small>{{store.state.tasks.filter(t=>t.projectId===p.id && t.status==='done').length}} / {{store.state.tasks.filter(t=>t.projectId===p.id).length}} 件完成 →</small></RouterLink></div><p v-if="!activeProjects.length" class="rail-note">暂无进行中的项目</p></section>
-      </aside>
     </div>
   </template>
+  </section>
+  <DailyOverview v-if="view==='today' && !isQuadrants" :day="selectedOn" :today="today" :total="tasks.length" :complete="complete"
+    :inbox-count="inboxCount" :projects="activeProjects" :tasks="store.state.tasks" :saving="store.saving"
+    @select="selectDay" @new-project="openProject()"/>
+  </div>
   </div>
   <TaskForm v-if="taskForm" :task="editedTask" :parent="parentTask" :project-id="project?.id" :scheduled-on="view==='today'||isMonth?selectedOn:undefined" :projects="store.state.projects" @close="taskForm=false" @saved="taskForm=false"/>
   <ProjectPanel v-if="projectForm" :project="editedProject" @close="projectForm=false" @saved="projectSaved"/>

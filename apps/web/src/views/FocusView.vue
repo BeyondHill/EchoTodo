@@ -8,7 +8,6 @@ import type { FocusMode } from '../domain/pomodoro.ts';
 import { categoryLabels } from '../domain/activity.ts';
 import { activeFocusSelection } from '../domain/pomodoro.ts';
 import SelectField from '../components/SelectField.vue';
-import PetCompanion from '../components/PetCompanion.vue';
 const workspace=useWorkspace();
 const focus=usePomodoro();
 const route=useRoute();
@@ -54,7 +53,14 @@ const displayTime=computed(()=>{
   return `${String(minutes).padStart(2,'0')}:00`;
 });
 const progress=computed(()=>!session.value || session.value.mode==='countup' || session.value.mode!==mode.value?0:Math.min(100,Math.max(0,(1-focus.remaining/session.value.durationMs)*100)));
-const statusLabel=computed(()=>session.value?.status==='completed' && session.value.mode===mode.value?'这一轮已结束':session.value?.status==='paused'?'已暂停，准备好再继续':active.value?mode.value==='break'?'离开屏幕，歇一会儿':session.value?.taskCategory==='entertainment'?'享受这段娱乐时间，记得按时收尾':'只做眼前这一件事':'准备好了，就开始吧');
+const statusLabel=computed(()=>{
+  if(session.value?.status==='completed' && session.value.mode===mode.value) return '本轮已结束';
+  if(session.value?.status==='paused') return '已暂停';
+  if(!active.value) return mode.value==='break'?'准备休息':'准备开始';
+  if(mode.value==='break') return '休息中';
+  return session.value?.taskCategory==='entertainment'?'娱乐计时中':'专注中';
+});
+const dialAngle=computed(()=>mode.value==='countup'?(focus.elapsed%60000)*.006:progress.value*3.6);
 async function run(action:()=>Promise<void>) {localError.value='';try{await action();}catch(e){localError.value=e instanceof Error?e.message:'操作未保存，请重试';}}
 async function start() {
   const task=(mode.value==='focus' || mode.value==='countup') && selectedTask.value?eligibleTasks.value.find(task=>task.id===selectedTask.value):null;
@@ -73,29 +79,108 @@ function durationLabel(value:number) {
 </script>
 <template>
   <div class="sketch-workspace focus-page">
-    <header class="page-heading"><div><p class="eyebrow">给事情留一段专心的时间</p><h1>番茄钟</h1><p class="muted">计时帮你开始，任务是否完成仍由你决定。</p></div><RouterLink to="/today" class="text-button">回到清单 →</RouterLink></header>
+    <header class="page-heading">
+      <h1>番茄钟</h1>
+      <RouterLink to="/today" class="text-button focus-return">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m6-6-6 6 6 6"/></svg>
+        回到清单
+      </RouterLink>
+    </header>
     <div class="focus-layout">
       <section class="focus-paper" aria-label="专注计时">
         <RadioGroup :value="mode" :options="[{label:'倒计时',value:'focus'},{label:'正计时',value:'countup'},{label:'短休息',value:'break'}]" theme="button" variant="default-filled" :disabled="disabled || active" @change="changeMode"/>
-        <div class="focus-task-field"><SelectField v-if="!active && (mode==='focus' || mode==='countup')" v-model="selectedTask" label="这轮准备做什么" :options="taskOptions" :disabled="disabled" filterable/><div v-else class="focus-current-task"><span>{{mode==='break'?'留一点空白':'正在做的事'}}</span><strong>{{mode==='break'?'喝口水，活动一下':session?.taskTitle||'独立专注'}}</strong></div></div>
-        <div class="focus-dial" :class="{'is-rest':mode==='break'}" :style="{'--focus-progress':`${progress}%`}" role="timer" :aria-label="`${mode==='countup'?'已计时':'剩余'} ${displayTime}`" aria-live="off"><div><span class="focus-time">{{displayTime}}</span><p>{{statusLabel}}</p></div></div>
+        <div class="focus-task-field">
+          <SelectField v-if="!active && mode!=='break'" v-model="selectedTask" label="这轮准备做什么" :options="taskOptions" :disabled="disabled" filterable/>
+          <div v-else class="focus-current-task">
+            <span>{{mode==='break'?'短休息':'当前任务'}}</span>
+            <strong>{{mode==='break'?'喝口水，活动一下':session?.taskTitle||'独立专注'}}</strong>
+          </div>
+        </div>
+        <div class="focus-dial" :class="{'is-rest':mode==='break','is-running':session?.status==='running'}"
+          role="timer" :aria-label="`${mode==='countup'?'已计时':'剩余'} ${displayTime}`" aria-live="off">
+          <svg aria-hidden="true" class="focus-ring" viewBox="0 0 320 320">
+            <g class="focus-pencil-outline">
+              <path d="M164 5C79 2 8 67 5 156 2 244 70 317 160 315c83 1 154-66 155-154C317 67 242 2 149 5"/>
+              <path d="M36 64Q79 3 158 7M288 250c-23 36-73 66-123 63M7 177c.5 23 11 57 27 74" opacity=".45"/>
+            </g>
+            <circle cx="160" cy="160" r="148" class="focus-ring-track"/>
+            <circle v-if="progress>0" cx="160" cy="160" r="148" class="focus-ring-value"
+              pathLength="100" :stroke-dasharray="progress+' 100'" transform="rotate(-90 160 160)"/>
+            <line v-for="n in 60" :key="n" x1="160" y1="26" x2="160" :y2="n%5===0?34:30"
+              :transform="'rotate('+n*6+' 160 160)'" :class="n%5===0?'focus-ring-hour':'focus-ring-tick'"/>
+            <circle cx="160" cy="12" r="6" class="focus-ring-marker" :transform="'rotate('+dialAngle+' 160 160)'"/>
+          </svg>
+          <div class="focus-dial-content">
+            <svg class="focus-sketch" aria-hidden="true" viewBox="0 0 68 54">
+              <g v-if="mode==='break'">
+                <path class="sketch-shadow" d="M9 43q15-3 46 0l-6 3-37 .6 10 2 22-.3"/>
+                <path d="M47 23c17-6 16 13-.8 12" class="sketch-line"/>
+                <path class="sketch-cup" d="M13 19.5q16-4 36-1-1 22-11 24.5l-13 .4Q15 42 13 19.5Z"/>
+                <path class="sketch-line" d="M13 19.5q0 19 11 24 7 1 15-.5c7-3 9-17 10-25q-22-3-36 1.5Zm.3.2q18 5 34.7-.8M19 26l4 9m-1-7 2 5"/>
+                <path class="sketch-steam" d="M24 12c3-4-5-4 0-9m7 10c5-5-4-6 2-11m5 10c3-3-3-3 1-7"/>
+              </g>
+              <g v-else>
+                <path class="sketch-shadow" d="M12 45q14 3 44-1l-34 4 26-.2-16 2"/>
+                <path class="sketch-tomato" d="M34 14C19 8 8 21 13 34q6 16 24 11c11 2 21-8 19-20-2-10-12-14-22-11Z"/>
+                <path class="sketch-shade" d="M12 28c4 13 24 17 35 8q7-6 8-13c3 13-6 24-18 22Q13 49 12 28Z"/>
+                <path class="sketch-line" d="M34 14C19 8 8 22 13 34q6 16 23 11c11 2 22-8 20-20-2-10-13-15-22-11Z"/>
+                <path class="sketch-line" d="M34 15Q34 11 37 5m-4 7-9-4 4 6-9 2 10 1-3 6 8-5 6 4-1-5 9-1-10-3 5-4-7 2" />
+                <path class="sketch-hatch" d="M37 41l3-2m1 2 5-4m-1 3 5-5m-2 4 3-3M9 28q-1 5 3 11M55 18q4 5 3.6 9"/>
+                <path class="sketch-highlight" d="M18 27q.3-3 3-5m-3.2 9v.5"/>
+              </g>
+            </svg>
+            <span class="focus-time" :class="{'long-time':displayTime.length>6}">{{displayTime}}</span>
+            <p class="focus-status">{{statusLabel}}</p>
+            <p class="focus-duration">{{mode==='countup'?'已累计':mode==='break'?'休息 '+focus.state.settings.breakMinutes+' 分钟':'专注 '+focus.state.settings.focusMinutes+' 分钟'}}</p>
+          </div>
+        </div>
         <div class="focus-controls">
-          <Button v-if="!active" theme="primary" size="large" :loading="focus.saving" :disabled="disabled" @click="start">{{mode==='break'?'开始休息':mode==='countup'?'开始正计时':'开始专注'}}</Button>
-          <Button v-else theme="primary" size="large" :loading="focus.saving" :disabled="disabled" @click="run(session?.status==='running'?()=>focus.pause():()=>focus.resume())">{{session?.status==='running'?'暂停':mode==='break'?'继续休息':mode==='countup'?'继续正计时':'继续专注'}}</Button>
+          <Button v-if="!active" theme="primary" size="large" :loading="focus.saving" :disabled="disabled" @click="start">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3.5 16.5 10 6 16.5Z"/></svg>
+            {{mode==='break'?'开始休息':mode==='countup'?'开始正计时':'开始专注'}}
+          </Button>
+          <Button v-else theme="primary" size="large" :loading="focus.saving" :disabled="disabled" @click="run(session?.status==='running'?()=>focus.pause():()=>focus.resume())">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path v-if="session?.status==='running'" d="M5 4h3v12H5zm7 0h3v12h-3Z"/>
+              <path v-else d="M6 3.5 16.5 10 6 16.5Z"/>
+            </svg>
+            {{session?.status==='running'?'暂停':mode==='break'?'继续休息':mode==='countup'?'继续正计时':'继续专注'}}
+          </Button>
           <Button v-if="active" variant="outline" size="large" :disabled="disabled" @click="ending=true">结束这一轮</Button>
           <Button v-else-if="session" variant="outline" size="large" :disabled="disabled" @click="run(()=>focus.reset())">重置</Button>
         </div>
         <p class="focus-save-note" :class="{'is-empty':!focus.notice && !localError}" :role="localError?'alert':focus.notice?'status':undefined">{{localError || focus.notice || ' '}}</p>
-        <p class="focus-footnote">切换页面继续计时，刷新可恢复。关闭网页、休眠时不保证准时提醒。</p>
+        <p class="focus-footnote">切换页面可继续计时，刷新后自动恢复。关闭网页或休眠可能错过提醒。</p>
       </section>
       <aside class="focus-side">
-        <PetCompanion/>
-        <section class="focus-summary-paper" aria-label="今日计时统计"><h2>今天的计时</h2><div class="focus-statistics"><div><strong>{{focus.summary.rounds}}</strong><span>计时记录</span></div><div><strong>{{focus.summary.minutes}}<small> 分钟</small></strong><span>累计时长</span></div></div><p>倒计时到时、正计时结束后计入记录；娱乐提前结束也记录实际时长。</p></section>
-        <section class="focus-summary-paper entertainment-budget" aria-label="今日娱乐时间"><h2>今天的娱乐时间</h2><p class="budget-number"><strong>{{entertainmentUsed}}</strong> / {{entertainmentBudget}} 分钟</p><div class="progress-track" role="progressbar" aria-label="今日娱乐时间使用情况" :aria-valuenow="Math.min(100,entertainmentBudget?focus.entertainment.usedMs/focus.entertainment.budgetMs*100:0)" aria-valuemin="0" aria-valuemax="100"><div :style="{width:`${entertainmentBudget?Math.min(100,focus.entertainment.usedMs/focus.entertainment.budgetMs*100):0}%`}"></div></div><p>{{entertainmentMessage}}</p><p>包含正在计时的时间，暂停不累计；不会监控或关闭游戏。</p><RouterLink to="/settings" class="text-button">调整娱乐预算 →</RouterLink></section>
-        <section class="focus-settings-paper"><h2>自己的节奏</h2><form ref="settingsForm" @submit.prevent="saveSettings"><label for="focus-minutes">专注时长（分钟）</label><InputNumber v-model="focusMinutes" :min="1" :max="180" :decimal-places="0" :disabled="disabled || active" theme="column"/><label for="break-minutes">休息时长（分钟）</label><InputNumber v-model="breakMinutes" :min="1" :max="60" :decimal-places="0" :disabled="disabled || active" theme="column"/><Button type="submit" variant="outline" :disabled="disabled || active" :loading="focus.saving">保存时长</Button></form><p>{{active?'本轮进行中，结束后可调整时长。':'下一轮使用保存的时长，不会自动连开。'}}</p></section>
+        <section class="focus-summary-paper" aria-label="今日计时统计">
+          <h2>今天的计时</h2>
+          <div class="focus-statistics">
+            <div><strong>{{focus.summary.rounds}}<small> 轮</small></strong><span>计时记录</span></div>
+            <div><strong>{{focus.summary.minutes}}<small> 分钟</small></strong><span>累计时长</span></div>
+          </div>
+        </section>
+        <section class="focus-settings-paper">
+          <h2>时长设置</h2>
+          <form ref="settingsForm" @submit.prevent="saveSettings">
+            <div><label for="focus-minutes">专注（分钟）</label><InputNumber v-model="focusMinutes" :min="1" :max="180" :decimal-places="0" :disabled="disabled || active" theme="column"/></div>
+            <div><label for="break-minutes">休息（分钟）</label><InputNumber v-model="breakMinutes" :min="1" :max="60" :decimal-places="0" :disabled="disabled || active" theme="column"/></div>
+            <Button type="submit" variant="outline" :disabled="disabled || active" :loading="focus.saving">保存时长</Button>
+          </form>
+          <p>{{active?'结束当前计时后可调整。':'保存后下一轮生效，需手动开始。'}}</p>
+        </section>
+        <section class="focus-summary-paper entertainment-budget" aria-label="今日娱乐时间">
+          <header><h2>今天的娱乐时间</h2><RouterLink to="/settings" class="text-button" aria-label="调整娱乐预算">调整预算</RouterLink></header>
+          <p class="budget-number"><strong>{{entertainmentUsed}}</strong> / {{entertainmentBudget}} 分钟</p>
+          <div class="progress-track" role="progressbar" aria-label="今日娱乐时间使用情况" :aria-valuenow="Math.min(100,entertainmentBudget?focus.entertainment.usedMs/focus.entertainment.budgetMs*100:0)" aria-valuemin="0" aria-valuemax="100">
+            <div :style="{width:`${entertainmentBudget?Math.min(100,focus.entertainment.usedMs/focus.entertainment.budgetMs*100):0}%`}"></div>
+          </div>
+          <p>{{entertainmentMessage}}</p>
+          <p>包含当前计时，暂停时不累计。不会监控或关闭游戏。</p>
+        </section>
       </aside>
     </div>
-    <section class="focus-records" aria-label="今日专注记录"><div class="section-heading"><h2>今日记录</h2><span class="muted">{{focus.today}}</span></div><p v-if="!focus.todayRecords.length" class="muted">还没有完成的专注轮次，先从一件小事开始。</p><ol v-else><li v-for="record in focus.todayRecords" :key="record.id"><span class="focus-record-check" aria-hidden="true">✓</span><span class="focus-record-title">{{record.taskTitle}}</span><span>{{durationLabel(record.durationMs)}}</span><time :datetime="new Date(record.completedAt).toISOString()">{{clockTime(record.completedAt)}}</time></li></ol><p class="focus-footnote">计时不代表持续投入，也不会自动勾选任务。正计时暂停期间不累计时长。</p></section>
+    <section class="focus-records" aria-label="今日专注记录"><div class="section-heading"><h2>今日记录</h2><span class="muted">{{focus.today}}</span></div><p v-if="!focus.todayRecords.length" class="muted">还没有完成的专注轮次，先从一件小事开始。</p><ol v-else><li v-for="record in focus.todayRecords" :key="record.id"><span class="focus-record-check" aria-hidden="true">✓</span><span class="focus-record-title">{{record.taskTitle}}</span><span>{{durationLabel(record.durationMs)}}</span><time :datetime="new Date(record.completedAt).toISOString()">{{clockTime(record.completedAt)}}</time></li></ol><p class="focus-footnote">倒计时到时、正计时结束时记录时长，娱乐提前结束也记入实际时长。暂停不计时，任务需手动勾选完成。</p></section>
     <Dialog v-model:visible="ending" header="结束这一轮？" :confirm-btn="{content:recordsOnStop?'结束并记录':'结束计时',loading:focus.saving,disabled:focus.loading}" cancel-btn="继续这一轮" :close-on-overlay-click="false" @confirm="finish"><p>{{recordsOnStop?'这次会记录实际计时时长，任务状态保持不变。':'中途结束不会计入完成轮数，任务状态保持不变。'}}</p></Dialog>
   </div>
 </template>

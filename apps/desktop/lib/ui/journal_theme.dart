@@ -1,164 +1,205 @@
 import 'package:flutter/material.dart';
+import 'journal_ink.dart';
 
-// Matches apps/web/src/sketch.css, which overrides the base Web theme.
+extension JournalColors on BuildContext {
+  ColorScheme get palette => Theme.of(this).colorScheme;
+  Color get muted => palette.onSurfaceVariant;
+  Color get progressPaper => palette.brightness == Brightness.dark
+      ? const Color(0xff243953)
+      : const Color(0xffeaf3f7);
+  Duration get motion => MediaQuery.disableAnimationsOf(this)
+      ? Duration.zero
+      : const Duration(milliseconds: 170);
+}
+
 abstract final class Journal {
-  static const page = Color(0xffffffff), sidebar = Color(0xfffbfbf8);
-  static const ink = Color(0xff30312f), muted = Color(0xff72736c);
-  static const pencil = Color(0xff42433d), line = Color(0xffe4e4dd);
-  static const butter = Color(0xfff9e5a0), soft = Color(0xfffff4ce);
-  static const grass = Color(0xffd6e2af), paper = Color(0xfffffdf6);
-  static const corners = BorderRadius.only(
-    topLeft: Radius.circular(12),
-    topRight: Radius.circular(17),
-    bottomLeft: Radius.circular(15),
-    bottomRight: Radius.circular(13),
-  );
-  static TextStyle heading(double size) => TextStyle(
+  static const corners = BorderRadius.all(Radius.circular(12));
+  static const highlight = Color(0xffffdc86);
+  static const brand = TextStyle(
     fontFamily: 'KaiTi',
-    fontFamilyFallback: const ['STKaiti', 'Songti SC', 'SimSun', 'serif'],
-    fontSize: size,
+    fontFamilyFallback: [
+      'STKaiti',
+      'Songti SC',
+      'SimSun',
+      'Microsoft YaHei',
+      'PingFang SC',
+      'serif',
+    ],
+    fontSize: 26,
     fontWeight: FontWeight.w700,
-    color: ink,
-    height: 1.4,
   );
-  static ThemeData get theme {
-    final shape = RoundedRectangleBorder(
-      borderRadius: const BorderRadius.only(
-        topLeft: Radius.circular(10),
-        topRight: Radius.circular(14),
-        bottomLeft: Radius.circular(13),
-        bottomRight: Radius.circular(11),
-      ),
+  static TextStyle heading(double size) =>
+      TextStyle(fontSize: size, fontWeight: FontWeight.w600, height: 1.4);
+  static final theme = _theme(Brightness.light);
+  static final darkTheme = _theme(Brightness.dark);
+
+  static ThemeData _theme(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    Color tone(int day, int night) => Color(dark ? night : day);
+    final colors =
+        ColorScheme.fromSeed(
+          seedColor: const Color(0xff285e89),
+          brightness: brightness,
+        ).copyWith(
+          primary: tone(0xff285e89, 0xffa5d4f6),
+          onPrimary: tone(0xffffffff, 0xff142e44),
+          primaryContainer: tone(0xffe5eff6, 0xff314864),
+          onPrimaryContainer: tone(0xff254766, 0xffe3f0fc),
+          secondary: tone(0xffa35f2a, 0xffffbc78),
+          secondaryContainer: tone(0xfffff0bf, 0xff483a22),
+          onSecondaryContainer: tone(0xff755016, 0xffffe7ac),
+          tertiary: tone(0xffb04c36, 0xffffae91),
+          tertiaryContainer: tone(0xfffbe9dc, 0xff493635),
+          onTertiaryContainer: tone(0xff973e2d, 0xffffbca4),
+          surface: tone(0xfffffefa, 0xff242f41),
+          surfaceContainerLow: tone(0xfff8f5eb, 0xff1d2738),
+          surfaceContainerHighest: tone(0xffe4e3da, 0xff3e4b60),
+          surfaceTint: Colors.transparent,
+          onSurface: tone(0xff2b3d50, 0xfff8f2e5),
+          onSurfaceVariant: tone(0xff637080, 0xffbdc6d3),
+          outline: tone(0xff81909e, 0xff9bacc3),
+          outlineVariant: tone(0xffe3e3da, 0xff3e4b60),
+          error: tone(0xffae4c3b, 0xffffb5a8),
+          errorContainer: tone(0xffffede8, 0xff4c2b27),
+          onErrorContainer: tone(0xff8b3b2e, 0xffffd2ca),
+        );
+    const shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(10)),
     );
     final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(7),
-      borderSide: const BorderSide(color: Color(0xffc4c6b7)),
+      borderRadius: BorderRadius.circular(10),
+      borderSide: BorderSide(color: colors.outlineVariant),
     );
     final base = ThemeData(
       useMaterial3: true,
+      colorScheme: colors,
+      brightness: brightness,
       fontFamily: 'Microsoft YaHei',
       fontFamilyFallback: const ['PingFang SC', 'Segoe UI', 'sans-serif'],
-      scaffoldBackgroundColor: page,
-      colorScheme: const ColorScheme.light(
-        primary: ink,
-        onPrimary: Colors.white,
-        primaryContainer: soft,
-        onPrimaryContainer: ink,
-        secondary: grass,
-        onSecondary: ink,
-        secondaryContainer: grass,
-        onSecondaryContainer: ink,
-        surface: page,
-        onSurface: ink,
-        onSurfaceVariant: muted,
-        surfaceTint: Colors.transparent,
-        outline: line,
-        outlineVariant: line,
-        error: Color(0xff92503c),
-        errorContainer: Color(0xfffff7ed),
-      ),
+      scaffoldBackgroundColor: tone(0xfffcfaf4, 0xff171f2e),
     );
     return base.copyWith(
       textTheme: base.textTheme
-          .apply(bodyColor: ink, displayColor: ink)
+          .apply(bodyColor: colors.onSurface, displayColor: colors.onSurface)
           .copyWith(
-            bodyMedium: const TextStyle(fontSize: 13, height: 1.7, color: ink),
-            bodySmall: const TextStyle(fontSize: 11, height: 1.8, color: muted),
-            titleMedium: heading(19),
-            titleLarge: heading(21),
-            headlineSmall: heading(27),
-            headlineMedium: heading(36),
+            bodyMedium: base.textTheme.bodyMedium!.copyWith(
+              fontSize: 14,
+              height: 1.55,
+              color: colors.onSurface,
+            ),
+            bodySmall: base.textTheme.bodySmall!.copyWith(
+              fontSize: 12,
+              height: 1.5,
+              color: colors.onSurfaceVariant,
+            ),
+            titleMedium: heading(17),
+            titleLarge: heading(20),
+            headlineSmall: heading(23),
+            headlineMedium: heading(30),
           ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size(0, 42),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          minimumSize: const Size(0, 40),
           shape: shape,
-          side: const BorderSide(color: pencil, width: 1.5),
-          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+          padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 10),
+          textStyle: base.textTheme.labelLarge!.copyWith(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: ink,
-          backgroundColor: Colors.white,
-          minimumSize: const Size(0, 42),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          foregroundColor: colors.onSurface,
+          backgroundColor: colors.surface,
+          minimumSize: const Size(0, 40),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          side: BorderSide(color: colors.outlineVariant),
           shape: shape,
-          side: const BorderSide(color: Color(0xff77786e)),
-          textStyle: const TextStyle(fontSize: 12),
+          textStyle: base.textTheme.labelLarge!.copyWith(
+            fontSize: 13,
+            fontWeight: FontWeight.w400,
+          ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: const Color(0xff565a43),
-          textStyle: const TextStyle(fontSize: 12),
+          shape: shape,
           minimumSize: const Size(0, 32),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          textStyle: base.textTheme.labelLarge!.copyWith(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
-          foregroundColor: muted,
-          minimumSize: const Size(32, 32),
+          foregroundColor: colors.onSurfaceVariant,
+          minimumSize: const Size.square(34),
+          shape: shape,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: const EdgeInsets.all(6),
         ),
       ),
       checkboxTheme: CheckboxThemeData(
-        fillColor: WidgetStateProperty.resolveWith(
-          (states) =>
-              states.contains(WidgetState.selected) ? butter : Colors.white,
+        side: BorderSide(
+          color: colors.primary.withValues(alpha: .7),
+          width: 1.45,
         ),
-        checkColor: const WidgetStatePropertyAll(ink),
-        side: const BorderSide(color: Color(0xff626457), width: 1.5),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+        shape: const InkCircleBorder(),
         visualDensity: VisualDensity.compact,
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white,
+        fillColor: colors.surface,
         isDense: true,
         border: border,
         enabledBorder: border,
         focusedBorder: border.copyWith(
-          borderSide: const BorderSide(color: pencil, width: 1.5),
+          borderSide: BorderSide(color: colors.primary, width: 1.4),
         ),
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 12,
+          horizontal: 14,
+          vertical: 13,
         ),
-        labelStyle: const TextStyle(fontSize: 12, color: muted),
-        hintStyle: const TextStyle(fontSize: 12, color: Color(0xff888a7e)),
+        labelStyle: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
+        hintStyle: TextStyle(fontSize: 14, color: colors.onSurfaceVariant),
       ),
       chipTheme: base.chipTheme.copyWith(
-        backgroundColor: Colors.white,
-        selectedColor: soft,
-        side: const BorderSide(color: line),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        backgroundColor: colors.surface,
+        selectedColor: colors.primaryContainer,
+        side: BorderSide(color: colors.outlineVariant),
+        shape: shape,
         showCheckmark: false,
-        labelStyle: const TextStyle(fontSize: 12, color: ink),
+        labelStyle: TextStyle(fontSize: 13, color: colors.onSurface),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: const Color(0xfffffef9),
+        backgroundColor: colors.surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: corners,
-          side: const BorderSide(color: Color(0xff5d6052), width: 1.5),
-        ),
-        titleTextStyle: heading(27),
+        shape: const RoundedRectangleBorder(borderRadius: corners),
+        titleTextStyle: heading(23),
       ),
-      cardTheme: const CardThemeData(
-        color: paper,
+      cardTheme: CardThemeData(
+        color: colors.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: corners,
-          side: BorderSide(color: Color(0xffb5b6a9)),
+          side: BorderSide(color: colors.outlineVariant),
         ),
       ),
-      dividerColor: line,
+      popupMenuTheme: PopupMenuThemeData(
+        color: colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: corners,
+          side: BorderSide(color: colors.outlineVariant),
+        ),
+        elevation: 4,
+      ),
+      dividerColor: colors.outlineVariant,
       splashFactory: NoSplash.splashFactory,
     );
   }
@@ -166,26 +207,33 @@ abstract final class Journal {
 
 class Paper extends StatelessWidget {
   final Widget child;
-  final Color color, border;
+  final Color? color, border;
   final EdgeInsetsGeometry padding;
   final bool shadow;
   const Paper({
     super.key,
     required this.child,
-    this.color = Journal.paper,
-    this.border = Journal.pencil,
+    this.color,
+    this.border,
     this.padding = const EdgeInsets.all(20),
     this.shadow = true,
   });
+
   @override
   Widget build(BuildContext context) => Container(
     padding: padding,
     decoration: BoxDecoration(
-      color: color,
+      color: color ?? context.palette.surface,
       borderRadius: Journal.corners,
-      border: Border.all(color: border, width: 1.3),
+      border: Border.all(color: border ?? context.palette.outlineVariant),
       boxShadow: shadow
-          ? const [BoxShadow(color: Color(0xffefeee2), offset: Offset(3, 3))]
+          ? const [
+              BoxShadow(
+                color: Color(0x0a41372c),
+                blurRadius: 16,
+                offset: Offset(0, 4),
+              ),
+            ]
           : null,
     ),
     child: child,
@@ -195,69 +243,30 @@ class Paper extends StatelessWidget {
 class JournalTitle extends StatelessWidget {
   final String title;
   final double size;
-  const JournalTitle(this.title, {super.key, this.size = 36});
+  const JournalTitle(this.title, {super.key, this.size = 30});
   @override
-  Widget build(BuildContext context) => Stack(
-    children: [
-      Positioned(
-        left: 0,
-        bottom: 4,
-        child: Transform.rotate(
-          angle: -.035,
-          child: Container(
-            width: size * 2,
-            height: 10,
-            decoration: BoxDecoration(
-              color: Journal.butter,
-              borderRadius: BorderRadius.circular(5),
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => CustomPaint(
+    painter: MarkerStroke(
+      Journal.highlight.withValues(
+        alpha: context.palette.brightness == Brightness.dark ? .31 : .88,
       ),
-      Text(title, style: Journal.heading(size)),
-    ],
+    ),
+    child: Text(
+      title,
+      style: Journal.brand.copyWith(fontSize: size + 2, height: 1.3),
+    ),
   );
 }
 
-class DashedRule extends StatelessWidget {
-  final Color color;
+class JournalRule extends StatelessWidget {
   final bool vertical;
-  const DashedRule({
-    super.key,
-    this.color = Journal.line,
-    this.vertical = false,
-  });
+  const JournalRule({super.key, this.vertical = false});
   @override
-  Widget build(BuildContext context) => SizedBox(
+  Widget build(BuildContext context) => Container(
     width: vertical ? 1 : double.infinity,
     height: vertical ? double.infinity : 1,
-    child: CustomPaint(painter: _DashPainter(color, vertical)),
+    color: context.palette.outlineVariant,
   );
-}
-
-class _DashPainter extends CustomPainter {
-  final Color color;
-  final bool vertical;
-  const _DashPainter(this.color, this.vertical);
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 1;
-    final length = vertical ? size.height : size.width;
-    for (double i = 0; i < length; i += 7) {
-      final end = (i + 4).clamp(0, length).toDouble();
-      canvas.drawLine(
-        vertical ? Offset(0, i) : Offset(i, 0),
-        vertical ? Offset(0, end) : Offset(end, 0),
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashPainter old) =>
-      color != old.color || vertical != old.vertical;
 }
 
 class ViewSwitch extends StatelessWidget {
@@ -275,8 +284,8 @@ class ViewSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: const Color(0xfff3f3ee),
-      borderRadius: BorderRadius.circular(5),
+      color: context.palette.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(10),
     ),
     child: Padding(
       padding: const EdgeInsets.all(3),
@@ -291,15 +300,16 @@ class ViewSwitch extends StatelessWidget {
                 onPressed: enabled ? () => onChanged(entry.key) : null,
                 style: TextButton.styleFrom(
                   backgroundColor: value == entry.key
-                      ? Colors.white
+                      ? context.palette.surface
                       : Colors.transparent,
                   foregroundColor: value == entry.key
-                      ? Journal.ink
-                      : Journal.muted,
-                  minimumSize: const Size(60, 30),
+                      ? context.palette.primary
+                      : context.muted,
+                  minimumSize: const Size(62, 30),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: BorderRadius.circular(8),
                   ),
                 ),
                 child: Text(entry.value),

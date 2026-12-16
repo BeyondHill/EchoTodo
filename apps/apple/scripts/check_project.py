@@ -108,17 +108,31 @@ def check():
     scheme = ET.parse(root / "EchoTodo.xcodeproj/xcshareddata/xcschemes/EchoTodo.xcscheme")
     for reference in scheme.findall(".//BuildableReference"):
         assert objects[reference.attrib["BlueprintIdentifier"]]["isa"] == "PBXNativeTarget"
+    variants = {"Coast.imageset": set(), "PaperLetter.imageset": set()}
     for catalog in (root / "EchoTodo/Assets.xcassets").rglob("Contents.json"):
         for image in json.loads(catalog.read_text(encoding="utf-8")).get("images", []):
             filename = image.get("filename")
             if filename:
                 image_path = catalog.parent / filename
                 assert image_path.is_file(), f"Missing image: {image_path}"
+                asset = catalog.parent.name
+                if asset in variants:
+                    appearances = image.get("appearances", [])
+                    variants[asset].add(tuple((a["appearance"], a["value"]) for a in appearances))
+                if asset == "PaperLetter.imageset":
+                    letter = ET.parse(image_path).getroot()
+                    assert letter.get("viewBox") == "0 0 196 108", f"Unexpected letter dimensions: {filename}"
+                    continue
                 data = image_path.read_bytes()
                 assert data[:8] == b"\x89PNG\r\n\x1a\n"
                 width, height, bits, color = struct.unpack(">IIBB", data[16:26])
-                assert (width, height, bits, color) == (1024, 1024, 8, 2), "App icon must be opaque 1024px RGB"
-    print(f"PASS: parsed project, {len(objects)} object references, {len(sources)} source files, scheme, Info.plist, app icon")
+                if catalog.parent.suffix == ".appiconset":
+                    assert (width, height, bits, color) == (1024, 1024, 8, 2), "App icon must be opaque 1024px RGB"
+                elif asset == "Coast.imageset":
+                    assert (width, height) == (1600, 420), f"Unexpected coast dimensions: {filename}"
+    for asset, appearances in variants.items():
+        assert appearances == {(), (("luminosity", "dark"),)}, f"Missing default or dark artwork: {asset}"
+    print(f"PASS: parsed project, {len(objects)} object references, {len(sources)} source files, scheme, Info.plist, app icon, coast and letter artwork")
     print("Swift compilation, XCTest and simulator behavior remain unverified here.")
 
 

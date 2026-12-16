@@ -66,14 +66,14 @@ struct FeedbackSettingsView: View {
                     Toggle("完成音效", isOn: $sound)
                     if sound {
                         Button("试听完成音效") { soundError = !TaskFeedback.playSound() }
-                        if soundError { Text("音效暂时无法播放，请稍后重试。").foregroundStyle(.secondary) }
+                        if soundError { Text("音效暂时无法播放，请稍后重试。").foregroundStyle(NotebookTheme.pencil) }
                     }
                 } header: { NotebookHeading(title: "完成反馈") } footer: {
                     Text("仅在任务完成并保存成功后反馈。音效默认关闭，遵循静音模式和系统音量；震动需在真机体验。")
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(NotebookTheme.paper)
+            .background(NotebookTheme.page)
             .navigationTitle("交互设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -37,6 +37,15 @@ export function selectTaskOverview(tasks:Task[],today:string,filters:{range?:Ove
     through:range==='all'?null:through,
   };
 }
+export function groupDailyTasks(tasks:Task[]) {
+  const groups:Record<'doing'|'priority'|'todo'|'done',Task[]>={doing:[],priority:[],todo:[],done:[]};
+  for(const task of tasks) {
+    const group = task.status==='todo' && task.important ? 'priority' : task.status;
+    groups[group].push(task);
+  }
+  return groups;
+}
+
 export function groupTasksByQuadrant(tasks:Task[]):Record<TaskQuadrant,Task[]> {
   const groups:Record<TaskQuadrant,Task[]>={do:[],plan:[],handle:[],defer:[]};
   for(const task of tasks) {

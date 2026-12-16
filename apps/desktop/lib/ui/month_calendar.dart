@@ -43,11 +43,11 @@ class MonthCalendar extends StatelessWidget {
               children: [
                 Text(
                   '${DateTime.parse(selectedOn).year}年${DateTime.parse(selectedOn).month}月',
-                  style: Journal.heading(26),
+                  style: Journal.heading(21),
                 ),
                 Text(
                   '本月 $total 件安排 · 点击日期查看当天任务',
-                  style: const TextStyle(fontSize: 12, color: Journal.muted),
+                  style: TextStyle(fontSize: 12, color: context.muted),
                 ),
               ],
             ),
@@ -87,8 +87,6 @@ class MonthCalendar extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Paper(
-          color: Colors.white,
-          border: Journal.line,
           shadow: false,
           padding: const EdgeInsets.all(12),
           child: LayoutBuilder(
@@ -114,7 +112,6 @@ class MonthCalendar extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        const Text('按安排日期展示 · 点击日期查看和添加任务'),
       ],
     );
   }
@@ -136,14 +133,14 @@ class MonthCalendar extends StatelessWidget {
         padding: const EdgeInsets.all(2),
         child: Material(
           color: selected
-              ? Journal.soft
+              ? context.palette.tertiaryContainer
               : inMonth
-              ? Colors.white
-              : Colors.white,
+              ? context.palette.surface
+              : context.palette.surfaceContainerLow,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(8),
             side: BorderSide(
-              color: selected ? const Color(0xffc9bb8c) : Colors.transparent,
+              color: selected ? context.palette.tertiary : Colors.transparent,
             ),
           ),
           child: InkWell(
@@ -151,7 +148,7 @@ class MonthCalendar extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
             onTap: busy || !inMonth ? null : () => onSelect(day),
             child: SizedBox(
-              height: compact ? 82 : 94,
+              height: compact ? 76 : 104,
               child: Padding(
                 padding: const EdgeInsets.all(8),
                 child: Column(
@@ -166,7 +163,13 @@ class MonthCalendar extends StatelessWidget {
                             ? TextDecoration.underline
                             : null,
                         fontWeight: selected ? FontWeight.bold : null,
-                        color: inMonth ? null : Colors.grey,
+                        color: selected
+                            ? context.palette.onTertiaryContainer
+                            : day == today
+                            ? context.palette.primary
+                            : inMonth
+                            ? null
+                            : context.muted,
                       ),
                     ),
                     if (inMonth && tasks.isNotEmpty) ...[
@@ -183,7 +186,10 @@ class MonthCalendar extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 11,
+                              color: task.status == 'done'
+                                  ? context.muted
+                                  : context.palette.primary,
+                              fontSize: 12,
                               height: 1.3,
                               decoration: task.status == 'done'
                                   ? TextDecoration.lineThrough

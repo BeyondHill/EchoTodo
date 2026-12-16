@@ -30,19 +30,38 @@ function drop(event:DragEvent,quadrant:TaskQuadrant) {
 }
 const quadrants:{key:TaskQuadrant;title:string;hint:string}[]=[
   {key:'do',title:'重要且紧急',hint:'优先处理'},
-  {key:'plan',title:'重要不紧急',hint:'留时间，持续推进'},
-  {key:'handle',title:'紧急不重要',hint:'集中处理，减少打断'},
-  {key:'defer',title:'不重要不紧急',hint:'默认归类，可稍后判断'},
+  {key:'plan',title:'重要不紧急',hint:'安排时间'},
+  {key:'handle',title:'紧急不重要',hint:'集中处理'},
+  {key:'defer',title:'不重要不紧急',hint:'稍后再看'},
 ];
 </script>
 
 <template>
   <div class="task-quadrants" aria-label="任务四象限">
-    <section v-for="quadrant in quadrants" :key="quadrant.key" class="quadrant-paper" :class="[`quadrant-${quadrant.key}`,{'is-drop-target':dropTarget===quadrant.key,'can-drop':!!draggingId && !saving}]" :aria-label="quadrant.title" @dragover="dragOver($event,quadrant.key)" @dragleave="dragLeave" @drop="drop($event,quadrant.key)">
-      <header class="quadrant-heading"><h3>{{quadrant.title}}</h3><span>{{groups[quadrant.key].length}} 件</span></header>
-      <p class="quadrant-hint">{{quadrant.hint}}</p>
+    <section v-for="(quadrant,index) in quadrants" :key="quadrant.key" class="quadrant-paper" :class="[`quadrant-${quadrant.key}`,{'is-drop-target':dropTarget===quadrant.key,'can-drop':!!draggingId && !saving}]" :aria-label="quadrant.title" @dragover="dragOver($event,quadrant.key)" @dragleave="dragLeave" @drop="drop($event,quadrant.key)">
+      <header class="quadrant-heading">
+        <svg class="quadrant-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <g :transform="'translate('+(index%2)*13+' '+(index>1?13:0)+')'">
+            <path class="quadrant-tint" d="M4 3.7 16.6 3l-.7 13.6L3 16z"/>
+            <path class="quadrant-hatch" d="M4 8.7 8 5M4.8 13.1 13.5 5 7 15l8-7-3.9 6.8 4.6-3.6"/>
+          </g>
+          <path d="M3.8 4.2Q17 2.8 28 3.8l.6 24.5q-10 .9-25 .1L3 14l.1-11.3M15.7 2q.7 11 .2 27.6M2.4 16.6l27-1"/>
+          <path opacity=".55" stroke-width=".7" d="M7 29.5 26 29M29 4q1 8 .3 15"/>
+        </svg>
+        <div class="quadrant-label">
+          <h3>
+            <svg class="quadrant-underline" aria-hidden="true" viewBox="0 0 100 12" preserveAspectRatio="none">
+              <path d="M1 4Q32 2 97 2L96 4 100 8Q42 8.2 3 11L5 9 0 8Z"/>
+              <path d="M8 2Q47 0 89 1L86 2 8 4Z" opacity=".6"/>
+            </svg>
+            {{quadrant.title}}
+          </h3>
+          <p class="quadrant-hint">{{quadrant.hint}}</p>
+        </div>
+        <span>{{groups[quadrant.key].length}} 件</span>
+      </header>
       <TaskList v-if="groups[quadrant.key].length" :tasks="groups[quadrant.key]" :state="state" :saving="saving" :today="today" :tomorrow="tomorrow" :draggable="true" :dragging-id="draggingId" :quadrant="quadrant.key" @dragstart="task=>draggingId=task.id" @dragend="clearDrag" @move="(task,target)=>$emit('move',task,target)" @edit="task=>$emit('edit',task)" @toggle="task=>$emit('toggle',task)" @schedule="(task,offset)=>$emit('schedule',task,offset)" @activity="task=>$emit('activity',task)" @child="task=>$emit('child',task)"/>
-      <p v-else class="quadrant-empty">暂无任务</p>
+      <p v-else class="quadrant-empty">{{draggingId?'松开移到这里':'暂无任务'}}</p>
     </section>
   </div>
 </template>

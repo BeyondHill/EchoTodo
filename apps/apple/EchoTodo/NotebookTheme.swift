@@ -2,14 +2,18 @@ import SwiftUI
 import UIKit
 
 enum NotebookTheme {
-    static let page = adaptive(0xFFFFFF, 0x191B18)
-    static let paper = adaptive(0xFFFDF6, 0x25271F)
-    static let ink = adaptive(0x30312F, 0xEEEFE7)
-    static let pencil = adaptive(0x42433D, 0xB9BBAA)
-    static let butter = adaptive(0xF9E5A0, 0x514626)
-    static let grass = adaptive(0xD6E2AF, 0x35452D)
-    static let line = adaptive(0xDEDED5, 0x45473D)
-    static let accent = adaptive(0x52613D, 0xB5CA94)
+    static let page = adaptive(0xFCFAF4, 0x171F2E)
+    static let paper = adaptive(0xFFFEFA, 0x242F41)
+    static let ink = adaptive(0x2B3D50, 0xF8F2E5)
+    static let pencil = adaptive(0x637080, 0xBDC6D3)
+    static let butter = adaptive(0xF8CC63, 0xFBC35F)
+    static let marker = adaptive(0xFFDC86, 0xAD7345)
+    static let softBlue = adaptive(0xE5EFF6, 0x314864)
+    static let line = adaptive(0xE3E3DA, 0x3E4B60)
+    static let accent = adaptive(0x285E89, 0xA5D4F6)
+    static let onAccent = adaptive(0xFFFEFA, 0x171F2E)
+    static let seal = adaptive(0xB04C36, 0xFFAE91)
+    static let softSeal = adaptive(0xFBE9DC, 0x493635)
 
     private static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(uiColor: UIColor { traits in
@@ -37,21 +41,47 @@ struct NotebookPressStyle: ButtonStyle {
     }
 }
 
-struct PencilBorder: Shape {
+// Fixed control points keep every pen stroke steady while the view refreshes.
+private struct MarkerStroke: Shape {
     func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let radius = min(12.0, min(rect.width, rect.height) * 0.2)
-        path.move(to: CGPoint(x: radius, y: 1))
-        path.addLine(to: CGPoint(x: rect.width - radius, y: 0))
-        path.addQuadCurve(to: CGPoint(x: rect.width - 1, y: radius), control: CGPoint(x: rect.width, y: 0))
-        path.addLine(to: CGPoint(x: rect.width, y: rect.height - radius))
-        path.addQuadCurve(to: CGPoint(x: rect.width - radius, y: rect.height - 1), control: CGPoint(x: rect.width, y: rect.height))
-        path.addLine(to: CGPoint(x: radius, y: rect.height))
-        path.addQuadCurve(to: CGPoint(x: 1, y: rect.height - radius), control: CGPoint(x: 0, y: rect.height))
-        path.addLine(to: CGPoint(x: 0, y: radius))
-        path.addQuadCurve(to: CGPoint(x: radius, y: 1), control: .zero)
-        path.closeSubpath()
-        return path
+        var stroke = Path()
+        stroke.move(to: CGPoint(x: 1, y: 3))
+        stroke.addCurve(to: CGPoint(x: 99, y: 1), control1: CGPoint(x: 26, y: 1), control2: CGPoint(x: 77, y: 2))
+        stroke.addLines([CGPoint(x: 98, y: 5), CGPoint(x: 100, y: 7), CGPoint(x: 96, y: 9)])
+        stroke.addQuadCurve(to: CGPoint(x: 0, y: 10), control: CGPoint(x: 32, y: 8))
+        stroke.addLine(to: CGPoint(x: 2, y: 7))
+        stroke.closeSubpath()
+        return stroke.applying(CGAffineTransform(scaleX: rect.width / 100, y: rect.height / 10))
+    }
+}
+
+struct InkLoop: Shape {
+    func path(in rect: CGRect) -> Path {
+        var loop = Path()
+        loop.move(to: CGPoint(x: 25, y: 3))
+        loop.addCurve(to: CGPoint(x: 2, y: 18), control1: CGPoint(x: 14, y: -1), control2: CGPoint(x: 3, y: 7))
+        loop.addCurve(to: CGPoint(x: 18, y: 34), control1: CGPoint(x: 0, y: 29), control2: CGPoint(x: 9, y: 35))
+        loop.addCurve(to: CGPoint(x: 34, y: 16), control1: CGPoint(x: 27, y: 34), control2: CGPoint(x: 35, y: 26))
+        loop.addCurve(to: CGPoint(x: 14, y: 5), control1: CGPoint(x: 33, y: 5), control2: CGPoint(x: 24, y: 2))
+        return loop.applying(CGAffineTransform(scaleX: rect.width / 36, y: rect.height / 36))
+    }
+}
+
+struct PaperOutline: Shape {
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width, h = rect.height
+        var edge = Path()
+        edge.move(to: CGPoint(x: 12, y: 2))
+        edge.addQuadCurve(to: CGPoint(x: w - 12, y: 1), control: CGPoint(x: w * 0.55, y: 0))
+        edge.addQuadCurve(to: CGPoint(x: w - 1, y: 11), control: CGPoint(x: w - 2, y: 1))
+        edge.addLine(to: CGPoint(x: w - 2, y: h - 10))
+        edge.addQuadCurve(to: CGPoint(x: w - 13, y: h - 2), control: CGPoint(x: w - 3, y: h))
+        edge.addQuadCurve(to: CGPoint(x: 11, y: h - 1), control: CGPoint(x: w * 0.42, y: h))
+        edge.addQuadCurve(to: CGPoint(x: 1, y: h - 12), control: CGPoint(x: 1, y: h - 2))
+        edge.addLine(to: CGPoint(x: 2, y: 12))
+        edge.addQuadCurve(to: CGPoint(x: 12, y: 2), control: CGPoint(x: 1, y: 2))
+        edge.closeSubpath()
+        return edge
     }
 }
 
@@ -59,9 +89,8 @@ private struct NotebookCard: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(16)
-            .background(NotebookTheme.paper, in: RoundedRectangle(cornerRadius: 12))
-            .overlay { PencilBorder().stroke(NotebookTheme.pencil, lineWidth: 1.2) }
-            .shadow(color: NotebookTheme.line.opacity(0.65), radius: 0, x: 2, y: 3)
+            .background(NotebookTheme.paper, in: PaperOutline())
+            .overlay { PaperOutline().stroke(NotebookTheme.line, lineWidth: 1.2).allowsHitTesting(false) }
     }
 }
 
@@ -69,6 +98,7 @@ private struct NotebookList: ViewModifier {
     func body(content: Content) -> some View {
         content
             .listStyle(.plain)
+            .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background(NotebookTheme.page)
     }
@@ -77,29 +107,33 @@ private struct NotebookList: ViewModifier {
 extension View {
     func notebookCard() -> some View { modifier(NotebookCard()) }
     func notebookList() -> some View { modifier(NotebookList()) }
+
+    func saveFailureAlert(_ error: Binding<String?>) -> some View {
+        alert("修改尚未保存", isPresented: Binding(
+            get: { error.wrappedValue != nil },
+            set: { if !$0 { error.wrappedValue = nil } }
+        )) {
+            Button("知道了", role: .cancel) { error.wrappedValue = nil }
+        } message: {
+            Text(error.wrappedValue ?? "")
+        }
+    }
 }
 
 struct NotebookHeading: View {
     let title: String
     var body: some View {
         Text(title)
-            .font(.system(.headline, design: .serif))
+            .font(.system(.headline, design: .serif).weight(.semibold))
             .foregroundStyle(NotebookTheme.ink)
+            .background(alignment: .bottomLeading) {
+                MarkerStroke().fill(NotebookTheme.marker.opacity(0.76))
+                    .frame(width: 35, height: 7)
+                    .offset(x: -1, y: -1)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             .padding(.vertical, 4)
             .textCase(nil)
-    }
-}
-
-struct NotebookRule: View {
-    var body: some View {
-        GeometryReader { geometry in
-            Path { path in
-                path.move(to: .zero)
-                path.addLine(to: CGPoint(x: geometry.size.width, y: 0))
-            }
-            .stroke(NotebookTheme.line, style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
-        }
-        .frame(height: 1)
-        .accessibilityHidden(true)
     }
 }

@@ -60,12 +60,12 @@ test('云端已有工作区时，本地数据库不可用也能读取并保存�
   const store=setup();diskError=true;
   await store.reload();
   assert.equal(store.mode,'cloud');assert.equal(store.ready,true);assert.equal(store.state.tasks[0]?.title,'云端任务');
-  await store.mutate(current=>({...current,tasks:[...current.tasks,createTask({title:'新云端任务'})]}),{feedback:false});
+  await store.mutate(current=>({...current,tasks:[...current.tasks,createTask({title:'新云端任务'})]}));
   assert.equal(store.state.tasks.length,2);assert.equal(store.state.revision,2);
 });
 test('云端保存不替换游客工作区，退出登录仍读取原本的本地任务',async()=>{
   const store=setup();await store.reload();
-  await store.mutate(current=>({...current,tasks:[...current.tasks,createTask({title:'已保存云端'})]}),{feedback:false});
+  await store.mutate(current=>({...current,tasks:[...current.tasks,createTask({title:'已保存云端'})]}));
   await settle();account.user=null;account.sessionId='';await store.reload();
   assert.equal(store.mode,'local');assert.deepEqual(store.state.tasks.map(task=>task.title),['游客任务']);
 });
@@ -74,7 +74,7 @@ test('云端保存期间切换账号，迟到结果不能代替新账号工作�
   try {
     await store.reload();const response=deferred<ServerSnapshot>();const started=deferred<void>();
     applyRemote=async()=>{started.resolve();return response.promise;};
-    const save=store.mutate(current=>({...current,tasks:[...current.tasks,createTask({title:'账号 A 新任务'})]}),{feedback:false}).catch(()=>{});await started.promise;
+    const save=store.mutate(current=>({...current,tasks:[...current.tasks,createTask({title:'账号 A 新任务'})]})).catch(()=>{});await started.promise;
     readRemote=async()=>snapshot('账号 B 的任务',7);account.user={id:'2',username:'b',nickname:''};account.sessionId='b';
     response.resolve(snapshot('账号 A 的迟到任务',2));await save;await settle();
     assert.equal(store.state.tasks[0]?.title,'账号 B 的任务');assert.equal(store.state.revision,7);
@@ -84,7 +84,7 @@ test('同步读取期间完成保存，旧 GET 响应不能回退已提交的版
   const store=setup();await store.reload();const oldRead=deferred<ServerSnapshot>();const started=deferred<void>();
   readRemote=async()=>{started.resolve();return oldRead.promise;};
   const check=store.checkRevision();await started.promise;
-  const save=store.mutate(current=>({...current,tasks:[...current.tasks,createTask({title:'新保存任务'})]}),{feedback:false});
+  const save=store.mutate(current=>({...current,tasks:[...current.tasks,createTask({title:'新保存任务'})]}));
   oldRead.resolve(snapshot('旧 GET 任务',1));await Promise.all([check,save]);
   assert.equal(store.state.revision,2);assert.ok(store.state.tasks.some(task=>task.title==='新保存任务'));
 });
@@ -166,14 +166,14 @@ test('普通保存仅上传变化记录和记录版本，成功响应更新后�
     assert.equal(changes.tasks[0]?.expectedVersion,saves===1?1:6);
     return withVersions({...toServerWorkspace(store.state),tasks:[changes.tasks[0]!.value!]},6);
   };
-  const rename=(title:string)=>store.mutate(current=>({...current,tasks:current.tasks.map(t=>({...t,title}))}),{feedback:false});
+  const rename=(title:string)=>store.mutate(current=>({...current,tasks:current.tasks.map(t=>({...t,title}))}));
   await rename('修改一次');await rename('修改两次');assert.equal(store.state.tasks[0]?.title,'修改两次');
 });
 
 test('云端保存失败保持已读取记录，页面不显示未保存候选值',async()=>{
   const store=setup();await store.reload();
   applyRemote=async()=>{throw new Error('保存网络失败');};
-  await assert.rejects(store.mutate(current=>({...current,tasks:current.tasks.map(t=>({...t,title:'失败候选'}))}),{feedback:false}),/失败/);
+  await assert.rejects(store.mutate(current=>({...current,tasks:current.tasks.map(t=>({...t,title:'失败候选'}))})),/失败/);
   assert.equal(store.state.tasks[0]?.title,'云端任务');assert.equal(store.state.revision,1);assert.match(store.notice,/尚未保存/);
 });
 
@@ -190,7 +190,7 @@ test('前台同步同时更新版本映射，后续写入使用新记录版本',
     assert.equal(changes.tasks[0]?.expectedVersion,9);
     return withVersions({...toServerWorkspace(store.state),tasks:[changes.tasks[0]!.value!]},10);
   };
-  await store.mutate(current=>({...current,tasks:current.tasks.map(t=>({...t,title:'同步后修改'}))}),{feedback:false});
+  await store.mutate(current=>({...current,tasks:current.tasks.map(t=>({...t,title:'同步后修改'}))}));
   assert.equal(store.state.revision,10);
 });
 
@@ -211,7 +211,7 @@ test('未改变业务记录时不发起云端保存，保留服务端列表顺�
   const store=setup();const remote=snapshot('第一项');remote.workspace.tasks.push(createTask({id:'second',title:'第二项'}));remote.recordVersions!.tasks.second=4;
   readRemote=async()=>remote;await store.reload();
   applyRemote=async()=>{throw new Error('不应请求');};
-  await store.mutate(current=>({...current,tasks:[...current.tasks].reverse()}),{feedback:false});
+  await store.mutate(current=>({...current,tasks:[...current.tasks].reverse()}));
   assert.deepEqual(store.state.tasks.map(t=>t.title),['第一项','第二项']);assert.equal(store.state.revision,1);
 });
 
@@ -223,7 +223,7 @@ test('切换账号后同 ID 任务使用新会话的版本，不继承旧账号�
     assert.equal(changes.tasks[0]?.expectedVersion,14);
     return withVersions({...toServerWorkspace(store.state),tasks:[changes.tasks[0]!.value!]},15);
   };
-  await store.mutate(current=>({...current,tasks:current.tasks.map(t=>({...t,title:'账号 B 修改'}))}),{feedback:false});
+  await store.mutate(current=>({...current,tasks:current.tasks.map(t=>({...t,title:'账号 B 修改'}))}));
   assert.equal(store.state.revision,15);
 });
 
@@ -243,6 +243,6 @@ test('同步版本不变但已补齐记录版本时允许保存，初始化迁�
     assert.equal(changes.tasks[0]?.expectedVersion,1);
     return withVersions({...toServerWorkspace(store.state),tasks:[changes.tasks[0]!.value!]},2);
   };
-  await store.mutate(current=>({...current,tasks:current.tasks.map(t=>({...t,title:'补齐后修改'}))}),{feedback:false});
+  await store.mutate(current=>({...current,tasks:current.tasks.map(t=>({...t,title:'补齐后修改'}))}));
   assert.equal(store.state.revision,2);
 });

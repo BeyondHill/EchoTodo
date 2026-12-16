@@ -3,8 +3,6 @@ import { ref, shallowRef, watch } from 'vue';
 import type { Workspace } from '../domain/model.ts';
 import { emptyWorkspace } from '../domain/tasks.ts';
 import { loadWorkspace, saveWorkspace, backupCurrentWorkspace, saveCloudBackup } from '../storage/database.ts';
-import { completionFeedback } from '../domain/pet.ts';
-import { usePet } from './usePet.ts';
 import { toServerWorkspace, readServerWorkspace, readServerSnapshot } from '../domain/serverWorkspace.ts';
 import type { ServerSnapshot, ServerWorkspace } from '../domain/serverWorkspace.ts';
 import { buildWorkspaceChanges } from '../domain/workspaceChanges.ts';
@@ -129,7 +127,7 @@ export const useWorkspace = defineStore('workspace',() => {
       } finally {saving.value=false;}
     });
   }
-  function mutate(change:(current:Workspace)=>Workspace,options:{backup?:boolean;feedback?:boolean}={}):Promise<void> {
+  function mutate(change:(current:Workspace)=>Workspace,options:{backup?:boolean}={}):Promise<void> {
     const sessionId=account.sessionId;
     return serial(async()=>{
       try {
@@ -159,8 +157,6 @@ export const useWorkspace = defineStore('workspace',() => {
           assertSession(sessionId);
           state.value=saved;notice.value='已保存在此浏览器';
         }
-        const feedback=completionFeedback(current,state.value);
-        if(feedback && options.feedback!==false)usePet().show(feedback);
       } catch(e) {
         if(account.sessionId===sessionId) {
           if(e && typeof e==='object' && 'status' in e && e.status===409)conflict=true;
@@ -175,7 +171,7 @@ export const useWorkspace = defineStore('workspace',() => {
     return mutate(current=>{
       if(current.revision!==expectedRevision)throw new Error('工作区已有更新，请重新确认；没有覆盖数据');
       return {...candidate,revision:current.revision};
-    },{backup:true,feedback:false});
+    },{backup:true});
   }
   async function checkRevision() {
     if(!ready.value || saving.value || loading.value || mode.value==='migration' || conflict)return;

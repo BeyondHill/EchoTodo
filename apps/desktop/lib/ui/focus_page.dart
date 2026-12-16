@@ -8,14 +8,15 @@ import '../state/workspace_controller.dart';
 
 class FocusPage extends StatefulWidget {
   final WorkspaceController controller;
-  const FocusPage({super.key, required this.controller});
+  final String? initialTaskId;
+  const FocusPage({super.key, required this.controller, this.initialTaskId});
   @override
   State<FocusPage> createState() => _FocusPageState();
 }
 
 class _FocusPageState extends State<FocusPage> {
   String _mode = 'focus';
-  String? _taskId;
+  late String? _taskId = widget.initialTaskId;
   String _duration(int ms) {
     final seconds = (ms / 1000).ceil();
     return '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
@@ -140,7 +141,7 @@ class _FocusPageState extends State<FocusPage> {
               )
             : 0.0;
         final paper = Paper(
-          padding: const EdgeInsets.all(32),
+          padding: const EdgeInsets.all(24),
           child: Column(
             children: [
               ViewSwitch(
@@ -183,10 +184,7 @@ class _FocusPageState extends State<FocusPage> {
                   children: [
                     Text(
                       mode == 'break' ? '留一点空白' : '正在做的事',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Journal.muted,
-                      ),
+                      style: TextStyle(fontSize: 12, color: context.muted),
                     ),
                     const SizedBox(height: 8),
                     Text(
@@ -198,10 +196,16 @@ class _FocusPageState extends State<FocusPage> {
               const SizedBox(height: 25),
               LayoutBuilder(
                 builder: (context, box) => SizedBox(
-                  width: math.min(280, box.maxWidth),
-                  height: math.min(280, box.maxWidth),
+                  width: math.min(258, box.maxWidth),
+                  height: math.min(258, box.maxWidth),
                   child: CustomPaint(
-                    painter: _DialPainter(progress, mode == 'break'),
+                    painter: _DialPainter(
+                      progress,
+                      mode == 'break'
+                          ? context.palette.secondary
+                          : context.palette.primary,
+                      context.palette.surfaceContainerHighest,
+                    ),
                     child: Center(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -209,8 +213,11 @@ class _FocusPageState extends State<FocusPage> {
                           Text(
                             _duration(display),
                             key: const Key('focus-time'),
-                            style: const TextStyle(
-                              fontSize: 60,
+                            style: TextStyle(
+                              fontSize: 52,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                               fontWeight: FontWeight.w500,
                               letterSpacing: -2,
                             ),
@@ -225,9 +232,9 @@ class _FocusPageState extends State<FocusPage> {
                                 : active
                                 ? '只做眼前这一件事'
                                 : '准备好了，就开始吧。',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: Journal.muted,
+                              color: context.muted,
                             ),
                           ),
                         ],
@@ -275,9 +282,9 @@ class _FocusPageState extends State<FocusPage> {
                 ],
               ),
               const SizedBox(height: 20),
-              const Text(
+              Text(
                 '切换页面继续计时，重启可恢复。退出应用后没有系统提醒。',
-                style: TextStyle(fontSize: 11, color: Journal.muted),
+                style: TextStyle(fontSize: 12, color: context.muted),
                 textAlign: TextAlign.center,
               ),
             ],
@@ -287,14 +294,14 @@ class _FocusPageState extends State<FocusPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Paper(
-              color: const Color(0xfff1f4e9),
-              border: const Color(0xffd8dbce),
+              color: context.palette.primaryContainer.withValues(alpha: .68),
+              border: context.palette.outlineVariant,
               shadow: false,
               padding: const EdgeInsets.all(22),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('今天的计时', style: Journal.heading(20)),
+                  Text('今天的计时', style: Journal.heading(18)),
                   const SizedBox(height: 18),
                   Row(
                     children: [
@@ -309,11 +316,11 @@ class _FocusPageState extends State<FocusPage> {
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
-                            const Text(
+                            Text(
                               '计时记录',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: Journal.muted,
+                                color: context.muted,
                               ),
                             ),
                           ],
@@ -330,11 +337,11 @@ class _FocusPageState extends State<FocusPage> {
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
-                            const Text(
+                            Text(
                               '累计分钟',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: Journal.muted,
+                                color: context.muted,
                               ),
                             ),
                           ],
@@ -343,23 +350,23 @@ class _FocusPageState extends State<FocusPage> {
                     ],
                   ),
                   const SizedBox(height: 18),
-                  const Text(
+                  Text(
                     '倒计时到时、正计时结束后计入记录；娱乐提前结束也记录实际时长。',
-                    style: TextStyle(fontSize: 11, color: Journal.muted),
+                    style: TextStyle(fontSize: 12, color: context.muted),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 22),
             Paper(
-              color: Colors.white,
-              border: const Color(0xffd8dbce),
+              color: context.palette.surface,
+              border: context.palette.outlineVariant,
               shadow: false,
               padding: const EdgeInsets.all(22),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('自己的节奏', style: Journal.heading(20)),
+                  Text('自己的节奏', style: Journal.heading(18)),
                   const SizedBox(height: 18),
                   const Text('专注时长（分钟）', style: TextStyle(fontSize: 12)),
                   const SizedBox(height: 8),
@@ -382,7 +389,7 @@ class _FocusPageState extends State<FocusPage> {
                   const SizedBox(height: 18),
                   Text(
                     active ? '本轮进行中，结束后可调整时长。' : '下一轮使用保存的时长，不会自动连开。',
-                    style: const TextStyle(fontSize: 11, color: Journal.muted),
+                    style: TextStyle(fontSize: 12, color: context.muted),
                   ),
                 ],
               ),
@@ -395,8 +402,8 @@ class _FocusPageState extends State<FocusPage> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 20),
                 child: Paper(
-                  color: const Color(0xfffff2eb),
-                  border: const Color(0xffdfbcaa),
+                  color: context.palette.errorContainer,
+                  border: context.palette.error.withValues(alpha: .25),
                   shadow: false,
                   child: Wrap(
                     spacing: 12,
@@ -435,9 +442,9 @@ class _FocusPageState extends State<FocusPage> {
               SectionHeading('今日记录', note: localDay(focus.now())),
               const SizedBox(height: 18),
               if (records.isEmpty)
-                const Text(
+                Text(
                   '还没有完成的专注轮次，先从一件小事开始。',
-                  style: TextStyle(fontSize: 12, color: Journal.muted),
+                  style: TextStyle(fontSize: 12, color: context.muted),
                 ),
               for (final record in records.reversed) _recordRow(record),
               if (previous.isNotEmpty) ...[
@@ -448,9 +455,9 @@ class _FocusPageState extends State<FocusPage> {
                   _recordRow(record, showDate: true),
               ],
               const SizedBox(height: 20),
-              const Text(
+              Text(
                 '计时不代表持续投入，也不会自动勾选任务。正计时暂停期间不累计时长。',
-                style: TextStyle(fontSize: 11, color: Journal.muted),
+                style: TextStyle(fontSize: 12, color: context.muted),
               ),
             ],
           ],
@@ -469,7 +476,11 @@ class _FocusPageState extends State<FocusPage> {
           padding: const EdgeInsets.symmetric(vertical: 15),
           child: Row(
             children: [
-              const Text('✓', style: TextStyle(color: Color(0xff687850))),
+              Icon(
+                Icons.check_rounded,
+                size: 16,
+                color: context.palette.primary,
+              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Text(record.title, style: const TextStyle(fontSize: 12)),
@@ -482,12 +493,12 @@ class _FocusPageState extends State<FocusPage> {
               const SizedBox(width: 14),
               Text(
                 showDate ? '${localDay(local)} $time' : time,
-                style: const TextStyle(fontSize: 12, color: Journal.muted),
+                style: TextStyle(fontSize: 12, color: context.muted),
               ),
             ],
           ),
         ),
-        const DashedRule(),
+        const JournalRule(),
       ],
     );
   }
@@ -495,21 +506,22 @@ class _FocusPageState extends State<FocusPage> {
 
 class _DialPainter extends CustomPainter {
   final double progress;
-  final bool rest;
-  const _DialPainter(this.progress, this.rest);
+  final Color accent, track;
+  const _DialPainter(this.progress, this.accent, this.track);
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Rect.fromLTWH(4, 4, size.width - 8, size.height - 8);
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 7
-      ..color = const Color(0xffe6e5d8);
+      ..strokeCap = StrokeCap.round
+      ..color = track;
     canvas.drawOval(rect, paint);
-    paint.color = rest ? const Color(0xffa38d67) : const Color(0xff78816a);
+    paint.color = accent;
     canvas.drawArc(rect, -math.pi / 2, math.pi * 2 * progress, false, paint);
   }
 
   @override
   bool shouldRepaint(_DialPainter old) =>
-      progress != old.progress || rest != old.rest;
+      progress != old.progress || accent != old.accent || track != old.track;
 }

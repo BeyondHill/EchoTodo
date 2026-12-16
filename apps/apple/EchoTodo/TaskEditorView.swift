@@ -7,6 +7,7 @@ struct TaskEditorView: View {
     @State private var draft: TodoTask
     @State private var error: String?
     @State private var editingChild: TodoTask?
+    @FocusState private var titleFocused: Bool
 
     init(task: TodoTask) { _draft = State(initialValue: task) }
 
@@ -19,16 +20,20 @@ struct TaskEditorView: View {
             Form {
                 Section {
                     TextField("任务标题", text: $draft.title, axis: .vertical)
-                    TextField("说明（可选）", text: $draft.description, axis: .vertical)
-                        .lineLimit(2...5)
+                        .font(.headline)
+                        .focused($titleFocused)
+                    OptionalDayField(title: "安排日期", value: $draft.scheduledOn)
+                }
+                Section {
                     TextField("下一步从哪里开始？", text: $draft.nextStep, axis: .vertical)
                         .lineLimit(1...3)
-                } header: { NotebookHeading(title: "这件事") }
+                    TextField("说明（可选）", text: $draft.description, axis: .vertical)
+                        .lineLimit(1...5)
+                }
                 Section {
-                    OptionalDayField(title: "安排日期", value: $draft.scheduledOn)
                     OptionalDayField(title: "开始日期", value: $draft.startOn)
                     OptionalDayField(title: "截止日期", value: $draft.dueOn)
-                } header: { NotebookHeading(title: "安排") }
+                } header: { NotebookHeading(title: "起止时间") }
                 Section {
                     Picker("活动类型", selection: $draft.category) {
                         ForEach(TaskCategory.allCases, id: \.self) { Text($0.label).tag($0) }
@@ -48,7 +53,7 @@ struct TaskEditorView: View {
                     if let parentID = draft.parentId {
                         LabeledContent("所属总任务", value: store.workspace.tasks.first { $0.id == parentID }?.title ?? "总任务不存在")
                         Text("子任务沿用总任务的项目归属，安排日期单独设置。")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(NotebookTheme.pencil)
                     } else {
                         Picker("所属项目", selection: $draft.projectId) {
                             Text("个人待办").tag(Optional<String>.none)
@@ -63,7 +68,7 @@ struct TaskEditorView: View {
                             }
                         } else {
                             Text("总任务的状态由子任务进度决定。")
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(NotebookTheme.pencil)
                         }
                     }
                 } header: { NotebookHeading(title: "项目与阶段") } footer: {
@@ -75,7 +80,7 @@ struct TaskEditorView: View {
                         ForEach(children) { child in
                             Button { editingChild = child } label: {
                                 Label(child.title, systemImage: child.status == .done ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(child.status == .done ? Color.secondary : NotebookTheme.ink)
+                                    .foregroundStyle(child.status == .done ? NotebookTheme.pencil : NotebookTheme.ink)
                             }
                             .disabled(hasUnsavedChanges)
                         }
@@ -84,12 +89,9 @@ struct TaskEditorView: View {
                         Text("修改总任务后，先保存再编辑已有子任务；添加子任务会先保存当前总任务。")
                     }
                 }
-                if let error {
-                    Section { Text(error).foregroundStyle(.red).accessibilityLabel("尚未保存：\(error)") }
-                }
             }
             .scrollContentBackground(.hidden)
-            .background(NotebookTheme.paper)
+            .background(NotebookTheme.page)
             .navigationTitle(isNew ? "添加任务" : "任务详情")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -99,8 +101,15 @@ struct TaskEditorView: View {
                         .disabled(draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+            .saveFailureAlert($error)
             .interactiveDismissDisabled()
             .sheet(item: $editingChild, onDismiss: refreshParent) { TaskEditorView(task: $0) }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(22)
+        .onAppear {
+            if isNew && draft.title.isEmpty { titleFocused = true }
         }
     }
 

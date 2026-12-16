@@ -68,7 +68,7 @@ async function logout() {if(disabled.value)return;try {await account.logout();}c
     <p v-if="error || account.error || workspace.error" class="form-error" role="alert">{{error || account.error || workspace.error}}</p>
     <p v-if="notice || account.notice || workspace.notice" class="muted" role="status">{{notice || workspace.notice || account.notice}}</p>
     <p v-if="!account.persistent" class="muted">此浏览器的登录仅在当前页面有效，刷新后需要重新登录。</p>
-    <p class="preview-note">云端同步包含项目、任务、每日安排和工作区设置。番茄钟记录与宠物偏好继续保存在本机。</p>
+    <p class="preview-note">云端同步包含项目、任务、每日安排和工作区设置。番茄钟记录保存在本机。</p>
   </section>
 </template>
 

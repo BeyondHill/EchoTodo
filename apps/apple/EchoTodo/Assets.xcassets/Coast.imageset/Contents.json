@@ -1,0 +1,11 @@
+{
+  "images": [
+    { "filename": "coast-day.png", "idiom": "universal" },
+    {
+      "appearances": [{ "appearance": "luminosity", "value": "dark" }],
+      "filename": "coast-night.png",
+      "idiom": "universal"
+    }
+  ],
+  "info": { "author": "xcode", "version": 1 }
+}

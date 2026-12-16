@@ -1,0 +1,96 @@
+/* Today keeps the paper palette, with stronger contrast for the current task. */
+.sketch-workspace.daily-page .page-heading {margin:22px 0 18px;}
+.sketch-workspace.daily-page .week-strip {padding:0 0 17px;margin-bottom:18px;}
+.daily-page .schedule-view-switch {margin-bottom:16px;justify-content:space-between;}
+.open-calendar {font-size:13px;display:inline-flex;align-items:center;gap:7px;color:#575d45;padding:6px 0;}
+.open-calendar svg {width:17px;height:17px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none;}
+.open-calendar:hover {text-decoration:underline;text-underline-offset:4px;}
+.sketch-workspace.daily-page .week-day i {width:4px;height:4px;bottom:4px;background:#a47c33;}
+.sketch-workspace.daily-page .week-day i.all-done {background:#768e50;}
+.day-group .task-meta {overflow-wrap:anywhere;}
+.day-plan .task-row {container-type:inline-size;}
+@container (min-width:545px) {
+  .day-plan .task-copy {display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px;}
+  .day-plan .task-copy>* {grid-column:1;}
+  .day-plan .task-inline-actions {grid-column:2;grid-row:1/3;align-self:center;justify-content:flex-end;max-width:200px;}
+  .sketch-workspace .day-plan .task-inline-actions {margin-top:0;}
+}
+
+.daily-page .quick-capture-components .t-input,.daily-page .quick-capture-components .t-button {border-radius:9px;}
+.sketch-workspace.daily-page .week-days {max-width:780px;}
+.day-plan {margin-top:22px;}
+.day-group {margin-bottom:16px;min-width:0;}
+.day-group summary {display:flex;align-items:center;gap:10px;cursor:pointer;min-height:42px;border-bottom:1px solid #cccec1;list-style:none;}
+.day-group summary::-webkit-details-marker {display:none;}
+.day-group summary::before {content:'';width:7px;height:7px;border:solid #78796f;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);margin:0 3px;}
+.day-group[open] summary::before {transform:translateY(-2px) rotate(45deg);}
+.day-group summary:focus-visible {outline:2px solid var(--pencil);outline-offset:3px;}
+.day-group summary span,.plan-empty h2 {font:700 20px/1.5 var(--font-journal);}
+.day-group summary small {color:#65675b;font-size:12px;font-variant-numeric:tabular-nums;}
+.day-doing summary span {background:linear-gradient(transparent 61%,#e1ecc9 61% 92%,transparent 92%);}
+.day-priority summary span {background:linear-gradient(transparent 61%,var(--butter) 61% 92%,transparent 92%);}
+.day-overdue summary span {color:#97573d;}
+.day-done summary span {color:var(--muted);}
+.sketch-workspace .day-plan .task-row {padding:14px 4px;gap:12px;}
+.sketch-workspace .day-doing .task-row {background:#f6f8ef;border-left:3px solid #92a470;padding-left:13px;}
+.sketch-workspace .day-plan .task-row:hover {background:#fffdf4;}
+.sketch-workspace .day-plan .task-meta {margin-top:4px;}
+.sketch-workspace .day-plan .task-inline-actions {margin-top:8px;}
+.day-plan .task-tools {flex-shrink:0;}
+.day-plan .priority-star {display:grid;place-items:center;width:32px;height:34px;border-radius:7px;color:#96978b;}
+.priority-star svg {width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;}
+.priority-star:hover {background:var(--accent-soft);color:var(--ink);}
+.priority-star[aria-pressed=true] svg {stroke:#8e6826;fill:#f6d574;}
+.plan-empty {display:grid;justify-items:center;gap:8px;padding:42px 12px;text-align:center;border:1px dashed #d7d9cb;border-radius:12px;background:var(--paper);margin-bottom:20px;}
+.plan-empty svg {width:60px;height:60px;margin-bottom:5px;}
+.plan-empty p {font-size:13px;line-height:1.8;color:var(--muted);}
+.plan-empty .text-button {margin-inline:4px;}
+.day-summary {padding:16px 20px 4px;background:var(--paper);border:1px solid #a0a38f;border-radius:13px 9px 14px 10px;box-shadow:3px 3px #efeee3;}
+.day-summary-top {display:flex;gap:6px;align-items:center;justify-content:space-between;padding-bottom:14px;}
+.day-summary-top p {margin-top:8px;font-size:12px;color:var(--muted);}
+.day-summary-top p strong {font-size:29px;color:var(--ink);font-weight:600;line-height:1;}
+.day-ring {width:76px;height:76px;display:grid;place-items:center;flex-shrink:0;}
+.day-ring>* {grid-area:1/1;}
+.day-ring strong {font-size:15px;font-variant-numeric:tabular-nums;font-weight:600;}
+.day-ring svg {width:100%;transform:rotate(-90deg);fill:none;stroke:#ebeadd;stroke-width:7;}
+.day-ring circle+circle {stroke:#84975d;stroke-linecap:round;}
+.summary-link {display:flex;align-items:center;gap:9px;border-top:1px dashed #dbddcf;font-size:12px;padding-block:14px;}
+.summary-link strong {margin-left:auto;font-weight:500;}
+.summary-link svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;}
+.summary-link:hover,.daily-project-item:hover {color:#61733a;}
+.daily-project-item {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:9px 12px;font-size:13px;padding:12px 0;}
+.daily-project-item small {color:var(--muted);font-variant-numeric:tabular-nums;}
+.project-meter {grid-column:1/-1;height:4px;background:#eeefe7;border-radius:6px;overflow:hidden;}
+.project-meter span {display:block;height:100%;background:#b7c88b;border-radius:inherit;}
+.project-status-mark {font-size:12px;padding:8px 12px;border-radius:7px;background:var(--accent-soft);white-space:nowrap;}
+.sketch-workspace.daily-page.priority-page .daily-rail {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start;}
+.sketch-workspace.daily-page.priority-page .daily-projects {margin:0;}
+@media(max-width:1150px) {
+  .day-summary {padding-inline:14px;}
+  .day-ring {width:65px;height:65px;}
+}
+@media(max-width:950px) {
+  .sketch-workspace .daily-rail {align-items:start;}
+  .sketch-workspace .daily-rail .daily-projects {grid-column:auto;margin:0;}
+}
+@media(max-width:700px) {
+  .sketch-shell .nav-links {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;}
+  .sketch-shell .nav-links .nav-link {flex-direction:column;gap:4px;font-size:11px;min-width:0;}
+  .sketch-shell .brand {grid-column:1;}
+  .sketch-shell .sidebar-bottom {grid-row:1;grid-column:2;}
+  .sketch-shell .focus-nav {grid-column:1/-1;}
+  .sketch-shell .brand small {display:none;}
+  .sketch-shell .sidebar {gap:5px 12px;padding-block:8px;}
+  .sketch-shell .main-area {padding-top:12px;}
+  .sketch-shell .topline {padding-bottom:9px;}
+  .sketch-workspace.daily-page .page-heading {margin:17px 0;}
+  .sketch-workspace .day-plan .task-row {gap:8px;}
+  .day-plan .task-tools {gap:0;flex-wrap:wrap;max-width:68px;justify-content:flex-end;}
+  .sketch-workspace .day-plan .task-inline-actions button {padding:5px 7px;min-height:32px;}
+  .sketch-workspace.daily-page .week-strip {margin-bottom:12px;padding-bottom:12px;}
+  .day-group summary span {font-size:18px;}
+}
+@media(max-width:600px) {
+  .sketch-workspace.daily-page .daily-rail,.sketch-workspace.daily-page.priority-page .daily-rail {grid-template-columns:minmax(0,1fr);}
+  .project-journal {gap:14px;}
+}

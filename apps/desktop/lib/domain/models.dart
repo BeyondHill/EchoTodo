@@ -220,13 +220,16 @@ class Workspace {
   final List<TodoTask> tasks;
   final List<TodoProject> projects;
   final WorkspaceSettings settings;
+  final Map<String, String> reviewNotes;
   Workspace({
     this.revision = 0,
     List<TodoTask> tasks = const [],
     List<TodoProject> projects = const [],
     this.settings = const WorkspaceSettings(),
+    Map<String, String> reviewNotes = const {},
   }) : tasks = List.unmodifiable(tasks),
-       projects = List.unmodifiable(projects);
+       projects = List.unmodifiable(projects),
+       reviewNotes = Map.unmodifiable(reviewNotes);
   factory Workspace.empty() => Workspace();
   factory Workspace.fromJson(Object? value) {
     final j = _object(value);
@@ -237,7 +240,12 @@ class Workspace {
         j['projects'] is! List) {
       throw const FormatException('本地工作区版本或格式无法读取，未覆盖原数据');
     }
+    final notes = _object(j['reviewNotes'] ?? <String, dynamic>{});
+    if (notes.entries.any((e) => !validDay(e.key) || e.value is! String)) {
+      throw const FormatException('每日回顾格式无效');
+    }
     final workspace = Workspace(
+      reviewNotes: notes.cast<String, String>(),
       revision: j['revision'] as int,
       tasks: (j['tasks'] as List).map(TodoTask.fromJson).toList(),
       projects: (j['projects'] as List).map(TodoProject.fromJson).toList(),
@@ -253,10 +261,12 @@ class Workspace {
     int? revision,
     List<TodoTask>? tasks,
     List<TodoProject>? projects,
+    Map<String, String>? reviewNotes,
   }) => Workspace(
     revision: revision ?? this.revision,
     tasks: tasks ?? this.tasks,
     projects: projects ?? this.projects,
+    reviewNotes: reviewNotes ?? this.reviewNotes,
     settings: settings,
   );
   Map<String, dynamic> toJson() => {
@@ -265,6 +275,7 @@ class Workspace {
     'projects': projects.map((p) => p.toJson()).toList(),
     'tasks': tasks.map((t) => t.toJson()).toList(),
     'settings': settings.toJson(),
+    if (reviewNotes.isNotEmpty) 'reviewNotes': reviewNotes,
   };
 }
 

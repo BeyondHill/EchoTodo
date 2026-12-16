@@ -5,78 +5,354 @@ struct TodayView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @State private var editingTask: TodoTask?
     @State private var showingFeedbackSettings = false
+    @State private var selectedDay: String?
+    @State private var showCompleted = false
 
     var body: some View {
         NavigationStack {
-            TimelineView(.periodic(from: Date(), by: 60)) { _ in
-                let date = Date()
-                let today = LocalDay.string(from: date)
-                let tasks = WorkspaceRules.select(.today, in: store.workspace, today: today)
-                let earlier = WorkspaceRules.select(.overdue, in: store.workspace, today: today)
+            TimelineView(.periodic(from: .now, by: 60)) { _ in
+                let today = LocalDay.string()
+                let day = selectedDay ?? today
+                let tasks = WorkspaceRules.select(.today, in: store.workspace, today: day)
+                let earlier = day == today ? WorkspaceRules.select(.overdue, in: store.workspace, today: today) : []
                 List {
                     Section {
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("一件一件来")
-                                    .font(.system(.title2, design: .serif).weight(.semibold))
-                                    .foregroundStyle(NotebookTheme.ink)
-                                    .background(alignment: .bottom) {
-                                        Rectangle().fill(NotebookTheme.butter).frame(height: 9).offset(y: 2)
-                                    }
-                                Text(date.formatted(.dateTime.month(.wide).day().weekday(.wide).locale(Locale(identifier: "zh_CN"))))
-                                    .font(.subheadline).foregroundStyle(.secondary)
-                                Text("已完成 \(tasks.filter { $0.status == .done }.count) / \(tasks.count) 件")
-                                    .font(.title3.weight(.semibold)).monospacedDigit()
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            SproutBuddy().frame(width: 88, height: 88)
+                        WeekStrip(day: day, today: today, tasks: tasks, showSettings: {
+                            showingFeedbackSettings = true
+                        }) { newDay in
+                            selectedDay = newDay == today ? nil : newDay
                         }
-                        .notebookCard()
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
                         .listRowSeparator(.hidden)
                         .listRowBackground(NotebookTheme.page)
-                    }
-                    Section {
-                        QuickCaptureView(scheduledOn: today)
+                        QuickCaptureView(scheduledOn: day)
                             .listRowSeparator(.hidden)
                             .listRowBackground(NotebookTheme.page)
                     }
-                    Section {
-                        if tasks.isEmpty {
-                            EmptyTasksView(title: "今天还没有安排", message: "记下一件小事，就从这里开始。")
+                    if tasks.isEmpty {
+                        VStack(spacing: 8) {
+                            Image("PaperLetter")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 132)
+                                .accessibilityHidden(true)
+                            Text(day == today ? "今天还没有安排" : "这天还没有安排")
+                                .font(.system(.title3, design: .serif).weight(.semibold))
+                                .foregroundStyle(NotebookTheme.ink)
+                            Text("写下要做的事，或点右下角添加任务。")
+                                .font(.subheadline)
+                                .foregroundStyle(NotebookTheme.pencil)
                         }
-                        ForEach(tasks) { task in
-                            TaskRowView(task: task) { editingTask = task }
-                        }
-                    } header: { NotebookHeading(title: "今日安排") }
-                    if !earlier.isEmpty {
-                        Section {
-                            ForEach(earlier) { task in
-                                TaskRowView(task: task) { editingTask = task }
-                            }
-                        } header: { NotebookHeading(title: "此前未完成 · \(earlier.count) 件") } footer: {
-                            Text("保留原安排日期，是否改期由你决定。")
-                        }
+                        .multilineTextAlignment(.center)
+                        .padding(.vertical, 14)
+                        .frame(maxWidth: .infinity)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(NotebookTheme.page)
                     }
+                    group("正在进行", tasks.filter { $0.status == .doing })
+                    group(day == today ? "今日重点" : "当天重点", tasks.filter { $0.status == .todo && $0.important })
+                    group(day == today ? "今日待办" : "当天待办", tasks.filter { $0.status == .todo && !$0.important })
+                    group("此前未完成", earlier, showSchedule: true)
+                    completedGroup(tasks.filter { $0.status == .done })
                     LocalDataNote()
                 }
                 .notebookList()
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button { showingFeedbackSettings = true } label: { Image(systemName: "gearshape") }
-                            .accessibilityLabel("交互设置")
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            editingTask = TodoTask(title: "", scheduledOn: LocalDay.string())
-                        } label: { Image(systemName: "plus") }
-                        .accessibilityLabel("添加今天的任务")
-                    }
+                .onChange(of: day) { _, _ in showCompleted = false }
+                .onChange(of: today) { _, newDay in
+                    if selectedDay == newDay { selectedDay = nil }
+                }
+                .floatingTaskButton(label: day == today ? "添加今天的任务" : "添加 \(day) 的任务") {
+                    editingTask = TodoTask(title: "", scheduledOn: day)
                 }
             }
-            .navigationTitle("回响")
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $editingTask) { TaskEditorView(task: $0) }
             .sheet(isPresented: $showingFeedbackSettings) { FeedbackSettingsView() }
         }
+    }
+
+    @ViewBuilder
+    private func group(_ title: String, _ tasks: [TodoTask], showSchedule: Bool = false) -> some View {
+        if !tasks.isEmpty {
+            Section {
+                ForEach(tasks) { task in
+                    TaskRowView(task: task, showSchedule: showSchedule) { editingTask = task }
+                }
+            } header: {
+                NotebookHeading(title: "\(title) · \(tasks.count)")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func completedGroup(_ tasks: [TodoTask]) -> some View {
+        if !tasks.isEmpty {
+            Section {
+                Button { showCompleted.toggle() } label: {
+                    HStack {
+                        NotebookHeading(title: "已完成 · \(tasks.count)")
+                        Spacer()
+                        Image(systemName: showCompleted ? "chevron.up" : "chevron.down")
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(showCompleted ? "已展开" : "已收起")
+                .listRowBackground(NotebookTheme.page)
+                if showCompleted {
+                    ForEach(tasks) { task in
+                        TaskRowView(task: task, showSchedule: false) { editingTask = task }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Dates are calendar labels. Keep arithmetic in the same fixed zone as OptionalDayField.
+@MainActor
+private struct WeekStrip: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let day: String
+    let today: String
+    let tasks: [TodoTask]
+    let showSettings: () -> Void
+    let select: (String) -> Void
+
+    private let weekdays = ["一", "二", "三", "四", "五", "六", "日"]
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = LocalDay.calendarTimeZone
+        calendar.firstWeekday = 2
+        return calendar
+    }
+
+    private var markedDays: Set<String> {
+        let parents = Set(store.workspace.tasks.compactMap(\.parentId))
+        return Set(store.workspace.tasks.compactMap { parents.contains($0.id) ? nil : $0.scheduledOn })
+    }
+
+    private var completion: Int { tasks.filter { $0.status == .done }.count }
+    private var transition: Animation? {
+        reduceMotion || store.workspace.settings.reduceMotion ? nil : .easeOut(duration: 0.18)
+    }
+
+    var body: some View {
+        if let date = LocalDay.date(from: day, timeZone: calendar.timeZone),
+           let monday = calendar.dateInterval(of: .weekOfYear, for: date)?.start {
+            let marked = markedDays
+            VStack(spacing: 0) {
+                coastHeader(date)
+                HStack(spacing: 0) {
+                    weekButton("chevron.left", label: "上一周", from: date, offset: -7)
+                    ForEach(0..<7, id: \.self) { index in
+                        if let item = calendar.date(byAdding: .day, value: index, to: monday) {
+                            dayButton(item, index: index, markedDays: marked)
+                        }
+                    }
+                    weekButton("chevron.right", label: "下一周", from: date, offset: 7)
+                }
+                .padding(.vertical, 6)
+                .background {
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(NotebookTheme.paper)
+                        .shadow(color: .black.opacity(0.06), radius: 6, y: 3)
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16).strokeBorder(NotebookTheme.line)
+                        .allowsHitTesting(false)
+                }
+                .contentShape(Rectangle())
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 24).onEnded { value in
+                        let delta = value.translation
+                        guard abs(delta.width) > 36, abs(delta.width) > abs(delta.height) * 1.5 else { return }
+                        move(from: date, days: delta.width < 0 ? 7 : -7)
+                    }
+                )
+                .padding(.horizontal, 16)
+                .padding(.top, -16)
+                HStack(spacing: 14) {
+                    ProgressView(value: Double(completion), total: Double(max(1, tasks.count)))
+                        .accessibilityHidden(true)
+                    Text("完成 \(completion) / \(tasks.count)")
+                        .font(.caption.weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(NotebookTheme.accent)
+                        .layoutPriority(1)
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 10)
+                .animation(transition, value: completion)
+            }
+            .foregroundStyle(NotebookTheme.ink)
+        }
+    }
+
+    private func coastHeader(_ date: Date) -> some View {
+        let label = "\(calendar.component(.month, from: date))月\(calendar.component(.day, from: date))日"
+        let weekday = "星期\(weekdays[(calendar.component(.weekday, from: date) + 5) % 7])"
+        return ZStack(alignment: .topLeading) {
+            Color.clear.aspectRatio(2.27, contentMode: .fit).frame(maxHeight: 228)
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(day == today ? "今天" : label)
+                            .font(.system(.largeTitle, design: .serif).weight(.bold))
+                            .accessibilityAddTraits(.isHeader)
+                        Text(day == today ? "\(label)  \(weekday)" : weekday)
+                            .font(.subheadline.weight(.semibold))
+                            .shadow(color: .black.opacity(0.65), radius: 1, y: 1)
+                    }
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
+                    if day != today {
+                        Button { select(today) } label: {
+                            Text("回到今天")
+                                .font(.subheadline.weight(.medium))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(NotebookTheme.paper, in: Capsule())
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.top, 10)
+                Spacer(minLength: 0)
+                Button(action: showSettings) {
+                    Image(systemName: "gearshape")
+                        .font(.body.weight(.medium))
+                        .frame(width: 36, height: 36)
+                        .background(NotebookTheme.paper, in: Circle())
+                        .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("交互设置")
+            }
+            .padding(.leading, 20)
+            .padding(.trailing, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 24)
+        }
+        .frame(maxWidth: .infinity, minHeight: 148, alignment: .topLeading)
+        .background {
+            GeometryReader { area in
+                let sea = Color(red: 0.05, green: 0.2, blue: 0.37)
+                Image("Coast")
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: area.size.width, height: area.size.height, alignment: .trailing)
+                    .clipped()
+                    .overlay {
+                        LinearGradient(
+                            stops: [
+                                .init(color: sea.opacity(0.7), location: 0),
+                                .init(color: sea.opacity(0.63), location: 0.39),
+                                .init(color: .clear, location: 0.64)
+                            ],
+                            startPoint: .leading, endPoint: .trailing
+                        )
+                    }
+            }
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+        }
+    }
+
+    private func dayButton(_ date: Date, index: Int, markedDays: Set<String>) -> some View {
+        let key = LocalDay.string(from: date, timeZone: calendar.timeZone)
+        let selected = key == day
+        let marked = markedDays.contains(key)
+        return Button { select(key) } label: {
+            VStack(spacing: 3) {
+                Text(weekdays[index]).font(.caption).foregroundStyle(NotebookTheme.pencil)
+                Text("\(calendar.component(.day, from: date))")
+                    .font(.body.weight(.semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(maxWidth: 34, minHeight: 34)
+                    .foregroundStyle(selected ? NotebookTheme.seal : NotebookTheme.ink)
+                    .background {
+                        if selected || key == today {
+                            Circle().fill(selected ? NotebookTheme.softSeal : NotebookTheme.softBlue)
+                                .overlay {
+                                    if selected {
+                                        InkLoop()
+                                            .stroke(NotebookTheme.seal, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+                                            .padding(-1)
+                                    }
+                                }
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                Circle().fill(marked ? NotebookTheme.accent : Color.clear).frame(width: 4, height: 4)
+            }
+            .frame(maxWidth: .infinity, minHeight: 58)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(key) 星期\(weekdays[index])\(key == today ? " 今天" : "")")
+        .accessibilityValue(marked ? "有安排" : "无安排")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func weekButton(_ icon: String, label: String, from day: Date, offset: Int) -> some View {
+        Button { move(from: day, days: offset) } label: {
+            Image(systemName: icon)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(NotebookTheme.pencil)
+                .frame(minWidth: 28, maxWidth: 36, minHeight: 58)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private func move(from date: Date, days: Int) {
+        guard let next = calendar.date(byAdding: .day, value: days, to: date),
+              calendar.component(.era, from: next) == 1,
+              (1...9999).contains(calendar.component(.year, from: next)) else { return }
+        select(LocalDay.string(from: next, timeZone: calendar.timeZone))
+    }
+}
+
+@MainActor
+private struct FloatingTaskButton: ViewModifier {
+    @EnvironmentObject private var store: WorkspaceStore
+    let label: String
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .contentMargins(.bottom, 80, for: .scrollContent)
+            .overlay(alignment: .bottomTrailing) {
+                Button(action: action) {
+                    Image(systemName: "plus")
+                        .font(.title2.weight(.semibold))
+                        .frame(width: 56, height: 56)
+                        .foregroundStyle(NotebookTheme.onAccent)
+                        .background(NotebookTheme.accent, in: Circle())
+                        .shadow(color: .black.opacity(0.14), radius: 7, y: 4)
+                }
+                .buttonStyle(NotebookPressStyle(reduceMotion: store.workspace.settings.reduceMotion))
+                .accessibilityLabel(label)
+                .padding(.trailing, 20)
+                .padding(.bottom, 14)
+            }
+    }
+}
+
+private extension View {
+    @MainActor
+    func floatingTaskButton(label: String, action: @escaping () -> Void) -> some View {
+        modifier(FloatingTaskButton(label: label, action: action))
     }
 }
 
@@ -84,13 +360,29 @@ struct TodayView: View {
 struct TasksView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @State private var filter: TaskListFilter = .all
+    @State private var query = ""
     @State private var editingTask: TodoTask?
     private let filters: [TaskListFilter] = [.all, .inbox, .future, .done]
+
+    private var searchTerm: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func matchingTasks() -> [TodoTask] {
+        let tasks = WorkspaceRules.select(filter, in: store.workspace, today: LocalDay.string())
+        let term = searchTerm
+        if term.isEmpty { return tasks }
+        let projects = Set(store.workspace.projects.filter { $0.title.localizedStandardContains(term) }.map(\.id))
+        return tasks.filter { task in
+            task.title.localizedStandardContains(term) ||
+            task.description.localizedStandardContains(term) ||
+            task.nextStep.localizedStandardContains(term) ||
+            projects.contains(task.projectId ?? "")
+        }
+    }
 
     var body: some View {
         NavigationStack {
             TimelineView(.periodic(from: Date(), by: 60)) { _ in
-                let tasks = WorkspaceRules.select(filter, in: store.workspace, today: LocalDay.string())
+                let tasks = matchingTasks()
                 List {
                     Section {
                         Picker("任务范围", selection: $filter) {
@@ -103,7 +395,11 @@ struct TasksView: View {
                     }
                     Section {
                         if tasks.isEmpty {
-                            EmptyTasksView(title: "这里还没有任务", message: "未确定时间的事，可以先记在待安排。")
+                            if searchTerm.isEmpty {
+                                EmptyTasksView(title: "这里还没有任务", message: "未确定时间的事，可以先记在待安排。")
+                            } else {
+                                EmptyTasksView(title: "没有匹配的任务", message: "换个关键词，或切换到全部任务。")
+                            }
                         }
                         ForEach(tasks) { task in
                             TaskRowView(task: task) { editingTask = task }
@@ -114,12 +410,8 @@ struct TasksView: View {
                 .notebookList()
             }
             .navigationTitle("任务")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { editingTask = TodoTask(title: "") } label: { Image(systemName: "plus") }
-                        .accessibilityLabel("添加任务")
-                }
-            }
+            .searchable(text: $query, prompt: "搜索任务、项目、说明或下一步")
+            .floatingTaskButton(label: "添加任务") { editingTask = TodoTask(title: "") }
             .sheet(item: $editingTask) { TaskEditorView(task: $0) }
         }
     }
@@ -132,32 +424,40 @@ struct QuickCaptureView: View {
     @State private var title = ""
     @State private var error: String?
 
+    private var destination: String {
+        guard let scheduledOn else { return "待安排" }
+        return scheduledOn == LocalDay.string() ? "今天" : scheduledOn
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                TextField(scheduledOn == nil ? "记一件事，稍后安排" : "今天要做什么？", text: $title)
+                Image(systemName: "pencil.line").foregroundStyle(NotebookTheme.accent).accessibilityHidden(true)
+                TextField(scheduledOn == nil ? "记一件事，稍后安排" : "为\(destination)添加任务", text: $title)
                     .submitLabel(.done)
                     .onSubmit(add)
                     .accessibilityLabel("快速添加任务标题")
-                Button(action: add) {
-                    Image(systemName: "plus.circle.fill").font(.title2)
-                        .frame(minWidth: 44, minHeight: 44)
-                }
+                if !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Button(action: add) {
+                        Image(systemName: "arrow.up.circle.fill").font(.title2)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
                     .buttonStyle(NotebookPressStyle(reduceMotion: store.workspace.settings.reduceMotion))
-                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityLabel(scheduledOn == nil ? "收进待安排" : "加入今天")
+                    .accessibilityLabel("加入\(destination)")
+                }
             }
             if let error { Text(error).font(.footnote).foregroundStyle(.red) }
         }
-        .padding(12)
-        .background(NotebookTheme.paper, in: RoundedRectangle(cornerRadius: 10))
-        .overlay { PencilBorder().stroke(NotebookTheme.line, lineWidth: 1) }
+        .frame(minHeight: 46)
+        .padding(.horizontal, 12)
+        .background(NotebookTheme.paper, in: PaperOutline())
+        .overlay { PaperOutline().stroke(NotebookTheme.line, lineWidth: 1.2).allowsHitTesting(false) }
     }
 
     private func add() {
         guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         do {
-            try store.save(TodoTask(title: title, scheduledOn: scheduledOn == nil ? nil : LocalDay.string()))
+            try store.save(TodoTask(title: title, scheduledOn: scheduledOn))
             title = ""
             error = nil
         } catch { self.error = error.localizedDescription }
@@ -168,82 +468,113 @@ struct QuickCaptureView: View {
 struct TaskRowView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @State private var showingDatePicker = false
     let task: TodoTask
+    let showSchedule: Bool
     let edit: () -> Void
 
-    private var children: [TodoTask] { store.workspace.tasks.filter { $0.parentId == task.id } }
+    init(task: TodoTask, showSchedule: Bool = true, edit: @escaping () -> Void) {
+        self.task = task
+        self.showSchedule = showSchedule
+        self.edit = edit
+    }
+
+    private var hasChildren: Bool { store.workspace.tasks.contains { $0.parentId == task.id } }
+    private var done: Bool { task.status == .done }
     private var completionAnimation: Animation? {
         systemReduceMotion || store.workspace.settings.reduceMotion ? nil : .easeOut(duration: 0.18)
     }
 
+    private var detail: String {
+        var labels: [String] = []
+        if task.urgent && !done { labels.append("紧急") }
+        if task.status == .doing { labels.append("进行中") }
+        if let due = task.dueOn, !done { labels.append("\(due) 截止") }
+        if showSchedule, let day = task.scheduledOn { labels.append(day) }
+        if let parent = store.workspace.tasks.first(where: { $0.id == task.parentId }) {
+            labels.append(parent.title)
+        } else if let project = store.workspace.projects.first(where: { $0.id == task.projectId }) {
+            labels.append(project.title)
+        }
+        labels.append(task.category.label)
+        return labels.joined(separator: " · ")
+    }
+
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            if children.isEmpty {
+        HStack(alignment: .top, spacing: 6) {
+            if hasChildren {
+                Image(systemName: "square.stack.3d.up")
+                    .foregroundStyle(NotebookTheme.accent)
+                    .frame(width: 44, height: 44)
+                    .accessibilityHidden(true)
+            } else {
                 Button { store.toggle(task) } label: {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 5)
-                            .fill(task.status == .done ? NotebookTheme.butter : NotebookTheme.page)
-                        PencilBorder().stroke(NotebookTheme.pencil, lineWidth: 1.4)
-                        if task.status == .done {
-                            Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(NotebookTheme.ink)
-                                .transition(.scale(scale: 0.7).combined(with: .opacity))
-                        } else if task.status == .doing {
-                            Circle().fill(NotebookTheme.accent).frame(width: 7, height: 7)
+                    Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                        .font(.title2)
+                        .foregroundStyle(task.status == .todo ? NotebookTheme.pencil : NotebookTheme.accent)
+                        .overlay {
+                            if task.status == .doing {
+                                Circle().fill(NotebookTheme.accent).frame(width: 8, height: 8)
+                            }
                         }
-                    }
-                    .frame(width: 22, height: 22)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .animation(completionAnimation, value: task.status)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                        .animation(completionAnimation, value: task.status)
                 }
                 .buttonStyle(NotebookPressStyle(reduceMotion: store.workspace.settings.reduceMotion))
-                .accessibilityLabel("\(task.status == .done ? "撤回完成" : "完成任务")：\(task.title)")
+                .accessibilityLabel("\(done ? "撤回完成" : "完成任务")，\(task.title)")
                 .accessibilityValue(task.status.label)
-            } else {
-                Image(systemName: "square.stack.3d.up")
-                    .foregroundStyle(Color.echotodoGreen)
-                    .frame(width: 32, height: 44)
-                    .accessibilityHidden(true)
             }
             Button(action: edit) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(task.title).foregroundStyle(NotebookTheme.ink)
-                        .strikethrough(task.status == .done)
-                        .opacity(task.status == .done ? 0.65 : 1)
-                        .animation(completionAnimation, value: task.status)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text("\(task.category.label) · \(task.status.label)\(task.important ? " · 重要" : "")\(task.urgent ? " · 紧急" : "")")
-                        .font(.caption).foregroundStyle(.secondary)
-                    if let parent = store.workspace.tasks.first(where: { $0.id == task.parentId }) {
-                        Text("来自：\(parent.title)").font(.caption).foregroundStyle(.secondary)
-                    } else if let project = store.workspace.projects.first(where: { $0.id == task.projectId }) {
-                        Text(project.title).font(.caption).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(task.title)
+                            .font(.body.weight(.medium))
+                            .lineLimit(2)
+                            .strikethrough(done)
+                            .foregroundStyle(done ? NotebookTheme.pencil : NotebookTheme.ink)
+                            .animation(completionAnimation, value: task.status)
+                        if task.important && !done {
+                            Image(systemName: "star.fill")
+                                .foregroundStyle(NotebookTheme.butter)
+                                .overlay {
+                                    Image(systemName: "star")
+                                        .foregroundStyle(NotebookTheme.accent)
+                                        .accessibilityHidden(true)
+                                }
+                                .font(.caption)
+                                .accessibilityLabel("重要")
+                        }
                     }
-                    if let day = task.scheduledOn {
-                        Text("安排：\(day)").font(.caption).foregroundStyle(.secondary)
+                    if !task.nextStep.isEmpty && !done {
+                        Text(task.nextStep)
+                            .lineLimit(1)
+                            .font(.subheadline)
+                            .foregroundStyle(NotebookTheme.accent)
+                            .accessibilityLabel("下一步，\(task.nextStep)")
                     }
-                    if let due = task.dueOn {
-                        Text("截止：\(due)").font(.caption).foregroundStyle(.secondary)
-                    }
-                    if !task.nextStep.isEmpty && task.status != .done {
-                        Text("下一步：\(task.nextStep)").font(.subheadline).foregroundStyle(Color.echotodoGreen)
-                    }
-                    if !children.isEmpty {
+                    Text(detail).font(.caption).foregroundStyle(NotebookTheme.pencil).lineLimit(1)
+                    if hasChildren {
                         let progress = WorkspaceRules.progress(of: task.id, in: store.workspace)
-                        ProgressView(value: progress.ratio)
-                            .animation(completionAnimation, value: progress.completed)
-                        Text("已完成 \(progress.completed) / \(progress.total) 个步骤")
-                            .font(.caption).foregroundStyle(.secondary)
+                        HStack {
+                            ProgressView(value: progress.ratio)
+                                .animation(completionAnimation, value: progress.completed)
+                                .accessibilityHidden(true)
+                            Text("\(progress.completed) / \(progress.total)")
+                                .font(.caption).foregroundStyle(NotebookTheme.pencil)
+                                .accessibilityLabel("已完成 \(progress.completed) / \(progress.total) 个步骤")
+                        }
                     }
                 }
-                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(NotebookPressStyle(reduceMotion: store.workspace.settings.reduceMotion))
             .accessibilityHint("打开任务详情")
             Menu {
                 Button("编辑任务", action: edit)
-                if task.status != .done {
+                if !done {
+                    Button("改期") { showingDatePicker = true }
                     Button("安排到今天") { store.schedule(task, on: LocalDay.string()) }
                     Button("安排到明天") {
                         var calendar = Calendar(identifier: .gregorian)
@@ -255,14 +586,80 @@ struct TaskRowView: View {
                     Button("移至待安排") { store.schedule(task, on: nil) }
                 }
             } label: {
-                Image(systemName: "ellipsis").frame(minWidth: 32, minHeight: 44)
+                Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .accessibilityLabel("\(task.title)的操作")
         }
-        .padding(.vertical, 5)
-        .overlay(alignment: .bottom) { NotebookRule() }
-        .listRowSeparator(.hidden)
-        .listRowBackground(NotebookTheme.page)
+        .padding(.vertical, 8)
+        .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+        .listRowSeparatorTint(NotebookTheme.line)
+        .listRowBackground(task.status == .doing ? NotebookTheme.softBlue : NotebookTheme.paper)
+        .swipeActions(edge: .leading) {
+            if !hasChildren {
+                Button { store.toggle(task) } label: {
+                    Label(done ? "撤回" : "完成", systemImage: done ? "arrow.uturn.backward" : "checkmark")
+                }
+                .tint(NotebookTheme.accent)
+            }
+        }
+        .swipeActions(edge: .trailing) {
+            if !done {
+                Button { showingDatePicker = true } label: {
+                    Label("改期", systemImage: "calendar")
+                }
+                .tint(NotebookTheme.pencil)
+            }
+        }
+        .sheet(isPresented: $showingDatePicker) {
+            ScheduleSheet(task: task)
+        }
+    }
+}
+
+@MainActor
+private struct ScheduleSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    let task: TodoTask
+    @State private var selection: Date
+    @State private var error: String?
+
+    init(task: TodoTask) {
+        self.task = task
+        let initial = task.scheduledOn ?? LocalDay.string()
+        _selection = State(initialValue: LocalDay.date(from: initial, timeZone: LocalDay.calendarTimeZone) ?? Date())
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                DatePicker("安排日期", selection: $selection, displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .environment(\.calendar, Calendar(identifier: .gregorian))
+                    .environment(\.timeZone, LocalDay.calendarTimeZone)
+                    .padding(.horizontal)
+            }
+            .navigationTitle("改期")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        guard var current = store.workspace.tasks.first(where: { $0.id == task.id }) else {
+                            error = "任务不存在。"
+                            return
+                        }
+                        current.scheduledOn = LocalDay.string(from: selection, timeZone: LocalDay.calendarTimeZone)
+                        do { try store.save(current); dismiss() }
+                        catch { self.error = error.localizedDescription }
+                    }
+                }
+            }
+            .saveFailureAlert($error)
+        }
+        .presentationDetents([.height(454), .large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(22)
     }
 }
 
@@ -271,10 +668,12 @@ struct EmptyTasksView: View {
     let message: String
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: "checklist").font(.title2).foregroundStyle(NotebookTheme.accent).accessibilityHidden(true)
             Text(title).font(.headline)
-            Text(message).font(.subheadline).foregroundStyle(.secondary)
+            Text(message).font(.subheadline).foregroundStyle(NotebookTheme.pencil)
         }
-        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .notebookCard()
         .listRowSeparator(.hidden)
         .listRowBackground(NotebookTheme.page)
     }
@@ -286,7 +685,7 @@ struct LocalDataNote: View {
     var body: some View {
         Section {
             Label(store.lastSavedAt == nil ? "数据仅保存在这台设备" : "已保存在这台设备", systemImage: "internaldrive")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(NotebookTheme.pencil)
         } header: { EmptyView() } footer: {
             Text("当前为本地试用版，没有跨设备同步。卸载 App 可能丢失数据，重要事项请另留副本。")
         }

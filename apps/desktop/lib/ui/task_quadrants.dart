@@ -46,13 +46,21 @@ class TaskQuadrants extends StatelessWidget {
                     final group = tasks
                         .where((t) => quadrantOf(t) == entry.key)
                         .toList();
+                    final accent = const {
+                      'do': Color(0xffc96556),
+                      'plan': Color(0xff627dc3),
+                      'handle': Color(0xffcca045),
+                      'defer': Color(0xff9484ba),
+                    }[entry.key]!;
                     return Paper(
                       color: candidates.isNotEmpty
                           ? Theme.of(context).colorScheme.primaryContainer
-                          : Journal.paper,
+                          : context.palette.surface,
                       shadow: false,
                       padding: EdgeInsets.zero,
-                      border: const Color(0xffb5b6a9),
+                      border: candidates.isNotEmpty
+                          ? context.palette.primary
+                          : context.palette.outlineVariant,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 18,
@@ -63,30 +71,22 @@ class TaskQuadrants extends StatelessWidget {
                           children: [
                             Row(
                               children: [
+                                Icon(Icons.circle, size: 10, color: accent),
+                                const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
                                     entry.value,
-                                    style: Journal.heading(21),
+                                    style: Journal.heading(17),
                                   ),
                                 ),
                                 Text(
                                   '${group.length} 件',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: Journal.muted,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: context.muted,
                                   ),
                                 ),
                               ],
-                            ),
-                            const SizedBox(height: 9),
-                            Container(
-                              height: 3,
-                              color: const {
-                                'do': Color(0xffe1a39b),
-                                'plan': Color(0xffb4c696),
-                                'handle': Color(0xffe8d391),
-                                'defer': Color(0xffc6bfdc),
-                              }[entry.key],
                             ),
                             const SizedBox(height: 8),
                             Text(
@@ -96,15 +96,18 @@ class TaskQuadrants extends StatelessWidget {
                                 'handle': '集中处理，减少打断',
                                 'defer': '默认归类，可稍后判断',
                               }[entry.key]!,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: Journal.muted,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: context.muted,
                               ),
                             ),
                             if (group.isEmpty)
-                              const Padding(
-                                padding: EdgeInsets.all(24),
-                                child: Text('暂无任务 · 可拖入任务'),
+                              Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Text(
+                                  '拖动任务到这里',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
                               ),
                             for (final task in group)
                               Column(

@@ -6,7 +6,7 @@ import { mergeEdits } from '../domain/edits.ts';
 import { useWorkspace } from '../state/useWorkspace.ts';
 import { useDialogFocus } from './useDialogFocus.ts';
 import SelectField from './SelectField.vue';
-import SketchArt from './SketchArt.vue';
+import UiIcon from './UiIcon.vue';
 const props = defineProps<{project?:Project}>();
 const emit = defineEmits<{close:[];saved:[id:string]}>();
 const store = useWorkspace();
@@ -21,7 +21,10 @@ async function save() {
 }
 </script>
 <template>
-  <div class="dialog-backdrop" @click.self="close" @keydown.esc="close"><section ref="dialog" class="dialog project-note" role="dialog" aria-modal="true" aria-labelledby="project-form-title"><header class="note-heading"><div><p class="note-kicker">项目手帐</p><h2 id="project-form-title">{{project?'照看这个项目':'记下一个新目标'}}</h2></div><SketchArt kind="sprout" class="note-sprout"/><button type="button" class="icon-button" aria-label="关闭项目表单" :disabled="store.saving" @click="close">×</button></header>
+  <div class="dialog-backdrop" @click.self="close" @keydown.esc="close"><section ref="dialog" class="dialog project-note" role="dialog" aria-modal="true" aria-labelledby="project-form-title"><header class="drawer-heading">
+      <h2 id="project-form-title">{{project?'编辑项目':'新建项目'}}</h2>
+      <button type="button" class="plain-icon" aria-label="关闭项目表单" :disabled="store.saving" @click="close"><UiIcon name="close"/></button>
+    </header>
     <form class="mt-6 space-y-4" @submit.prevent="save">
       <label class="field">项目名称<input v-model="form.title" required maxlength="120" placeholder="例如：个人作品集"></label>
       <label class="field">说明<textarea v-model="form.description" rows="3" maxlength="3000"></textarea></label>

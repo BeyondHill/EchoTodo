@@ -49,13 +49,18 @@ struct ProjectRowView: View {
     let project: TodoProject
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(project.title).font(.system(.headline, design: .serif)).foregroundStyle(NotebookTheme.ink)
+            Text(project.title).font(.headline).foregroundStyle(NotebookTheme.ink)
             let tasks = store.workspace.tasks.filter { $0.projectId == project.id }
             let leaves = tasks.filter { task in !tasks.contains { $0.parentId == task.id } }
-            Text("\(project.status.label) · 已完成 \(leaves.filter { $0.status == .done }.count) / \(leaves.count) 件")
-                .font(.caption).foregroundStyle(.secondary)
+            let completed = leaves.filter { $0.status == .done }.count
+            Text("\(project.status.label) · 已完成 \(completed) / \(leaves.count) 件")
+                .font(.caption).foregroundStyle(NotebookTheme.pencil)
+            if !leaves.isEmpty {
+                ProgressView(value: Double(completed), total: Double(leaves.count))
+                    .accessibilityHidden(true)
+            }
             if !project.description.isEmpty {
-                Text(project.description).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                Text(project.description).font(.subheadline).foregroundStyle(NotebookTheme.pencil).lineLimit(2)
             }
         }
         .padding(.vertical, 4)
@@ -78,7 +83,7 @@ struct ProjectDetailView: View {
                         ProjectRowView(project: project)
                         if project.status == .completed {
                             Text("继续添加任务或撤回完成前，请在项目设置中恢复为进行中。")
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(NotebookTheme.pencil)
                         }
                     }
                     Section {
@@ -146,12 +151,11 @@ struct ProjectEditorView: View {
                 }
                 Section {
                     Text("暂歇和归档保留任务，随时可以恢复。只有全部任务完成后，才可以结束项目。")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(NotebookTheme.pencil)
                 }
-                if let error { Section { Text(error).foregroundStyle(.red) } }
             }
             .scrollContentBackground(.hidden)
-            .background(NotebookTheme.paper)
+            .background(NotebookTheme.page)
             .navigationTitle(store.workspace.projects.contains { $0.id == draft.id } ? "项目设置" : "新建项目")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -164,7 +168,11 @@ struct ProjectEditorView: View {
                     .disabled(draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+            .saveFailureAlert($error)
             .interactiveDismissDisabled()
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(22)
     }
 }

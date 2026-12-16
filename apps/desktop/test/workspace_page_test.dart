@@ -1,5 +1,8 @@
 import 'dart:io';
+import 'dart:ui' show PointerDeviceKind;
+import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:echotodo_desktop/domain/models.dart';
@@ -34,6 +37,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: Journal.theme,
+        darkTheme: Journal.darkTheme,
         locale: const Locale('zh', 'CN'),
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         supportedLocales: const [Locale('zh', 'CN')],
@@ -65,6 +69,199 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('计划工具可创建重复任务、处理提醒并通过快捷键搜索', (tester) async {
+    await mount(tester);
+    await tester.tap(find.text('添加任务'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find
+          .descendant(of: find.byType(Dialog), matching: find.byType(TextField))
+          .first,
+      '晨间阅读',
+    );
+    await tester.pumpAndSettle();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    Future<void> press(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await press(find.byKey(const Key('repeat-frequency')));
+    await press(find.text('每天').last);
+    await press(find.text('前一天 20:00'));
+    await tester.runAsync(() => tester.tap(find.text('创建 7 件任务')));
+    await settleSave(tester);
+    expect(controller.state.tasks, hasLength(7), reason: controller.error);
+    expect(controller.state.tasks.first.title, '晨间阅读');
+    expect(find.byKey(const Key('task-reminder')), findsOneWidget);
+    await tester.runAsync(() => tester.tap(find.text('10 分钟后')));
+    await settleSave(tester);
+    expect(
+      DateTime.parse(
+        controller.state.tasks.first.reminderAt!,
+      ).isAfter(DateTime.now()),
+      isTrue,
+    );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('workspace-query')), '晨间');
+    await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('编辑任务'), findsOneWidget);
+    expect(find.byKey(const Key('repeat-frequency')), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('计划工具在小窗口回顾当天、记录感想并安排次日任务', (tester) async {
+    await mount(tester);
+    await tester.binding.setSurfaceSize(const Size(640, 480));
+    await tester.pumpAndSettle();
+    Future<void> press(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await press(find.byKey(const Key('nav-review')));
+    await press(find.byKey(const Key('edit-review-note')));
+    await tester.enterText(find.byKey(const Key('review-note')), '明天读第二章');
+    await tester.runAsync(() => tester.tap(find.text('保存')));
+    await settleSave(tester);
+    final today = DateTime.now();
+    final day = localDay(today);
+    expect(controller.state.reviewNotes[day], '明天读第二章');
+    await press(find.byKey(const Key('review-previous')));
+    expect(find.text('明天读第二章'), findsNothing);
+    await press(find.text('回到今天'));
+    expect(find.text('明天读第二章'), findsOneWidget);
+    await press(find.byKey(const Key('review-add')));
+    await tester.enterText(
+      find
+          .descendant(of: find.byType(Dialog), matching: find.byType(TextField))
+          .first,
+      '读第二章',
+    );
+    await tester.runAsync(() => tester.tap(find.text('保存')));
+    await settleSave(tester);
+    expect(
+      controller.state.tasks.single.scheduledOn,
+      localDay(DateTime(today.year, today.month, today.day + 1)),
+    );
+    final restored = await tester.runAsync(() => repository.load());
+    expect(restored!.reviewNotes[day], '明天读第二章');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('海风来信铺满今天页上沿，周条和概览与海景重叠，切日可返回今天', (tester) async {
+    await mount(tester);
+    await tester.pumpAndSettle();
+    final hero = find.byKey(const Key('coast-image'));
+    final header = tester.getRect(hero);
+    expect(
+      (tester.widget<Image>(hero).image as AssetImage).assetName,
+      'assets/coast-day.webp',
+    );
+    expect(header.top, 0);
+    expect(header.right, 1200);
+    final week = tester.getRect(find.byKey(const Key('coast-week')));
+    final rail = tester.getRect(find.byKey(const Key('daily-progress')));
+    expect(week.top, rail.top);
+    expect(header.bottom - week.top, 23);
+    expect(tester.getBottomLeft(find.text('添加任务')).dy, lessThan(week.top));
+    await tester.tap(find.byTooltip('下一周'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('回到今天'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('week-${localDay(DateTime.now())}')), findsOneWidget);
+    expect(find.text('回到今天'), findsNothing);
+    await tester.tap(find.byKey(const Key('nav-all')));
+    await tester.pumpAndSettle();
+    expect(hero, findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('深色模式下迷你月历切换到指定日期，新增任务使用该日期', (tester) async {
+    tester.binding.platformDispatcher.platformBrightnessTestValue =
+        Brightness.dark;
+    addTearDown(
+      tester.binding.platformDispatcher.clearPlatformBrightnessTestValue,
+    );
+    await mount(tester);
+    expect(
+      Theme.of(tester.element(find.byType(Scaffold))).brightness,
+      Brightness.dark,
+    );
+    final scene = tester.widget<Image>(find.byKey(const Key('coast-image')));
+    expect((scene.image as AssetImage).assetName, 'assets/coast-night.webp');
+    final now = DateTime.now();
+    final target = localDay(
+      DateTime(now.year, now.month, now.day == 12 ? 15 : 12),
+    );
+    final cell = find.byKey(Key('mini-$target'));
+    await tester.ensureVisible(cell);
+    await tester.tap(cell);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('quick-title')), '安排一次阅读');
+    await tester.runAsync(() => tester.tap(find.byKey(const Key('quick-add'))));
+    await settleSave(tester);
+    expect(controller.state.tasks.single.scheduledOn, target);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('任务右键菜单可改期，宽屏编辑从右侧打开，取消不写入', (tester) async {
+    // setSurfaceSize changes the render constraints but not MediaQuery.
+    tester.view.physicalSize =
+        const Size(1200, 850) * tester.view.devicePixelRatio;
+    addTearDown(tester.view.resetPhysicalSize);
+    await mount(tester);
+    await tester.enterText(find.byKey(const Key('quick-title')), '查看项目进度');
+    await tester.runAsync(() => tester.tap(find.byKey(const Key('quick-add'))));
+    await settleSave(tester);
+    final title = find.text('查看项目进度');
+    final viewSize = MediaQuery.sizeOf(
+      tester.element(find.byType(WorkspacePage)),
+    );
+    expect(viewSize.width, greaterThanOrEqualTo(900));
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    expect(find.text('编辑任务'), findsOneWidget);
+    final panel = find.byKey(const Key('task-details'));
+    expect(tester.getTopLeft(panel).dx, greaterThan(600));
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(controller.state.revision, 1);
+    // Keep the async menu callback in the same real I/O zone as the save.
+    await tester.runAsync(
+      () => tester.tap(
+        title,
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => tester.tap(find.text('移到明天')));
+    await tester.pump();
+    await settleSave(tester);
+    final now = DateTime.now();
+    expect(
+      controller.state.tasks.single.scheduledOn,
+      localDay(DateTime(now.year, now.month, now.day + 1)),
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('侧栏展示回响品牌并保留待办与专注入口', (tester) async {
     await mount(tester);
     expect(find.text('回响'), findsOneWidget);
@@ -72,6 +269,48 @@ void main() {
     expect(find.text('全部任务'), findsOneWidget);
     expect(find.text('番茄钟'), findsOneWidget);
     expect(find.text('Taskloom'), findsNothing);
+  });
+
+  testWidgets('今日任务可标重要、开始、完成和展开撤回，不重复显示', (tester) async {
+    final day = localDay(DateTime.now());
+    await tester.runAsync(
+      () => controller.mutate(
+        (state) => WorkspaceRules.upsertTask(
+          state,
+          TodoTask(id: 'one', title: '核对提纲', scheduledOn: day),
+          DateTime.now(),
+        ),
+      ),
+    );
+    await mount(tester);
+    Future<void> action(String key) async {
+      final button = find.byKey(Key(key));
+      await tester.ensureVisible(button);
+      await tester.runAsync(() => tester.tap(button));
+      await settleSave(tester);
+    }
+
+    await action('priority-one');
+    expect(find.text('今日重点'), findsOneWidget);
+    expect(controller.state.task('one')!.important, isTrue);
+    await action('activity-one');
+    expect(find.text('正在进行'), findsOneWidget);
+    expect(find.text('核对提纲'), findsOneWidget);
+    expect(find.text('今日重点'), findsNothing);
+    await tester.tap(find.byKey(const Key('focus-one')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('focus-task-one')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('nav-today')));
+    await tester.pumpAndSettle();
+    await action('complete-one');
+    expect(find.text('核对提纲'), findsNothing);
+    await tester.tap(find.byKey(const Key('daily-completed')));
+    await tester.pumpAndSettle();
+    await action('complete-one');
+    expect(find.text('今日重点'), findsOneWidget);
+    expect(find.text('核对提纲'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('今日周条选择日期后，新增任务安排到该日', (tester) async {
@@ -96,6 +335,14 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(640, 480));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    expect(
+      tester.getSize(find.byKey(const Key('coast-image'))).height,
+      lessThan(164),
+    );
+    expect(
+      tester.getBottomLeft(find.byKey(const Key('quick-title'))).dy,
+      lessThan(360),
+    );
     await tester.ensureVisible(find.byKey(const Key('layout-quadrants')));
     await tester.tap(find.byKey(const Key('layout-quadrants')));
     await tester.pumpAndSettle();
