@@ -46,7 +46,7 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) {
 	group.GET("/users/me", h.RequireIdentity(), func(c *gin.Context) { p, _ := CurrentPrincipal(c); response.OK(c, publicUser(p.User)) })
 }
 
-const principalKey = "taskloom.auth.principal"
+const principalKey = "echotodo.auth.principal"
 
 func CurrentPrincipal(c *gin.Context) (identity.Principal, bool) {
 	p, ok := c.Get(principalKey)

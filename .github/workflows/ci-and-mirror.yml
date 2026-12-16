@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: taskloom-nas-mirror-${{ github.ref }}
+  group: echotodo-nas-mirror-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -38,11 +38,11 @@ jobs:
             exit 0
           fi
           umask 077
-          key_file="$RUNNER_TEMP/taskloom-nas-key"
-          known_hosts_file="$RUNNER_TEMP/taskloom-nas-known-hosts"
+          key_file="$RUNNER_TEMP/echotodo-nas-key"
+          known_hosts_file="$RUNNER_TEMP/echotodo-nas-known-hosts"
           trap 'rm -f "$key_file" "$known_hosts_file"' EXIT
           printf '%s\n' "$NAS_SSH_KEY" > "$key_file"
           printf '%s\n' "$NAS_KNOWN_HOSTS" > "$known_hosts_file"
           export GIT_SSH_COMMAND="ssh -i $key_file -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$known_hosts_file -p $NAS_PORT"
-          git remote add nas "ssh://$NAS_USER@$NAS_HOST/volume1/docker/taskloom-git/Taskloom.git"
+          git remote add nas "ssh://$NAS_USER@$NAS_HOST/volume1/docker/echotodo-git/EchoTodo.git"
           git push nas HEAD:refs/heads/master

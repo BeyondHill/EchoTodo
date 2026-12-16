@@ -94,7 +94,7 @@ export const usePomodoro=defineStore('pomodoro',()=>{
     const timer=setInterval(tick,1000);
     const sync=()=>{if(!document.hidden)void reload();};
     if(typeof BroadcastChannel!=='undefined') {
-      channel=new BroadcastChannel('taskloom-pomodoro');
+      channel=new BroadcastChannel('echotodo-pomodoro');
       channel.onmessage=()=>void reload();
     }
     document.addEventListener('visibilitychange',sync);

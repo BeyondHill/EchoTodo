@@ -8,10 +8,10 @@ RUN pnpm install --frozen-lockfile --filter echotodo
 COPY apps/web ./apps/web
 COPY contracts ./contracts
 ARG APP_SHA
-ENV VITE_API_BASE_URL=https://api-task.pdurl.cn/api/v1
+ENV VITE_API_BASE_URL=https://api-echotodo.pdurl.cn/api/v1
 RUN pnpm --filter echotodo build && \
     printf '%s\n' "$APP_SHA" > apps/web/dist/.deploy-sha && \
-    grep -Rq 'https://api-task.pdurl.cn/api/v1' apps/web/dist/assets
+    grep -Rq 'https://api-echotodo.pdurl.cn/api/v1' apps/web/dist/assets
 FROM nginxinc/nginx-unprivileged:stable-alpine
 ARG APP_SHA
 LABEL org.opencontainers.image.revision=$APP_SHA

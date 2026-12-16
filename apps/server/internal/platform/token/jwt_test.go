@@ -11,12 +11,12 @@ import (
 
 func TestJWTRejectsInvalidClaimsAndAlgorithms(t *testing.T) {
 	key := []byte(strings.Repeat("strong-key-material!", 3))
-	adapter, err := New(key, "taskloom", "taskloom-clients")
+	adapter, err := New(key, "echotodo", "echotodo-clients")
 	if err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	good := jwt.MapClaims{"iss": "taskloom", "aud": "taskloom-clients", "sub": "12", "jti": strings.Repeat("a", 32), "iat": now.Unix(), "exp": now.Add(time.Minute).Unix()}
+	good := jwt.MapClaims{"iss": "echotodo", "aud": "echotodo-clients", "sub": "12", "jti": strings.Repeat("a", 32), "iat": now.Unix(), "exp": now.Add(time.Minute).Unix()}
 	tests := []struct {
 		name   string
 		key    string
@@ -61,13 +61,13 @@ func TestJWTRejectsInvalidClaimsAndAlgorithms(t *testing.T) {
 	if err != nil || claims.UserID != 12 {
 		t.Fatalf("round trip: %+v, %v", claims, err)
 	}
-	if _, err := New([]byte("short"), "taskloom", "clients"); err == nil {
+	if _, err := New([]byte("short"), "echotodo", "clients"); err == nil {
 		t.Fatal("accepted short secret")
 	}
 }
 
 func TestIssueRejectsExpiryAtOrBeforeIssuedAt(t *testing.T) {
-	adapter, err := New([]byte(strings.Repeat("strong-key-material!", 3)), "taskloom", "clients")
+	adapter, err := New([]byte(strings.Repeat("strong-key-material!", 3)), "echotodo", "clients")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -21,9 +21,9 @@ import (
 // Opt-in only: this suite creates fixtures in an explicitly disposable _test
 // database. The caller owns database/container cleanup; no business data is deleted.
 func TestRecordsMySQLIntegration(t *testing.T) {
-	raw := os.Getenv("TASKLOOM_TEST_MYSQL_DSN")
+	raw := os.Getenv("ECHOTODO_TEST_MYSQL_DSN")
 	if raw == "" {
-		t.Skip("TASKLOOM_TEST_MYSQL_DSN not set")
+		t.Skip("ECHOTODO_TEST_MYSQL_DSN not set")
 	}
 	cfg, err := mysql.ParseDSN(raw)
 	if err != nil {

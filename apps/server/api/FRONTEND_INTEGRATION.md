@@ -7,7 +7,7 @@
 | 环境 | API 基地址 | 说明 |
 |---|---|---|
 | docker-develop | `http://127.0.0.1:18082/api/v1` | 当前项目开发服务 |
-| Web Vite | `/api/v1` | Vite 已代理到 `http://127.0.0.1:18082`，可用 `TASKLOOM_API_PROXY_TARGET` 覆盖 |
+| Web Vite | `/api/v1` | Vite 已代理到 `http://127.0.0.1:18082`，可用 `ECHOTODO_API_PROXY_TARGET` 覆盖 |
 | 独立 Compose | `http://127.0.0.1:8080/api/v1` | 可选环境 |
 
 ## 通用响应和认证

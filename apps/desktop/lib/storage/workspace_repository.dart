@@ -19,14 +19,14 @@ class WorkspaceRepository {
       final root = env['APPDATA'];
       if (root == null || root.isEmpty) throw StateError('无法找到本机应用数据目录');
       return WorkspaceRepository(
-        Directory('$root${Platform.pathSeparator}TaskloomDesktop'),
+        Directory('$root${Platform.pathSeparator}EchoTodoDesktop'),
       );
     }
     if (Platform.isMacOS) {
       // FileManager resolves the correct Application Support path inside the
       // macOS sandbox; HOME from the environment may point outside it.
       final root = await const MethodChannel(
-        'dev.taskloom/storage',
+        'dev.echotodo/storage',
       ).invokeMethod<String>('applicationSupport');
       if (root == null || root.isEmpty) throw StateError('无法找到本机应用数据目录');
       return WorkspaceRepository(Directory(root));

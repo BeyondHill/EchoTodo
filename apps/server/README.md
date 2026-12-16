@@ -1,6 +1,6 @@
 # 回响 / EchoTodo 服务端
 
-2026-10-30：源码模块更名为 EchoTodo；实际数据库、TASKLOOM 环境变量、JWT/Redis/监控标识与外部开发/发布服务仍保持原值，不需要因品牌更名重建账号或数据库。见[品牌兼容说明](../../docs/branding.md)。Git remote 和外部仓库未随 Go module 改名。
+2026-12-16：源码模块、环境变量前缀（`ECHOTODO_*`）、JWT/Redis/监控标识与部署配置统一为 EchoTodo / echotodo。见[品牌与运行标识](../../docs/branding.md)。
 
 基于用户指定的 [chenbb0128/go-template](https://github.com/chenbb0128/go-template) main 归档（提交前缀 6452988）开发，沿用 Gin、MySQL 8.4、database/sql、sqlc、Goose、Viper、slog、OpenAPI、Metrics/Tracing，以及可选 Redis/Asynq。未新增第三方依赖版本。
 
@@ -31,14 +31,14 @@ go run ./cmd/api
 业务 API 必须启用数据库与认证，并使用随机私有签名密钥。当前终端设置示例：
 
 ```powershell
-$taskloomSigningBytes = New-Object byte[] 32
-$taskloomRandom = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-$taskloomRandom.GetBytes($taskloomSigningBytes)
-$taskloomRandom.Dispose()
-$env:TASKLOOM_AUTH_SIGNING_KEY = [Convert]::ToBase64String($taskloomSigningBytes)
-$env:TASKLOOM_DATABASE_ENABLED = 'true'
-$env:TASKLOOM_DATABASE_DSN = 'taskloom:taskloom_pass@tcp(127.0.0.1:3306)/taskloom'
-$env:TASKLOOM_AUTH_ENABLED = 'true'
+$echotodoSigningBytes = New-Object byte[] 32
+$echotodoRandom = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$echotodoRandom.GetBytes($echotodoSigningBytes)
+$echotodoRandom.Dispose()
+$env:ECHOTODO_AUTH_SIGNING_KEY = [Convert]::ToBase64String($echotodoSigningBytes)
+$env:ECHOTODO_DATABASE_ENABLED = 'true'
+$env:ECHOTODO_DATABASE_DSN = 'echotodo:echotodo_pass@tcp(127.0.0.1:3306)/echotodo'
+$env:ECHOTODO_AUTH_ENABLED = 'true'
 go run ./cmd/migrate -command up
 go run ./cmd/api
 ```
@@ -73,7 +73,7 @@ Invoke-RestMethod http://127.0.0.1:18082/ready
 
 ### 独立 Compose（可选）
 
-先设置 TASKLOOM_AUTH_SIGNING_KEY，再执行：
+先设置 ECHOTODO_AUTH_SIGNING_KEY，再执行：
 
 ```powershell
 docker compose up -d --build
@@ -136,7 +136,7 @@ go test ./internal/app -run '^$'
 关系存储真实 MySQL 集成测试为显式 opt-in，数据库名必须以 _test 结尾，须使用已执行迁移的专用临时测试数据库：
 
 ```powershell
-$env:TASKLOOM_TEST_MYSQL_DSN = 'test_user:test_password@tcp(127.0.0.1:13384)/taskloom_test'
+$env:ECHOTODO_TEST_MYSQL_DSN = 'test_user:test_password@tcp(127.0.0.1:13384)/echotodo_test'
 go test ./internal/modules/workspace/mysqlrepo -run TestRecordsMySQLIntegration -count=1 -v
 ```
 

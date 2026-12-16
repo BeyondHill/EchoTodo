@@ -16,7 +16,7 @@ import (
 
 func Tracing(serviceName string) gin.HandlerFunc {
 	if serviceName == "" {
-		serviceName = "taskloom-server"
+		serviceName = "echotodo-server"
 	}
 	tracer := otel.Tracer(serviceName + "/http")
 

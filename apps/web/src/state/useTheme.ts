@@ -2,8 +2,8 @@ import { computed, ref, watchEffect } from 'vue';
 import { themeFor } from '../domain/navigation.ts';
 import type { ThemeMode } from '../domain/navigation.ts';
 
-const key='taskloom-appearance';
-const sceneKey='taskloom-scene';
+const key='echotodo-appearance';
+const sceneKey='echotodo-scene';
 type Scene='sketch'|'coast';
 const media=matchMedia('(prefers-color-scheme: dark)');
 const systemDark=ref(media.matches);

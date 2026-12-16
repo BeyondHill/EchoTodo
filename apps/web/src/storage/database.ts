@@ -8,7 +8,7 @@ import type { ServerSnapshot } from '../domain/serverWorkspace.ts';
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve,reject) => {
     if (!globalThis.indexedDB) { reject(new Error('浏览器不支持本地数据库，请使用普通模式的现代浏览器')); return; }
-    const request = indexedDB.open('taskloom',1);
+    const request = indexedDB.open('echotodo',1);
     let blocked = false;
     request.onupgradeneeded = () => request.result.createObjectStore('workspace');
     request.onblocked = () => { blocked = true; reject(new Error('数据库升级受阻，请关闭其他回响标签页后重试')); };

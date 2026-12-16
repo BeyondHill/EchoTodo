@@ -3,8 +3,8 @@ import UIKit
 import AVFoundation
 
 enum FeedbackPreferences {
-    static let haptics = "taskloom.feedback.haptics"
-    static let sound = "taskloom.feedback.sound"
+    static let haptics = "echotodo.feedback.haptics"
+    static let sound = "echotodo.feedback.sound"
 }
 
 @MainActor

@@ -6,19 +6,19 @@ import (
 )
 
 func TestKeyBuilderBuildsWithPrefix(t *testing.T) {
-	builder := NewKeyBuilder(" taskloom-server:local: ")
+	builder := NewKeyBuilder(" echotodo-server:local: ")
 
 	key, err := builder.Build(" users ", ":42:", "profile")
 	if err != nil {
 		t.Fatalf("Build() error = %v", err)
 	}
-	if key != "taskloom-server:local:users:42:profile" {
+	if key != "echotodo-server:local:users:42:profile" {
 		t.Fatalf("Build() = %q", key)
 	}
 }
 
 func TestKeyBuilderRejectsEmptyParts(t *testing.T) {
-	builder := NewKeyBuilder("taskloom-server:test")
+	builder := NewKeyBuilder("echotodo-server:test")
 
 	_, err := builder.Build("users", " ")
 	if !errors.Is(err, ErrEmptyKeyPart) {

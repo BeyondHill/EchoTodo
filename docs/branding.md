@@ -1,27 +1,22 @@
-# 回响 / EchoTodo 品牌与兼容标识
+# 回响 / EchoTodo 品牌与运行标识
 
-2026-10-30 用户确认：中文名「回响」，英文名 EchoTodo。功能说明「记下事情，逐件完成」，品牌寄语「念念不忘，必有回响」。待办是产品核心，首页围绕每日安排与专注展开。
+2026-10-30 用户确认产品更名为中文「回响」、英文 EchoTodo；2026-12-16 用户批准全项目运行标识与外部部署地址统一切换为 EchoTodo / echotodo，不再保留旧兼容标识。功能说明「记下事情，逐件完成」，品牌寄语「念念不忘，必有回响」。待办是产品核心，首页围绕每日安排与专注展开。
 
-## 当前命名
+## 当前统一命名
 
-- Web 标题、导航、计时提醒，iOS 图标名称与页面标题，桌面窗口：回响。
-- 本地工程目录、Swift 应用及模块：EchoTodo、EchoTodoCore。
-- pnpm workspace / Web：echotodo-workspace、echotodo。
-- Flutter package / Windows executable：echotodo_desktop、echotodo_desktop.exe。
-- Go module：github.com/BeyondHill/EchoTodo/apps/server；这是本地 Go 模块命名，不表示 GitHub 仓库已改名。
-- App Store 中文/英文完整名称待可用性和商标核查后确认；此文档不代表已注册商标或预留商店名称。
+- **展示名称**：Web 标题、导航、计时提醒，iOS 图标名称与页面标题，桌面窗口均为「回响」。
+- **代码与包名**：
+  - 本地工程目录、Swift 应用及模块：`EchoTodo`、`EchoTodoCore`
+  - pnpm workspace / Web：`echotodo-workspace`、`echotodo`
+  - Flutter package / Windows executable：`echotodo_desktop`、`echotodo_desktop.exe`
+  - Go module：`github.com/BeyondHill/EchoTodo/apps/server`
+- **客户端本地存储与标识**：
+  - Web IndexedDB：`echotodo`；登录缓存 `echotodo-session-v1:`；番茄钟通信 `echotodo-pomodoro`；外观与场景 `echotodo-appearance` / `echotodo-scene`；每日一句 `echotodo-review-v1`；开发代理覆盖 `ECHOTODO_API_PROXY_TARGET`。
+  - iOS Bundle ID：`com.example.echotodo`（正式签名身份在 Mac 确认）；数据路径 `Application Support/EchoTodo/workspace.json`；反馈偏好 `echotodo.feedback.*`。
+  - 桌面 macOS Bundle ID：`dev.echotodo.echotodoDesktop`；Windows/macOS 数据目录 `EchoTodoDesktop`；原生通道 `dev.echotodo/storage`。
+- **服务端与部署标识**：
+  - 环境变量前缀：`ECHOTODO_*`（默认 `app.name=echotodo-server`、`auth.issuer=echotodo-server`、`auth.audience=echotodo-clients`、`redis.key_prefix=echotodo-server:local`、`observability.metrics.namespace=echotodo`）。
+  - 线上域名：Web `https://echotodo.pdurl.cn`，API `https://api-echotodo.pdurl.cn/api/v1`。
+  - GitHub 仓库：`BeyondHill/EchoTodo`；NAS 裸仓库 `/volume1/docker/echotodo-git/EchoTodo.git`；Jenkins 作业 `EchoTodo/EchoTodoWeb` 与 `EchoTodo/EchoTodoServer`；Docker 镜像 `registry.cn-hangzhou.aliyuncs.com/zdzq/echotodo-{web,api,migrate}`；生产部署账号 `echotodo-deploy`。
 
-## 有意保留的稳定标识
-
-此次是品牌和源码改名，不是数据迁移。保留下面的原值，以便新版本继续读取旧记录并兼容现有部署：
-
-- Web IndexedDB `taskloom`、`taskloom-session-v1:` 登录缓存、`taskloom-pomodoro` 多标签页番茄钟通信。
-- iOS `com.example.taskloom` Bundle ID、`Application Support/Taskloom/workspace.json` 和 `taskloom.feedback.*` 偏好。正式签名身份需在 Mac 确认；已有安装不能随意换 Bundle ID。
-- 桌面 macOS `dev.taskloom.taskloomDesktop` Bundle ID、Windows/macOS `TaskloomDesktop` 数据目录和 `dev.taskloom/storage` 原生通道。
-- 服务端 `TASKLOOM_*` 环境变量、数据库/账号/DSN、JWT issuer/audience、Redis 与队列前缀、metrics namespace。`.env.example`、`config.example.yaml`、Compose 继续使用这些兼容标识；不自动读取 `ECHOTODO_*`。
-- Docker Compose 项目名、数据卷、外部开发服务 `go-taskloom-server`，NAS `/volume1/docker/taskloom-git/Taskloom.git`，Jenkins `Taskloom/TaskloomWeb` 与 `Taskloom/TaskloomServer`，Git remote 地址。此次没有在外部系统更名、推送或部署。
-- 既有历史备份、SQL 结构导出与旧安装包文件名不重写。旧压缩包中的程序仍是 `taskloom_desktop.exe`；新源码编译出的程序才是 `echotodo_desktop.exe`。
-
-后续若需要消除这些旧标识，必须先确定各环境、完成备份并分别设计迁移与回滚，不做全局字符串替换。
-
-本地目录更名若保留 `Taskloom` 兼容 junction，它只指向 `EchoTodo` 的同一份文件，不是第二份工程，用于兼容已有开发路径和工具缓存。
+App Store 中文/英文完整名称待可用性和商标核查后确认；此文档不代表已注册商标或预留商店名称。

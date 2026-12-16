@@ -7,7 +7,7 @@ export const useAccount=defineStore('account',()=>{
   const user=shallowRef<User|null>(null);
   const sessionId=ref('');const busy=ref(false);const error=ref('');const notice=ref('');
   const baseURL=import.meta.env.VITE_API_BASE_URL || '/api/v1';
-  const storageKey=`taskloom-session-v1:${baseURL}`;
+  const storageKey=`echotodo-session-v1:${baseURL}`;
   // Persistent refresh tokens require cross-tab serialization. Older browsers use memory only.
   const persistent=typeof navigator!=='undefined' && !!navigator.locks;
   let memory:Session|null=null;

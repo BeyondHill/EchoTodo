@@ -29,7 +29,7 @@
 1. 使用支持 iOS 17 / Swift 5.9 或更新版本的 Xcode；macOS 和真机系统须与所选 Xcode 兼容。
 2. 从仓库根目录执行 `open apps/apple/EchoTodo.xcodeproj`。
 3. 选择 **EchoTodo** scheme、iPhone 模拟器，按 **⌘R** 编译运行。
-4. 真机运行前在 target 的 **Signing & Capabilities** 选择自己的 **Team**，把 `com.example.taskloom` 改为自己的唯一 Bundle Identifier。模拟器不需要开发 Team。
+4. 真机运行前在 target 的 **Signing & Capabilities** 选择自己的 **Team**，把 `com.example.echotodo` 改为自己的唯一 Bundle Identifier。模拟器不需要开发 Team。
 
 应用 target 编译 `EchoTodo/` 和 `Sources/EchoTodoCore/` 的源码。Swift Package 单独编译核心规则用于测试；Xcode 应用 scheme 中没有测试 target，⌘U 不会执行下面的核心测试。
 
@@ -72,6 +72,6 @@ python apps/apple/scripts/check_project.py
 
 震动和声音偏好通过 `UserDefaults` 保存，减少动画沿用工作区设置；未修改任务 JSON 格式。完成音效为项目生成的原创 0.24 秒双音提示，使用系统 `AVFoundation` 播放，无下载素材或第三方依赖。
 
-本地文件位于应用沙盒 `Application Support/Taskloom/workspace.json`。当前没有导出入口；卸载 App 可能丢失数据，重要事项请另留副本。
+本地文件位于应用沙盒 `Application Support/EchoTodo/workspace.json`。当前没有导出入口；卸载 App 可能丢失数据，重要事项请另留副本。
 
 Web 的 IndexedDB 与 iOS 的本地文件相互独立，暂无跨端数据迁移或同步。macOS 客户端继续保留为后续规划。

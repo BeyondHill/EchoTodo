@@ -280,9 +280,9 @@ paths:
               schema:
                 type: string
               example: |
-                # HELP taskloom_http_requests_total Total number of HTTP requests handled by the API.
-                # TYPE taskloom_http_requests_total counter
-                taskloom_http_requests_total{method="GET",route="/health",status="200"} 1
+                # HELP echotodo_http_requests_total Total number of HTTP requests handled by the API.
+                # TYPE echotodo_http_requests_total counter
+                echotodo_http_requests_total{method="GET",route="/health",status="200"} 1
         '404':
           $ref: '#/components/responses/NotFound'
 

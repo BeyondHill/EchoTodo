@@ -153,7 +153,7 @@ func setup(t *testing.T, opts identity.Options) (*identity.Service, *memoryUsers
 	t.Helper()
 	users := &memoryUsers{}
 	sessions := &memorySessions{rows: map[[32]byte]identity.RefreshSession{}}
-	tokens, err := token.New([]byte(strings.Repeat("correct-secret-material!", 3)), "taskloom", "clients")
+	tokens, err := token.New([]byte(strings.Repeat("correct-secret-material!", 3)), "echotodo", "clients")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +361,7 @@ func TestAdvertisedAccessExpiryMatchesJWTExpiry(t *testing.T) {
 	s, _, _ := setup(t, identity.Options{Now: func() time.Time { return now }})
 	register(t, s)
 	pair := login(t, s)
-	tokens, err := token.New([]byte(strings.Repeat("correct-secret-material!", 3)), "taskloom", "clients")
+	tokens, err := token.New([]byte(strings.Repeat("correct-secret-material!", 3)), "echotodo", "clients")
 	if err != nil {
 		t.Fatal(err)
 	}

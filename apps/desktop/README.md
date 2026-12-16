@@ -1,6 +1,6 @@
 # 回响 / EchoTodo 桌面客户端
 
-2026-10-30：窗口显示「回响」，Flutter package 与新构建的可执行文件使用 echotodo_desktop。数据目录、macOS Bundle ID 与原生存储通道仍保留旧值；见[品牌兼容说明](../../docs/branding.md)。
+2026-12-16：窗口显示「回响」，Flutter package、可执行文件、数据目录（`EchoTodoDesktop`）、macOS Bundle ID（`dev.echotodo.echotodoDesktop`）与原生存储通道（`dev.echotodo/storage`）已全部统一为 EchoTodo；见[品牌与运行标识](../../docs/branding.md)。
 
 Windows 和 macOS 共用的 Flutter 客户端；Web 继续位于 `apps/web/`，保留现有 Vue 技术栈。本轮只使用 Flutter SDK 自带包，不引入第三方生产插件。
 
@@ -54,8 +54,8 @@ flutter run -d macos
 
 ## 数据
 
-- Windows：`%APPDATA%/TaskloomDesktop/workspace.json`。
-- macOS：系统 FileManager 返回的 Application Support 下的 `TaskloomDesktop/workspace.json`；正式沙盒构建位于应用容器内，由自有原生通道定位，无路径插件。非沙盒通常为 `~/Library/Application Support/TaskloomDesktop/workspace.json`。
+- Windows：`%APPDATA%/EchoTodoDesktop/workspace.json`。
+- macOS：系统 FileManager 返回的 Application Support 下的 `EchoTodoDesktop/workspace.json`；正式沙盒构建位于应用容器内，由自有原生通道定位，无路径插件。非沙盒通常为 `~/Library/Application Support/EchoTodoDesktop/workspace.json`。
 - 数据写入成功后更新界面。损坏文件读取失败时禁止覆盖；保存失败保留草稿。
 - 写入替换前保留恢复副本，同数据目录使用文件锁禁止并发写入。
 - 番茄钟使用同目录独立的 `focus.json`、`focus.previous.json`，共用工作区锁与文件队列，不改变 `workspace.json` 格式。时间戳以 UTC 保存，按本地日期显示记录；只在状态变化和结算时写入。保存失败在所有页面提示，保留已保存状态并允许重试；退出会等待任务与计时写入。

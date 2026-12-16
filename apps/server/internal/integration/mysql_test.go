@@ -35,9 +35,9 @@ import (
 // Opt-in: only a dedicated empty test database may be used. No existing user
 // database is reset, dropped or migrated by a default test run.
 func TestMySQLBusinessLifecycle(t *testing.T) {
-	rawDSN := os.Getenv("TASKLOOM_TEST_MYSQL_DSN")
+	rawDSN := os.Getenv("ECHOTODO_TEST_MYSQL_DSN")
 	if rawDSN == "" {
-		t.Skip("requires dedicated TASKLOOM_TEST_MYSQL_DSN")
+		t.Skip("requires dedicated ECHOTODO_TEST_MYSQL_DSN")
 	}
 	parsed, err := mysql.ParseDSN(rawDSN)
 	if err != nil {
@@ -71,7 +71,7 @@ func TestMySQLBusinessLifecycle(t *testing.T) {
 	if _, err := rand.Read(key); err != nil {
 		t.Fatal(err)
 	}
-	jwt, err := token.New(key, "taskloom-test", "taskloom-clients")
+	jwt, err := token.New(key, "echotodo-test", "echotodo-clients")
 	if err != nil {
 		t.Fatal(err)
 	}

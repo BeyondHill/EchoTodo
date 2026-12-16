@@ -26,7 +26,7 @@ const editing=shallowRef<Task>();
 const adding=ref(false);
 function close() {editing.value=undefined;adding.value=false;}
 
-const noteKey=computed(()=>JSON.stringify(['taskloom-review-v1',import.meta.env.VITE_API_BASE_URL || '/api/v1',account.user?.id ?? null,day.value]));
+const noteKey=computed(()=>JSON.stringify(['echotodo-review-v1',import.meta.env.VITE_API_BASE_URL || '/api/v1',account.user?.id ?? null,day.value]));
 const note=ref('');
 const message=ref('');
 const unavailable=ref(false);

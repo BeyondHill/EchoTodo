@@ -1,9 +1,9 @@
-# 从开发数据库导出结构和中文字段字典，不包含业务数据或账号凭据。
+﻿# 从开发数据库导出结构和中文字段字典，不包含业务数据或账号凭据。
 $ErrorActionPreference = 'Stop'
 $echotodoProjectRoot = Split-Path -Parent $PSScriptRoot
 $echotodoDatabaseDirectory = Join-Path $echotodoProjectRoot 'apps/server/database'
 $echotodoTables = @('users','session_families','sessions','projects','tasks','user_settings','task_events','workspaces','goose_db_version')
-$echotodoStructureQuery = ($echotodoTables | ForEach-Object { 'SHOW CREATE TABLE taskloom_dev.' + $_ + ';' }) -join "`n"
+$echotodoStructureQuery = ($echotodoTables | ForEach-Object { 'SHOW CREATE TABLE echotodo_dev.' + $_ + ';' }) -join "`n"
 $echotodoStructureRows = $echotodoStructureQuery | docker exec -i docker-develop-mysql-1 sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot --default-character-set=utf8mb4 --batch --raw --skip-column-names'
 if ($LASTEXITCODE -ne 0) { throw '读取建表结构失败' }
 $echotodoStructureText = $echotodoStructureRows -join "`n"
@@ -12,7 +12,7 @@ $echotodoStructureText = [regex]::Replace($echotodoStructureText, ' AUTO_INCREME
 $echotodoStructureText = [regex]::Replace($echotodoStructureText, '(?m)^(\) ENGINE=.*)$', '$1;' + "`n")
 $echotodoStructureHeader = @'
 -- EchoTodo MySQL 完整表结构（仅结构，不含业务数据）
--- 2026-10-11：从 taskloom_dev 的 SHOW CREATE TABLE 导出，迁移版本 20261011000400。
+-- 2026-10-11：从 echotodo_dev 的 SHOW CREATE TABLE 导出，迁移版本 20261011000400。
 -- 当前项目、任务、设置分表保存，workspaces 仅保留旧快照备份。
 -- 表和字段全部带中文注释；已省略各表当前自增计数器。
 -- 本文件供查看，初始化和升级请使用 database/migrations 与 Goose。
@@ -20,11 +20,11 @@ $echotodoStructureHeader = @'
 '@
 [IO.File]::WriteAllText((Join-Path $echotodoDatabaseDirectory 'schema.sql'), $echotodoStructureHeader + $echotodoStructureText + "`n", [Text.UTF8Encoding]::new($false))
 $echotodoMetadataQuery = @'
-SELECT JSON_OBJECT('kind','table','table',table_name,'comment',table_comment) FROM information_schema.tables WHERE table_schema='taskloom_dev';
-SELECT JSON_OBJECT('kind','column','table',table_name,'name',column_name,'type',column_type,'nullable',is_nullable,'default',column_default,'extra',extra,'comment',column_comment) FROM information_schema.columns WHERE table_schema='taskloom_dev' ORDER BY table_name,ordinal_position;
-SELECT JSON_OBJECT('kind','index','table',table_name,'name',index_name,'unique',MIN(non_unique)=0,'columns',GROUP_CONCAT(column_name ORDER BY seq_in_index SEPARATOR ', ')) FROM information_schema.statistics WHERE table_schema='taskloom_dev' GROUP BY table_name,index_name;
-SELECT JSON_OBJECT('kind','fk','table',table_name,'name',constraint_name,'columns',GROUP_CONCAT(column_name ORDER BY ordinal_position SEPARATOR ', '),'reference',CONCAT(MAX(referenced_table_name),' (',GROUP_CONCAT(referenced_column_name ORDER BY ordinal_position SEPARATOR ', '),')')) FROM information_schema.key_column_usage WHERE table_schema='taskloom_dev' AND referenced_table_name IS NOT NULL GROUP BY table_name,constraint_name;
-SELECT JSON_OBJECT('kind','check','table',tc.table_name,'name',tc.constraint_name,'expression',cc.check_clause) FROM information_schema.table_constraints tc JOIN information_schema.check_constraints cc ON cc.constraint_schema=tc.constraint_schema AND cc.constraint_name=tc.constraint_name WHERE tc.table_schema='taskloom_dev' AND tc.constraint_type='CHECK';
+SELECT JSON_OBJECT('kind','table','table',table_name,'comment',table_comment) FROM information_schema.tables WHERE table_schema='echotodo_dev';
+SELECT JSON_OBJECT('kind','column','table',table_name,'name',column_name,'type',column_type,'nullable',is_nullable,'default',column_default,'extra',extra,'comment',column_comment) FROM information_schema.columns WHERE table_schema='echotodo_dev' ORDER BY table_name,ordinal_position;
+SELECT JSON_OBJECT('kind','index','table',table_name,'name',index_name,'unique',MIN(non_unique)=0,'columns',GROUP_CONCAT(column_name ORDER BY seq_in_index SEPARATOR ', ')) FROM information_schema.statistics WHERE table_schema='echotodo_dev' GROUP BY table_name,index_name;
+SELECT JSON_OBJECT('kind','fk','table',table_name,'name',constraint_name,'columns',GROUP_CONCAT(column_name ORDER BY ordinal_position SEPARATOR ', '),'reference',CONCAT(MAX(referenced_table_name),' (',GROUP_CONCAT(referenced_column_name ORDER BY ordinal_position SEPARATOR ', '),')')) FROM information_schema.key_column_usage WHERE table_schema='echotodo_dev' AND referenced_table_name IS NOT NULL GROUP BY table_name,constraint_name;
+SELECT JSON_OBJECT('kind','check','table',tc.table_name,'name',tc.constraint_name,'expression',cc.check_clause) FROM information_schema.table_constraints tc JOIN information_schema.check_constraints cc ON cc.constraint_schema=tc.constraint_schema AND cc.constraint_name=tc.constraint_name WHERE tc.table_schema='echotodo_dev' AND tc.constraint_type='CHECK';
 '@
 $echotodoMetadataRows = $echotodoMetadataQuery | docker exec -i docker-develop-mysql-1 sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot --default-character-set=utf8mb4 --batch --raw --skip-column-names'
 if ($LASTEXITCODE -ne 0) { throw '读取字段字典失败' }

@@ -18,14 +18,14 @@ func TestRouterMetricsEndpoint(t *testing.T) {
 	metrics, err := platformmetrics.New(config.MetricsConfig{
 		Enabled:   true,
 		Path:      "/metrics",
-		Namespace: "taskloom",
+		Namespace: "echotodo",
 	})
 	if err != nil {
 		t.Fatalf("metrics.New() error = %v", err)
 	}
 
 	router, err := httpapi.NewRouter(httpapi.RouterOptions{
-		App: config.AppConfig{Name: "taskloom-server", Env: "test"},
+		App: config.AppConfig{Name: "echotodo-server", Env: "test"},
 		HTTP: config.HTTPConfig{
 			Addr:              ":0",
 			ReadHeaderTimeout: time.Second,
@@ -62,7 +62,7 @@ func TestRouterMetricsEndpoint(t *testing.T) {
 	if metricsRec.Code != http.StatusOK {
 		t.Fatalf("metrics status = %d, want %d", metricsRec.Code, http.StatusOK)
 	}
-	if body := metricsRec.Body.String(); !strings.Contains(body, "taskloom_http_requests_total") {
+	if body := metricsRec.Body.String(); !strings.Contains(body, "echotodo_http_requests_total") {
 		t.Fatalf("metrics body does not contain http counter: %s", body)
 	}
 }

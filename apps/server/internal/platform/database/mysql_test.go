@@ -9,7 +9,7 @@ import (
 )
 
 func TestNormalizeMySQLDSN(t *testing.T) {
-	dsn, err := normalizeMySQLDSN("user:pass@tcp(127.0.0.1:3306)/taskloom")
+	dsn, err := normalizeMySQLDSN("user:pass@tcp(127.0.0.1:3306)/echotodo")
 	if err != nil {
 		t.Fatalf("normalizeMySQLDSN() error = %v", err)
 	}
