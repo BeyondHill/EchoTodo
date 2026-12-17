@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import { Button, Input, RadioGroup } from 'tdesign-vue-next';
 import { useAccount } from '../state/useAccount.ts';
 import { useWorkspace } from '../state/useWorkspace.ts';
 import { loadCloudBackup, loadWorkspaceBackup } from '../storage/database.ts';
+import { parseBackupImport } from '../domain/backupImport.ts';
+import type { ParsedBackupImport } from '../domain/backupImport.ts';
 
 const account=useAccount();const workspace=useWorkspace();
 const mode=ref('login');const username=ref('');const password=ref('');const nickname=ref('');
 const busy=ref(false);const error=ref('');const notice=ref('');
 const localBackup=ref(false);const cloudBackup=ref(false);
+const importInput=ref<HTMLInputElement|null>(null);
+const pendingImport=shallowRef<{fileName:string;parsed:ParsedBackupImport;expectedRevision:number;sessionId:string}|null>(null);
 const disabled=computed(()=>busy.value || account.busy || workspace.saving || workspace.loading);
 function message(e:unknown) {return e instanceof Error?e.message:'操作失败，请重试';}
 async function refreshBackups() {
@@ -16,7 +20,7 @@ async function refreshBackups() {
   const id=account.user?.id;cloudBackup.value=id?!!await loadCloudBackup(id):false;
 }
 onMounted(()=>{void refreshBackups().catch(e=>{error.value=message(e);});});
-watch(()=>account.sessionId,()=>{error.value='';notice.value='';password.value='';void refreshBackups().catch(e=>{error.value=message(e);});});
+watch(()=>account.sessionId,()=>{error.value='';notice.value='';password.value='';pendingImport.value=null;void refreshBackups().catch(e=>{error.value=message(e);});});
 async function signIn() {
   if(disabled.value)return;
   error.value='';notice.value='';const name=username.value.trim();
@@ -35,6 +39,36 @@ function download(value:unknown,name:string) {
 async function exportLocal() {download(workspace.state,'workspace-backup');}
 async function exportPreviousLocal() {try {const backup=await loadWorkspaceBackup();if(!backup)throw new Error('还没有本地备份');download(backup,'before-cloud');}catch(e){error.value=message(e);}}
 async function exportPreviousCloud() {try {const id=account.user?.id;if(!id)throw new Error('请先登录');const backup=await loadCloudBackup(id);if(!backup)throw new Error('还没有云端备份');download(backup,`cloud-${account.user!.username}-before-upload`);}catch(e){error.value=message(e);}}
+function pickImportFile() {if(disabled.value || !workspace.ready || workspace.mode==='migration')return;error.value='';notice.value='';importInput.value?.click();}
+async function onImportFileSelected(event:Event) {
+  const input=event.target as HTMLInputElement;
+  const file=input.files?.[0];
+  input.value='';
+  if(!file)return;
+  error.value='';notice.value='';
+  try {
+    const text=await file.text();
+    const parsed=parseBackupImport(text);
+    pendingImport.value={fileName:file.name,parsed,expectedRevision:workspace.state.revision,sessionId:account.sessionId};
+  } catch(e) {
+    pendingImport.value=null;error.value=message(e);
+  }
+}
+function cancelImport() {pendingImport.value=null;error.value='';}
+async function confirmImport() {
+  const pending=pendingImport.value;
+  if(!pending || disabled.value)return;
+  if(pending.sessionId!==account.sessionId) {pendingImport.value=null;error.value='登录账号已变化，请重新选择备份文件';return;}
+  busy.value=true;error.value='';notice.value='';
+  try {
+    await workspace.replaceFromServer(pending.parsed.workspace,pending.expectedRevision);
+    pendingImport.value=null;
+    await refreshBackups();
+    notice.value=workspace.mode==='cloud'?'已自动备份云端旧数据并完成导入':'已自动备份本地旧数据并完成导入';
+  } catch(e) {
+    error.value=message(e);
+  } finally {busy.value=false;}
+}
 async function logout() {if(disabled.value)return;try {await account.logout();}catch {/* Keep the account error visible. */}}
 </script>
 
@@ -61,10 +95,23 @@ async function logout() {if(disabled.value)return;try {await account.logout();}c
       <p v-else class="muted">请重试读取云端工作区，或退出账号使用本机记录。未读取成功前不能修改云端任务。</p>
     </template>
     <div class="account-actions backup-actions">
+      <input ref="importInput" class="sr-only" type="file" accept=".json,application/json" @change="onImportFileSelected"/>
       <Button size="small" variant="text" :disabled="disabled || !workspace.ready" @click="exportLocal">导出当前工作区备份</Button>
+      <Button size="small" variant="text" :disabled="disabled || !workspace.ready || workspace.mode==='migration'" @click="pickImportFile">导入 JSON 备份…</Button>
       <Button v-if="localBackup" size="small" variant="text" :disabled="disabled" @click="exportPreviousLocal">下载切换前的本地备份</Button>
       <Button v-if="cloudBackup && account.user" size="small" variant="text" :disabled="disabled" @click="exportPreviousCloud">下载云端旧备份</Button>
     </div>
+    <section v-if="pendingImport" class="migration-card import-card" aria-labelledby="import-heading">
+      <h3 id="import-heading">确认导入备份</h3>
+      <p class="muted">文件 <strong>{{pendingImport.fileName}}</strong> 校验通过（{{pendingImport.parsed.sourceKind==='cloud-snapshot'?'云端快照格式':'工作区备份格式'}}）：包含 {{pendingImport.parsed.projectCount}} 个项目、{{pendingImport.parsed.taskCount}} 件任务（已完成 {{pendingImport.parsed.completedCount}} 件）。</p>
+      <p class="muted">当前工作区有 {{workspace.state.projects.length}} 个项目、{{workspace.state.tasks.length}} 件任务。确认后会先自动保存当前数据备份，再替换为导入内容。</p>
+      <p v-if="pendingImport.parsed.ignoredReviewNotes" class="muted">提示：该备份包含桌面端本地回顾备注（reviewNotes），不会随工作区任务导入。</p>
+      <div class="account-actions">
+        <Button :disabled="disabled" :loading="busy || workspace.saving" @click="confirmImport">备份旧数据并确认导入</Button>
+        <Button variant="outline" :disabled="disabled" @click="exportLocal">先下载当前数据副本</Button>
+        <Button variant="text" :disabled="disabled" @click="cancelImport">取消</Button>
+      </div>
+    </section>
     <p v-if="error || account.error || workspace.error" class="form-error" role="alert">{{error || account.error || workspace.error}}</p>
     <p v-if="notice || account.notice || workspace.notice" class="muted" role="status">{{notice || workspace.notice || account.notice}}</p>
     <p v-if="!account.persistent" class="muted">此浏览器的登录仅在当前页面有效，刷新后需要重新登录。</p>
@@ -73,5 +120,5 @@ async function logout() {if(disabled.value)return;try {await account.logout();}c
 </template>
 
 <style scoped>
-.account-panel p{font-size:13px;line-height:1.8}.account-form{display:grid;gap:15px;max-width:420px;margin-top:22px}.account-field{display:grid;gap:7px;font-size:13px}.account-form>.t-button{justify-self:start}.account-summary,.account-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:20px}.account-summary .t-button{margin-left:auto}.cloud-summary,.migration-card{background:var(--sidebar);padding:12px 15px;border-radius:8px}.migration-card{margin-top:16px;border:1px solid #e2e4dd}.migration-card h3{margin:0 0 8px}.backup-actions{padding-top:10px;border-top:1px solid var(--line)}
+.account-panel p{font-size:13px;line-height:1.8}.account-form{display:grid;gap:15px;max-width:420px;margin-top:22px}.account-field{display:grid;gap:7px;font-size:13px}.account-form>.t-button{justify-self:start}.account-summary,.account-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:20px}.account-summary .t-button{margin-left:auto}.cloud-summary,.migration-card{background:var(--sidebar);padding:12px 15px;border-radius:8px}.migration-card{margin-top:16px;border:1px solid #e2e4dd}.migration-card h3{margin:0 0 8px}.backup-actions{padding-top:10px;border-top:1px solid var(--line)}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 </style>

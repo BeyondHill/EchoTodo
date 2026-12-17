@@ -1,4 +1,7 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../domain/backup_transfer.dart';
 import '../domain/cloud_sync.dart';
 import '../state/workspace_controller.dart';
 import 'journal_theme.dart';
@@ -17,9 +20,18 @@ class _AccountDialogState extends State<AccountDialog> {
   final _password = TextEditingController();
   final _nickname = TextEditingController();
   late final TextEditingController _serverUrl;
+  final _importInput = TextEditingController();
   bool _registerMode = false;
   bool _editingServer = false;
+  bool _importing = false;
   String? _localMessage;
+  ({
+    String sourceLabel,
+    ParsedBackupImport parsed,
+    int expectedRevision,
+    String? sessionId,
+  })?
+  _pendingImport;
 
   WorkspaceController get _c => widget.controller;
 
@@ -35,6 +47,7 @@ class _AccountDialogState extends State<AccountDialog> {
     _password.dispose();
     _nickname.dispose();
     _serverUrl.dispose();
+    _importInput.dispose();
     super.dispose();
   }
 
@@ -72,6 +85,112 @@ class _AccountDialogState extends State<AccountDialog> {
       setState(() {
         _editingServer = false;
         _serverUrl.text = _c.apiBaseUrl;
+        _pendingImport = null;
+      });
+    }
+  }
+
+  Future<void> _exportToFile() async {
+    setState(() => _localMessage = null);
+    await _c.exportCurrentBackupToFile();
+  }
+
+  Future<void> _copyExportJson() async {
+    try {
+      final text = formatWorkspaceExportJson(_c.state);
+      await Clipboard.setData(ClipboardData(text: text));
+      if (!mounted) return;
+      setState(() => _localMessage = null);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('已复制当前工作区 JSON 到剪贴板')));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _localMessage = e is FormatException ? e.message : '复制失败');
+    }
+  }
+
+  Future<void> _pasteImportFromClipboard() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted) return;
+    final text = data?.text ?? '';
+    if (text.trim().isEmpty) {
+      setState(() => _localMessage = '剪贴板中没有文本内容');
+      return;
+    }
+    setState(() {
+      _importInput.text = text;
+      _localMessage = null;
+      _pendingImport = null;
+    });
+  }
+
+  Future<void> _validateImportInput() async {
+    final raw = _importInput.text.trim();
+    if (raw.isEmpty) {
+      setState(() => _localMessage = '请输入备份 JSON 文件路径，或直接粘贴 JSON 内容');
+      return;
+    }
+    setState(() {
+      _localMessage = null;
+      _pendingImport = null;
+    });
+    try {
+      String content;
+      String label;
+      if (raw.startsWith('{') || raw.startsWith('[')) {
+        content = raw;
+        label = '粘贴的 JSON 内容';
+      } else {
+        final cleanedPath = raw.replaceAll('"', '');
+        final file = File(cleanedPath);
+        if (!await file.exists()) {
+          throw const FormatException('找不到指定路径的备份文件，请检查路径是否正确');
+        }
+        content = await file.readAsString();
+        label = file.uri.pathSegments.isEmpty
+            ? cleanedPath
+            : file.uri.pathSegments.last;
+      }
+      final parsed = parseBackupImportJson(content);
+      if (!mounted) return;
+      setState(() {
+        _pendingImport = (
+          sourceLabel: label,
+          parsed: parsed,
+          expectedRevision: _c.state.revision,
+          sessionId: _c.sessionId,
+        );
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(
+        () => _localMessage = e is FormatException ? e.message : '读取备份文件失败',
+      );
+    }
+  }
+
+  Future<void> _confirmImport() async {
+    final pending = _pendingImport;
+    if (pending == null) return;
+    if (pending.sessionId != _c.sessionId) {
+      setState(() {
+        _pendingImport = null;
+        _localMessage = '登录账号已变化，请重新校验备份文件';
+      });
+      return;
+    }
+    setState(() => _localMessage = null);
+    final ok = await _c.importWorkspaceBackup(
+      pending.parsed.workspace,
+      expectedRevision: pending.expectedRevision,
+    );
+    if (!mounted) return;
+    if (ok) {
+      setState(() {
+        _pendingImport = null;
+        _importing = false;
+        _importInput.clear();
       });
     }
   }
@@ -143,6 +262,10 @@ class _AccountDialogState extends State<AccountDialog> {
                   _authForm(context, busy),
                 ],
                 const SizedBox(height: 16),
+                const JournalRule(),
+                const SizedBox(height: 12),
+                _backupSection(context, busy),
+                const SizedBox(height: 12),
                 const JournalRule(),
                 const SizedBox(height: 12),
                 _serverSection(context, busy),
@@ -312,6 +435,127 @@ class _AccountDialogState extends State<AccountDialog> {
       ),
     ],
   );
+
+  Widget _backupSection(BuildContext context, bool busy) {
+    final canImport =
+        !busy && _c.ready && _c.syncMode != WorkspaceSyncMode.migration && !_c.hasConflict;
+    final pending = _pendingImport;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('备份与导入', style: Journal.heading(16)),
+        const SizedBox(height: 6),
+        Text(
+          '可导出当前工作区 JSON；导入前会先校验结构并自动备份旧数据。',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              key: const Key('export-backup-file'),
+              onPressed: busy || !_c.ready ? null : _exportToFile,
+              icon: const Icon(Icons.download_outlined, size: 17),
+              label: const Text('导出 JSON 备份'),
+            ),
+            TextButton(
+              key: const Key('copy-backup-json'),
+              onPressed: busy || !_c.ready ? null : _copyExportJson,
+              child: const Text('复制 JSON'),
+            ),
+            TextButton(
+              key: const Key('toggle-import-backup'),
+              onPressed: canImport
+                  ? () => setState(() {
+                      _importing = !_importing;
+                      _pendingImport = null;
+                      _localMessage = null;
+                    })
+                  : null,
+              child: Text(_importing ? '收起导入' : '导入 JSON 备份…'),
+            ),
+          ],
+        ),
+        if (_importing) ...[
+          const SizedBox(height: 10),
+          TextField(
+            key: const Key('import-backup-input'),
+            controller: _importInput,
+            enabled: !busy,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: '备份文件路径或 JSON 内容',
+              hintText: '粘贴 .json 文件绝对路径，或直接粘贴 JSON 备份全文',
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              TextButton(
+                onPressed: busy ? null : _pasteImportFromClipboard,
+                child: const Text('从剪贴板粘贴'),
+              ),
+              const Spacer(),
+              FilledButton(
+                key: const Key('validate-import-backup'),
+                onPressed: canImport ? _validateImportInput : null,
+                child: const Text('校验备份'),
+              ),
+            ],
+          ),
+        ],
+        if (pending != null) ...[
+          const SizedBox(height: 10),
+          Container(
+            key: const Key('import-confirm-card'),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: context.palette.surfaceContainerLow,
+              borderRadius: Journal.corners,
+              border: Border.all(color: context.palette.outlineVariant),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('确认导入备份', style: Journal.heading(15)),
+                const SizedBox(height: 6),
+                Text(
+                  '来源：${pending.sourceLabel}（${pending.parsed.sourceKind == BackupSourceKind.cloudSnapshot ? '云端快照' : '工作区备份'}）\n'
+                  '待导入：${pending.parsed.projectCount} 个项目、${pending.parsed.taskCount} 项任务（已完成 ${pending.parsed.completedCount} 项）\n'
+                  '当前有：${_c.state.projects.length} 个项目、${_c.state.tasks.length} 项任务。确认后会先自动备份旧数据再替换。',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton(
+                      key: const Key('confirm-import-backup'),
+                      onPressed: canImport ? _confirmImport : null,
+                      child: const Text('备份旧数据并确认导入'),
+                    ),
+                    OutlinedButton(
+                      onPressed: busy ? null : _exportToFile,
+                      child: const Text('先导出当前副本'),
+                    ),
+                    TextButton(
+                      onPressed: busy
+                          ? null
+                          : () => setState(() => _pendingImport = null),
+                      child: const Text('取消'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 
   Widget _serverSection(BuildContext context, bool busy) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,

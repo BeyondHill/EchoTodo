@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/services.dart';
+import '../domain/backup_transfer.dart';
+import '../domain/cloud_sync.dart';
 import '../domain/models.dart';
 import '../domain/focus.dart';
 
@@ -141,6 +143,60 @@ class WorkspaceRepository {
     await pending.writeAsString(jsonEncode(current.toJson()), flush: true);
     if (await target.exists()) await target.delete();
     await pending.rename(target.path);
+  });
+
+  Future<String> backupForImport(int expectedRevision) => _serialize(() async {
+    if (_blocked) throw StateError('本地数据尚未成功读取，无法创建导入前备份');
+    await _ensureLock();
+    final current = await _read();
+    if (current.revision != expectedRevision) {
+      throw StateError('本地记录已发生变化，请重新确认导入；没有覆盖当前数据');
+    }
+    final pending = _file('workspace.import-backup.pending.json');
+    final target = _file('workspace.import-backup.json');
+    await pending.writeAsString(formatWorkspaceExportJson(current), flush: true);
+    if (await target.exists()) await target.delete();
+    await pending.rename(target.path);
+    return target.path;
+  });
+
+  Future<String> saveCloudImportBackup(
+    String userId,
+    ServerSnapshot snapshot,
+  ) => _serialize(() async {
+    await _ensureLock();
+    final safeUser = userId.replaceAll(RegExp(r'[^0-9A-Za-z_-]'), '_');
+    final pending = _file('cloud-import-backup-$safeUser.pending.json');
+    final target = _file('cloud-import-backup-$safeUser.json');
+    final payload = {
+      'serverRevision': snapshot.serverRevision,
+      'workspace': toServerWorkspaceJson(snapshot.workspace),
+      'recordVersions': snapshot.recordVersions.toJson(),
+    };
+    await pending.writeAsString(
+      const JsonEncoder.withIndent('  ').convert(payload),
+      flush: true,
+    );
+    if (await target.exists()) await target.delete();
+    await pending.rename(target.path);
+    return target.path;
+  });
+
+  Future<String> exportBackupFile(Workspace workspace) => _serialize(() async {
+    await _ensureLock();
+    final backupsDir = Directory(
+      '${directory.path}${Platform.pathSeparator}backups',
+    );
+    await backupsDir.create(recursive: true);
+    final now = DateTime.now();
+    String pad(int n) => n.toString().padLeft(2, '0');
+    final stamp =
+        '${now.year}${pad(now.month)}${pad(now.day)}-${pad(now.hour)}${pad(now.minute)}${pad(now.second)}';
+    final target = File(
+      '${backupsDir.path}${Platform.pathSeparator}echotodo-backup-$stamp.json',
+    );
+    await target.writeAsString(formatWorkspaceExportJson(workspace), flush: true);
+    return target.path;
   });
 
   Future<FocusState> _readFocus() async {

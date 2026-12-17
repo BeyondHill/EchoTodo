@@ -462,6 +462,123 @@ class WorkspaceController extends ChangeNotifier {
     return op;
   }
 
+  Future<String?> exportCurrentBackupToFile() async {
+    if (!ready || loading || closing) {
+      error = '数据尚未读取成功，暂时无法导出备份';
+      _publish();
+      return null;
+    }
+    try {
+      final path = await repository.exportBackupFile(state);
+      notice = '已导出备份：$path';
+      error = null;
+      _publish();
+      return path;
+    } catch (e) {
+      error = _message(e);
+      _publish();
+      return null;
+    }
+  }
+
+  Future<bool> importWorkspaceBackup(
+    Workspace imported, {
+    required int expectedRevision,
+  }) {
+    if (closing) return Future.value(false);
+    final activeSessionId = sessionId;
+    _pendingWrites++;
+    final operation = _chain.then((_) async {
+      if (!ready || loading || _loadedSessionId != activeSessionId) {
+        _pendingWrites--;
+        _lastWriteSucceeded = false;
+        error = '请先成功读取工作区数据后再导入';
+        _publish();
+        return false;
+      }
+      if (syncMode == WorkspaceSyncMode.migration) {
+        _pendingWrites--;
+        _lastWriteSucceeded = false;
+        error = '请先完成首次云端迁移后再导入备份';
+        _publish();
+        return false;
+      }
+      if (hasConflict) {
+        _pendingWrites--;
+        _lastWriteSucceeded = false;
+        error = '云端已有更新，请先刷新云端数据后再导入';
+        _publish();
+        return false;
+      }
+      saving = true;
+      error = null;
+      _publish();
+      try {
+        _assertSession(activeSessionId);
+        final current = state;
+        if (current.revision != expectedRevision) {
+          throw StateError('工作区已有更新，请重新确认备份后再导入；没有覆盖当前数据');
+        }
+        validateWorkspace(imported);
+        if (syncMode == WorkspaceSyncMode.cloud) {
+          final ctx = _cloudContext;
+          final currentUser = _session?.user;
+          if (ctx == null ||
+              ctx.sessionId != activeSessionId ||
+              currentUser == null) {
+            throw StateError('云端缺少当前记录版本，请重新读取工作区后导入');
+          }
+          final backupPath = await repository.saveCloudImportBackup(
+            currentUser.id,
+            ctx.snapshot,
+          );
+          _assertSession(activeSessionId);
+          final changes = buildWorkspaceChanges(
+            current,
+            imported,
+            ctx.snapshot.recordVersions,
+            expectedServerRevision: current.revision,
+          );
+          final snapshot = await _cloud.applyWorkspaceChanges(
+            changes,
+            expectedSessionId: activeSessionId,
+          );
+          _assertSession(activeSessionId);
+          if (imported.reviewNotes.isNotEmpty) {
+            await _reviewNotes.save(
+              _cloud.baseUrl,
+              currentUser.id,
+              imported.reviewNotes,
+            );
+          }
+          await _selectCloud(snapshot, activeSessionId!);
+          notice = '已备份云端旧数据（$backupPath）并完成导入';
+        } else {
+          final backupPath = await repository.backupForImport(expectedRevision);
+          state = await repository.save(imported, current.revision);
+          notice = '已备份本地旧数据（$backupPath）并完成导入';
+        }
+        _lastWriteSucceeded = true;
+        return true;
+      } on ApiException catch (e) {
+        _lastWriteSucceeded = false;
+        if (e.status == 409) hasConflict = true;
+        error = e.message;
+        return false;
+      } catch (e) {
+        _lastWriteSucceeded = false;
+        error = _message(e);
+        return false;
+      } finally {
+        _pendingWrites--;
+        saving = false;
+        _publish();
+      }
+    });
+    _chain = operation.then<void>((_) {});
+    return operation;
+  }
+
   Future<bool> mutate(Workspace Function(Workspace) change) {
     if (closing) return Future.value(false);
     final activeSessionId = sessionId;
