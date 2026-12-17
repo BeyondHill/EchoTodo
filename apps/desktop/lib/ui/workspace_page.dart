@@ -6,10 +6,12 @@ import 'package:flutter/services.dart';
 import '../domain/models.dart';
 import '../domain/cloud_sync.dart';
 import '../domain/focus.dart';
+import '../domain/habits.dart';
 import '../domain/workspace_rules.dart';
 import '../domain/planning.dart';
 import '../domain/planner.dart';
 import 'account_dialog.dart';
+import 'habits_page.dart';
 import 'note_dialog.dart';
 import 'window_chrome.dart';
 import 'workspace_tools.dart';
@@ -67,6 +69,7 @@ class _WorkspacePageState extends State<WorkspacePage>
     'inbox': '待安排',
     'done': '已完成',
     'projects': '项目管理',
+    'habits': '打卡',
     'focus': '番茄钟',
     'review': '每日回顾',
   };
@@ -234,6 +237,26 @@ class _WorkspacePageState extends State<WorkspacePage>
       _dialogOpen = false;
     }
   }
+
+  Future<void> _openHabit([TodoHabit? habit]) async {
+    if (_busy || _dialogOpen) return;
+    _dialogOpen = true;
+    try {
+      await showJournalDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        reduceMotion: _controller.state.settings.reduceMotion,
+        builder: (_) =>
+            HabitEditorDialog(controller: _controller, habit: habit),
+      );
+    } finally {
+      _dialogOpen = false;
+    }
+  }
+
+  Future<void> _toggleHabit(TodoHabit habit, String day) => _controller
+      .mutate((state) => HabitRules.toggleCheckin(state, habit.id, day))
+      .then((_) {});
 
   Future<void> _quickAdd() async {
     if (_busy || _quickTitle.text.trim().isEmpty) return;
@@ -421,7 +444,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                             Expanded(
                               child: _ScrollableSheet(
                                 key: ValueKey(_view),
-                                enabled: _view != 'review',
+                                enabled: _view != 'review' && _view != 'habits',
                                 padding: EdgeInsets.zero,
                                 child: Column(
                                   crossAxisAlignment:
@@ -591,6 +614,10 @@ class _WorkspacePageState extends State<WorkspacePage>
                                       _view = 'project';
                                       _projectId = p.id;
                                     }),
+                                    onOpenHabits: () => setState(() {
+                                      _view = 'habits';
+                                      _projectId = null;
+                                    }),
                                   ),
                                 )
                               else ...[
@@ -607,6 +634,13 @@ class _WorkspacePageState extends State<WorkspacePage>
                                 Expanded(
                                   child: _view == 'projects'
                                       ? _projectList(sideInset)
+                                      : _view == 'habits'
+                                      ? HabitsPage(
+                                          controller: _controller,
+                                          today: _today,
+                                          sideInset: sideInset,
+                                          onOpenEditor: (h) => _openHabit(h),
+                                        )
                                       : _view == 'focus'
                                       ? FocusPage(
                                           controller: _controller,
@@ -680,6 +714,13 @@ class _WorkspacePageState extends State<WorkspacePage>
                   tasks: _controller.state.tasks,
                 ),
                 const SizedBox(height: 14),
+                TodayHabitsStrip(
+                  habits: _controller.state.habits,
+                  day: _dayOn,
+                  enabled: !_busy,
+                  onToggle: (habit) => _toggleHabit(habit, _dayOn),
+                  onManage: () => setState(() => _view = 'habits'),
+                ),
               ],
               Padding(
                 padding: topPadding,
@@ -813,7 +854,10 @@ class _WorkspacePageState extends State<WorkspacePage>
           children: [
             WindowDragArea(
               child: Padding(
-                padding: EdgeInsets.only(top: macTop, bottom: 20),
+                padding: EdgeInsets.only(
+                  top: compact ? 12 : macTop,
+                  bottom: compact ? 10 : 20,
+                ),
                 child: Row(
                   mainAxisAlignment: compact
                       ? MainAxisAlignment.center
@@ -875,6 +919,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                 _nav('inbox', Icons.inbox_outlined, compact),
                 _nav('done', Icons.check_circle_outline_rounded, compact),
                 if (!compact) label('工具') else const SizedBox(height: 6),
+                _nav('habits', Icons.task_alt_rounded, compact),
                 _nav('focus', Icons.timer_outlined, compact),
                 _nav('review', Icons.fact_check_outlined, compact),
                 if (!compact) label('项目') else const SizedBox(height: 6),
@@ -1015,7 +1060,7 @@ class _WorkspacePageState extends State<WorkspacePage>
         : 0;
     final ink = selected ? colors.onPrimaryContainer : colors.onSurface;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 3),
+      padding: EdgeInsets.only(bottom: compact ? 1 : 3),
       child: Tooltip(
         message: compact ? _titles[view]! : '',
         child: Semantics(
@@ -1034,7 +1079,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                 _projectId = null;
               }),
               child: Container(
-                height: 40,
+                height: compact ? 33 : 40,
                 padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 12),
                 child: Row(
                   mainAxisAlignment: compact
@@ -1138,9 +1183,19 @@ class _WorkspacePageState extends State<WorkspacePage>
               FilledButton.icon(
                 onPressed: _busy
                     ? null
-                    : () => _view == 'projects' ? _openProject() : _openTask(),
+                    : () => _view == 'projects'
+                    ? _openProject()
+                    : _view == 'habits'
+                    ? _openHabit()
+                    : _openTask(),
                 icon: const Icon(Icons.add, size: 16),
-                label: Text(_view == 'projects' ? '新建项目' : '添加任务'),
+                label: Text(
+                  _view == 'projects'
+                      ? '新建项目'
+                      : _view == 'habits'
+                      ? '新建习惯'
+                      : '添加任务',
+                ),
               ),
             if (_view == 'focus')
               TextButton(

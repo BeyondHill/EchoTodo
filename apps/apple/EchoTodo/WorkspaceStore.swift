@@ -330,6 +330,24 @@ final class WorkspaceStore: ObservableObject {
         try await commit(WorkspaceRules.upserting(project, in: workspace))
     }
 
+    func save(_ habit: TodoHabit) async throws {
+        try await commit(HabitRules.upserting(habit, in: workspace))
+    }
+
+    func deleteHabit(_ id: String) async throws {
+        try await commit(HabitRules.deleting(id, in: workspace))
+    }
+
+    func toggleHabit(_ habit: TodoHabit, on day: String) {
+        Task {
+            await perform {
+                let checked = !HabitRules.isChecked(habit, on: day)
+                try await commit(HabitRules.togglingCheckin(habitID: habit.id, on: day, in: workspace))
+                if checked { TaskFeedback.completed() }
+            }
+        }
+    }
+
     func toggle(_ task: TodoTask) {
         Task {
             await perform {

@@ -8,6 +8,7 @@ export interface ParsedBackupImport {
   sourceKind: BackupSourceKind;
   projectCount: number;
   taskCount: number;
+  habitCount: number;
   completedCount: number;
   stageCount: number;
   ignoredReviewNotes: boolean;
@@ -19,6 +20,7 @@ const ALLOWED_TOP_KEYS = new Set([
   'revision',
   'projects',
   'tasks',
+  'habits',
   'settings',
   'reviewNotes',
 ]);
@@ -59,6 +61,7 @@ function normalizeCandidateWorkspace(raw: Record<string, unknown>): ServerWorksp
     schemaVersion: raw.schemaVersion,
     projects: raw.projects,
     tasks,
+    ...(raw.habits !== undefined ? { habits: raw.habits } : {}),
     settings,
   });
 }
@@ -101,6 +104,7 @@ export function parseBackupImport(rawText: string): ParsedBackupImport {
     sourceKind,
     projectCount: workspace.projects.length,
     taskCount: workspace.tasks.length,
+    habitCount: workspace.habits?.length ?? 0,
     completedCount: workspace.tasks.filter((t) => t.status === 'done').length,
     stageCount: workspace.tasks.filter((t) => t.kind === 'stage').length,
     ignoredReviewNotes,

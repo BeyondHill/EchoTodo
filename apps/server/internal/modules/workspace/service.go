@@ -10,7 +10,7 @@ type Service struct{ store Store }
 func NewService(store Store) *Service { return &Service{store: store} }
 
 func EmptyWorkspace() Workspace {
-	return Workspace{SchemaVersion: 1, Projects: []Project{}, Tasks: []Task{}, Settings: Settings{DailyEntertainmentMinutes: 90}}
+	return Workspace{SchemaVersion: 1, Projects: []Project{}, Tasks: []Task{}, Habits: []Habit{}, Settings: Settings{DailyEntertainmentMinutes: 90}}
 }
 
 func (s *Service) Load(ctx context.Context, userID uint64) (Snapshot, error) {

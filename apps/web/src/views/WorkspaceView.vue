@@ -11,12 +11,14 @@ import type { InputProps } from 'tdesign-vue-next';
 import { useWorkspace } from '../state/useWorkspace.ts';
 import { localDate, selectTasks, selectTaskOverview, groupDailyTasks, scheduledTaskCounts } from '../domain/views.ts';
 import type { TaskQuadrant, OverviewRange, OverviewStatus } from '../domain/views.ts';
-import type { Task, Project } from '../domain/model.ts';
+import type { Task, Project, Habit } from '../domain/model.ts';
 import { createTask, upsertTask, setTaskCompletion, taskProjectIssue } from '../domain/tasks.ts';
+import { toggleHabitCheckin } from '../domain/habits.ts';
 import { scheduleTask, setTaskActivity, moveTaskToQuadrant } from '../domain/taskActions.ts';
 import { calendarWeek, quickDate, resolveSelectedDay } from '../domain/dates.ts';
 import TaskForm from '../components/TaskForm.vue';
 import TaskList from '../components/TaskList.vue';
+import TodayHabitsStrip from '../components/TodayHabitsStrip.vue';
 import ProjectPanel from '../components/ProjectPanel.vue';
 import DailyOverview from '../components/DailyOverview.vue';
 import MonthCalendar from '../components/MonthCalendar.vue';
@@ -134,6 +136,9 @@ async function quickAdd() {
 async function toggle(task:Task) {
   try {await store.mutate(s=>setTaskCompletion(s,task.id,task.status!=='done',new Date().toISOString()));} catch { /* store retains visible error */ }
 }
+async function toggleHabit(habit:Habit) {
+  try {await store.mutate(s=>toggleHabitCheckin(s,habit.id,selectedOn.value));} catch { /* store retains visible error */ }
+}
 async function schedule(task:Task,offset:0|1) {
   try {
     await store.mutate(s=>scheduleTask(s,task.id,quickDate(offset)!));
@@ -205,6 +210,7 @@ async function projectSaved(id:string) {projectForm.value=false; await router.pu
       <RouterLink to="/all"><UiIcon name="list"/>全部任务</RouterLink>
       <RouterLink to="/inbox"><UiIcon name="inbox"/>待安排 {{inboxCount || ''}}</RouterLink>
       <RouterLink to="/done"><UiIcon name="done"/>已完成</RouterLink>
+      <RouterLink to="/habits"><UiIcon name="done"/>打卡</RouterLink>
       <RouterLink to="/review"><UiIcon name="review"/>每日回顾</RouterLink>
     </nav>
     <AccountPanel/>
@@ -243,6 +249,13 @@ async function projectSaved(id:string) {projectForm.value=false; await router.pu
       <progress :max="tasks.length || 1" :value="complete" aria-label="任务完成进度"></progress>
       <span>{{complete}} / {{tasks.length}} 已完成</span>
     </div>
+    <TodayHabitsStrip
+      v-if="view==='today'"
+      :habits="store.state.habits ?? []"
+      :day="selectedOn"
+      :saving="store.saving"
+      @toggle="toggleHabit"
+    />
     <section v-if="view==='all'" class="overview-filters" aria-label="全部任务筛选">
       <div class="overview-filter-fields">
         <SelectField :model-value="overviewRange" label="时间范围" :options="[{value:'all',label:'全部时间'},{value:'three-days',label:'三日内'},{value:'week',label:'本周'},{value:'month',label:'本月'}]" :disabled="store.saving" @update:model-value="changeOverviewFilter('range',$event)"/>

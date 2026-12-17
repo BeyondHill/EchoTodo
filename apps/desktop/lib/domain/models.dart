@@ -190,6 +190,73 @@ class TodoProject {
   };
 }
 
+class TodoHabit {
+  final String id, title, note, color, frequency, status;
+  final int weeklyTarget;
+  final List<String> checkins;
+
+  TodoHabit({
+    required this.id,
+    required this.title,
+    this.note = '',
+    this.color = 'ocean',
+    this.frequency = 'daily',
+    this.weeklyTarget = 3,
+    this.status = 'active',
+    List<String> checkins = const [],
+  }) : checkins = List.unmodifiable(checkins);
+
+  factory TodoHabit.fromJson(Object? value) {
+    final j = _object(value);
+    final rawTarget = j.containsKey('weeklyTarget') ? j['weeklyTarget'] : 3;
+    if (rawTarget is! int) throw const FormatException('习惯每周目标格式无效');
+    final rawCheckins = j.containsKey('checkins') ? j['checkins'] : const [];
+    if (rawCheckins is! List || rawCheckins.any((e) => e is! String)) {
+      throw const FormatException('习惯打卡记录格式无效');
+    }
+    return TodoHabit(
+      id: _text(j, 'id'),
+      title: _text(j, 'title'),
+      note: j.containsKey('note') ? _text(j, 'note') : '',
+      color: j.containsKey('color') ? _text(j, 'color') : 'ocean',
+      frequency: j.containsKey('frequency') ? _text(j, 'frequency') : 'daily',
+      weeklyTarget: rawTarget,
+      status: j.containsKey('status') ? _text(j, 'status') : 'active',
+      checkins: rawCheckins.cast<String>(),
+    );
+  }
+
+  TodoHabit copyWith({
+    String? title,
+    String? note,
+    String? color,
+    String? frequency,
+    int? weeklyTarget,
+    String? status,
+    List<String>? checkins,
+  }) => TodoHabit(
+    id: id,
+    title: title ?? this.title,
+    note: note ?? this.note,
+    color: color ?? this.color,
+    frequency: frequency ?? this.frequency,
+    weeklyTarget: weeklyTarget ?? this.weeklyTarget,
+    status: status ?? this.status,
+    checkins: checkins ?? this.checkins,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'note': note,
+    'color': color,
+    'frequency': frequency,
+    'weeklyTarget': weeklyTarget,
+    'status': status,
+    'checkins': checkins,
+  };
+}
+
 class WorkspaceSettings {
   final bool reduceMotion;
   final int dailyEntertainmentMinutes;
@@ -219,16 +286,19 @@ class Workspace {
   final int revision;
   final List<TodoTask> tasks;
   final List<TodoProject> projects;
+  final List<TodoHabit> habits;
   final WorkspaceSettings settings;
   final Map<String, String> reviewNotes;
   Workspace({
     this.revision = 0,
     List<TodoTask> tasks = const [],
     List<TodoProject> projects = const [],
+    List<TodoHabit> habits = const [],
     this.settings = const WorkspaceSettings(),
     Map<String, String> reviewNotes = const {},
   }) : tasks = List.unmodifiable(tasks),
        projects = List.unmodifiable(projects),
+       habits = List.unmodifiable(habits),
        reviewNotes = Map.unmodifiable(reviewNotes);
   factory Workspace.empty() => Workspace();
   factory Workspace.fromJson(Object? value) {
@@ -240,6 +310,10 @@ class Workspace {
         j['projects'] is! List) {
       throw const FormatException('本地工作区版本或格式无法读取，未覆盖原数据');
     }
+    final rawHabits = j['habits'];
+    if (rawHabits != null && rawHabits is! List) {
+      throw const FormatException('本地习惯数据格式无效，未覆盖原数据');
+    }
     final notes = _object(j['reviewNotes'] ?? <String, dynamic>{});
     if (notes.entries.any((e) => !validDay(e.key) || e.value is! String)) {
       throw const FormatException('每日回顾格式无效');
@@ -249,6 +323,9 @@ class Workspace {
       revision: j['revision'] as int,
       tasks: (j['tasks'] as List).map(TodoTask.fromJson).toList(),
       projects: (j['projects'] as List).map(TodoProject.fromJson).toList(),
+      habits: rawHabits == null
+          ? const []
+          : (rawHabits as List).map(TodoHabit.fromJson).toList(),
       settings: WorkspaceSettings.fromJson(j['settings']),
     );
     validateWorkspace(workspace);
@@ -257,16 +334,19 @@ class Workspace {
   TodoTask? task(String id) => tasks.where((t) => t.id == id).firstOrNull;
   TodoProject? project(String? id) =>
       projects.where((p) => p.id == id).firstOrNull;
+  TodoHabit? habit(String? id) => habits.where((h) => h.id == id).firstOrNull;
   Workspace copyWith({
     int? revision,
     List<TodoTask>? tasks,
     List<TodoProject>? projects,
+    List<TodoHabit>? habits,
     WorkspaceSettings? settings,
     Map<String, String>? reviewNotes,
   }) => Workspace(
     revision: revision ?? this.revision,
     tasks: tasks ?? this.tasks,
     projects: projects ?? this.projects,
+    habits: habits ?? this.habits,
     reviewNotes: reviewNotes ?? this.reviewNotes,
     settings: settings ?? this.settings,
   );
@@ -275,6 +355,7 @@ class Workspace {
     'revision': revision,
     'projects': projects.map((p) => p.toJson()).toList(),
     'tasks': tasks.map((t) => t.toJson()).toList(),
+    if (habits.isNotEmpty) 'habits': habits.map((h) => h.toJson()).toList(),
     'settings': settings.toJson(),
     if (reviewNotes.isNotEmpty) 'reviewNotes': reviewNotes,
   };
@@ -321,11 +402,44 @@ void validateTask(TodoTask task) {
   }
 }
 
+void validateHabit(TodoHabit habit) {
+  if (habit.id.isEmpty || habit.title.trim().isEmpty) {
+    throw const FormatException('请填写习惯标题');
+  }
+  if (habit.title.trim().length > 100) {
+    throw const FormatException('习惯标题过长');
+  }
+  if (habit.note.length > 500) {
+    throw const FormatException('习惯备注过长');
+  }
+  if (!['ocean', 'amber', 'terracotta', 'sage', 'lavender'].contains(habit.color) ||
+      !['daily', 'weekdays', 'weekly'].contains(habit.frequency) ||
+      !['active', 'paused', 'archived'].contains(habit.status)) {
+    throw const FormatException('习惯配置无效');
+  }
+  if (habit.weeklyTarget < 1 || habit.weeklyTarget > 7) {
+    throw const FormatException('每周目标天数须在 1 到 7 之间');
+  }
+  if (habit.checkins.length > 4000) {
+    throw const FormatException('习惯打卡记录数量超出限制');
+  }
+  final seen = <String>{};
+  for (final day in habit.checkins) {
+    if (!validDay(day) || !seen.add(day)) {
+      throw const FormatException('习惯打卡日期无效或重复');
+    }
+  }
+}
+
 void validateWorkspace(Workspace state) {
   if (state.revision < 0 ||
       state.tasks.map((t) => t.id).toSet().length != state.tasks.length ||
-      state.projects.map((p) => p.id).toSet().length != state.projects.length)
+      state.projects.map((p) => p.id).toSet().length != state.projects.length ||
+      state.habits.map((h) => h.id).toSet().length != state.habits.length)
     throw const FormatException('本地数据存在重复ID或无效版本');
+  for (final habit in state.habits) {
+    validateHabit(habit);
+  }
   for (final project in state.projects) {
     if (project.id.isEmpty ||
         project.title.trim().isEmpty ||

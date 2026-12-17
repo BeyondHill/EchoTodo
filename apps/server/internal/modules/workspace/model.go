@@ -11,6 +11,7 @@ type Snapshot struct {
 type RecordVersions struct {
 	Projects map[string]uint64 `json:"projects"`
 	Tasks    map[string]uint64 `json:"tasks"`
+	Habits   map[string]uint64 `json:"habits"`
 	Settings uint64            `json:"settings"`
 }
 
@@ -24,6 +25,11 @@ type TaskChange struct {
 	ExpectedVersion uint64 `json:"expectedVersion"`
 	Value           *Task  `json:"value"`
 }
+type HabitChange struct {
+	ID              string `json:"id"`
+	ExpectedVersion uint64 `json:"expectedVersion"`
+	Value           *Habit `json:"value"`
+}
 type SettingsChange struct {
 	ExpectedVersion uint64   `json:"expectedVersion"`
 	Value           Settings `json:"value"`
@@ -31,6 +37,7 @@ type SettingsChange struct {
 type ChangeSet struct {
 	Projects               []ProjectChange `json:"projects"`
 	Tasks                  []TaskChange    `json:"tasks"`
+	Habits                 []HabitChange   `json:"habits,omitempty"`
 	Settings               *SettingsChange `json:"settings,omitempty"`
 	ExpectedServerRevision *uint64         `json:"expectedServerRevision,omitempty"`
 }
@@ -39,7 +46,19 @@ type Workspace struct {
 	SchemaVersion int       `json:"schemaVersion"`
 	Projects      []Project `json:"projects"`
 	Tasks         []Task    `json:"tasks"`
+	Habits        []Habit   `json:"habits"`
 	Settings      Settings  `json:"settings"`
+}
+
+type Habit struct {
+	ID           string   `json:"id"`
+	Title        string   `json:"title"`
+	Note         string   `json:"note"`
+	Color        string   `json:"color"`
+	Frequency    string   `json:"frequency"`
+	WeeklyTarget int      `json:"weeklyTarget"`
+	Status       string   `json:"status"`
+	Checkins     []string `json:"checkins"`
 }
 
 type Settings struct {

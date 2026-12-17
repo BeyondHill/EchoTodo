@@ -354,6 +354,33 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(month.byCategory.first { $0.category == .work }?.count, 2)
         XCTAssertEqual(month.byCategory.first { $0.category == .study }?.count, 1)
     }
+
+    func testHabitRulesCheckinMilestonesAndCloudChanges() throws {
+        var ws = Workspace()
+        let habit = TodoHabit(id: "h-water", title: "早起喝温水", color: .sage, frequency: .weekly, weeklyTarget: 5)
+        ws = try HabitRules.upserting(habit, in: ws)
+        for day in 1...7 {
+            ws = try HabitRules.togglingCheckin(
+                habitID: "h-water",
+                on: String(format: "2026-12-%02d", day),
+                in: ws
+            )
+        }
+        XCTAssertEqual(ws.habits.first?.checkins.count, 7)
+        XCTAssertEqual(HabitRules.dailySummary(in: ws, on: "2026-12-07"), DailyHabitSummary(checked: 1, total: 1))
+
+        let milestones = EchoAnalytics.milestones(in: ws)
+        XCTAssertEqual(milestones.count, 1)
+        XCTAssertEqual(milestones[0].kind, .habit)
+        XCTAssertEqual(milestones[0].achievedOn, "2026-12-07")
+
+        let toggledBack = try HabitRules.togglingCheckin(habitID: "h-water", on: "2026-12-07", in: ws)
+        let versions = RecordVersions(projects: [:], tasks: [:], habits: ["h-water": 2], settings: 1)
+        let changes = try CloudChangesBuilder.build(current: ws, candidate: toggledBack, recordVersions: versions)
+        XCTAssertEqual(changes.habits.count, 1)
+        XCTAssertEqual(changes.habits[0].expectedVersion, 2)
+        XCTAssertEqual(changes.habits[0].value?.checkins.count, 6)
+    }
 }
 
 private struct RefusingWrites: WorkspacePersistence {

@@ -20,6 +20,7 @@ struct EchoesView: View {
         let monthly = EchoAnalytics.monthlySummary(in: store.workspace, monthDay: today)
         let milestones = EchoAnalytics.milestones(in: store.workspace)
         let dayCompleted = EchoAnalytics.completedTasks(in: store.workspace, on: activeDay)
+        let habitSummary = HabitRules.dailySummary(in: store.workspace, on: activeDay)
 
         NavigationStack {
             List {
@@ -44,9 +45,12 @@ struct EchoesView: View {
                         }
 
                         if span == .week {
-                            HStack(spacing: 16) {
+                            HStack(spacing: 12) {
                                 statTile(title: "近 7 天完成", value: "\(weekly.totalCompleted) 件")
                                 statTile(title: "有推进的天数", value: "\(weekly.activeDays) / 7 天")
+                                if habitSummary.total > 0 {
+                                    statTile(title: "当天打卡", value: "\(habitSummary.checked)/\(habitSummary.total)")
+                                }
                             }
 
                             HStack(alignment: .bottom, spacing: 6) {
@@ -157,7 +161,7 @@ struct EchoesView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("念念不忘，必有回响")
                                 .font(.subheadline.weight(.semibold))
-                            Text("完成一个跨天总任务或项目后，这里会为你留下温暖的成果纪念。")
+                            Text("完成一个跨天总任务、项目，或累计打卡达到 7 / 21 / 50 / 100 天后，这里会为你留下温暖的成果纪念。")
                                 .font(.footnote)
                                 .foregroundStyle(NotebookTheme.pencil)
                         }
@@ -170,6 +174,8 @@ struct EchoesView: View {
                                 } label: {
                                     milestoneRow(item)
                                 }
+                            } else if item.kind == .habit {
+                                milestoneRow(item)
                             } else {
                                 Button {
                                     if let task = store.workspace.tasks.first(where: { $0.id == item.id }) {
@@ -205,19 +211,21 @@ struct EchoesView: View {
     }
 
     private func milestoneRow(_ item: EchoMilestone) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let badgeColor: Color = {
+            switch item.kind {
+            case .project: return NotebookTheme.accent
+            case .stage: return .orange
+            case .habit: return HabitColor.sage.swiftUIColor
+            }
+        }()
+        return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(item.kind.badge)
                     .font(.caption2.weight(.semibold))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 2)
-                    .background(
-                        item.kind == .project
-                            ? NotebookTheme.accent.opacity(0.14)
-                            : Color.orange.opacity(0.16),
-                        in: Capsule()
-                    )
-                    .foregroundStyle(item.kind == .project ? NotebookTheme.accent : Color.orange)
+                    .background(badgeColor.opacity(0.15), in: Capsule())
+                    .foregroundStyle(badgeColor)
                 Spacer()
                 Text(item.achievedOn.isEmpty ? "已达成" : item.achievedOn)
                     .font(.caption.monospacedDigit())
@@ -234,6 +242,11 @@ struct EchoesView: View {
     }
 
     private func milestoneMeta(_ item: EchoMilestone) -> String {
+        if item.kind == .habit {
+            var parts = ["累计打卡 \(item.completedCount) 天"]
+            if let span = item.spanDays { parts.append("跨越 \(span) 天") }
+            return parts.joined(separator: " · ")
+        }
         var parts = ["完成 \(item.completedCount) 件事项"]
         if let span = item.spanDays { parts.append("历时 \(span) 天") }
         if item.kind == .stage, let projectTitle = item.projectTitle {

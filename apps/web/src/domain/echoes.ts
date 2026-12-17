@@ -1,11 +1,12 @@
 import type { Task, TaskCategory, Workspace } from './model.ts';
 import type { FocusRecord } from './pomodoro.ts';
+import { HABIT_MILESTONE_THRESHOLDS } from './habits.ts';
 import { shiftDay } from './planner.ts';
 import { localDate } from './views.ts';
 
 export interface EchoMilestone {
   id: string;
-  kind: 'project' | 'stage';
+  kind: 'project' | 'stage' | 'habit';
   title: string;
   projectId: string | null;
   projectTitle: string | null;
@@ -138,9 +139,30 @@ export function echoMilestones(state: Workspace): EchoMilestone[] {
     });
   }
 
+  for (const habit of state.habits ?? []) {
+    const days = [...habit.checkins].sort();
+    for (const threshold of HABIT_MILESTONE_THRESHOLDS) {
+      if (days.length < threshold) break;
+      const achievedOn = days[threshold - 1]!;
+      milestones.push({
+        id: `habit:${habit.id}:${threshold}`,
+        kind: 'habit',
+        title: `${habit.title} · 累计 ${threshold} 天`,
+        projectId: null,
+        projectTitle: null,
+        achievedOn,
+        completedCount: threshold,
+        spanDays: spanBetween(days[0]!, achievedOn),
+      });
+    }
+  }
+
   return milestones.sort((a, b) => {
     if (a.achievedOn !== b.achievedOn) return b.achievedOn.localeCompare(a.achievedOn);
-    if (a.kind !== b.kind) return a.kind === 'project' ? -1 : 1;
+    if (a.kind !== b.kind) {
+      const rank = { project: 0, stage: 1, habit: 2 };
+      return rank[a.kind] - rank[b.kind];
+    }
     return a.title.localeCompare(b.title, 'zh-CN');
   });
 }

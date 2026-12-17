@@ -43,6 +43,52 @@ enum ProjectBuilding: String, Codable, CaseIterable {
     }
 }
 
+enum HabitColor: String, Codable, CaseIterable {
+    case ocean, amber, terracotta, sage, lavender
+    var label: String {
+        switch self {
+        case .ocean: return "海盐蓝"
+        case .amber: return "暖琥珀"
+        case .terracotta: return "陶土橘"
+        case .sage: return "鼠尾草绿"
+        case .lavender: return "丁香紫"
+        }
+    }
+}
+
+enum HabitFrequency: String, Codable, CaseIterable {
+    case daily, weekdays, weekly
+    var label: String {
+        switch self {
+        case .daily: return "每天"
+        case .weekdays: return "工作日"
+        case .weekly: return "每周自选"
+        }
+    }
+}
+
+enum HabitStatus: String, Codable, CaseIterable {
+    case active, paused, archived
+    var label: String {
+        switch self {
+        case .active: return "进行中"
+        case .paused: return "暂歇"
+        case .archived: return "已归档"
+        }
+    }
+}
+
+struct TodoHabit: Codable, Equatable, Identifiable {
+    var id = UUID().uuidString.lowercased()
+    var title: String
+    var note = ""
+    var color: HabitColor = .ocean
+    var frequency: HabitFrequency = .daily
+    var weeklyTarget = 3
+    var status: HabitStatus = .active
+    var checkins: [String] = []
+}
+
 struct TodoProject: Codable, Equatable, Identifiable {
     var id = UUID().uuidString.lowercased()
     var title: String
@@ -81,7 +127,38 @@ struct Workspace: Codable, Equatable {
     var revision = 0
     var projects: [TodoProject] = []
     var tasks: [TodoTask] = []
+    var habits: [TodoHabit] = []
     var settings = WorkspaceSettings()
+
+    init(
+        schemaVersion: Int = 1,
+        revision: Int = 0,
+        projects: [TodoProject] = [],
+        tasks: [TodoTask] = [],
+        habits: [TodoHabit] = [],
+        settings: WorkspaceSettings = WorkspaceSettings()
+    ) {
+        self.schemaVersion = schemaVersion
+        self.revision = revision
+        self.projects = projects
+        self.tasks = tasks
+        self.habits = habits
+        self.settings = settings
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, revision, projects, tasks, habits, settings
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
+        self.revision = try container.decodeIfPresent(Int.self, forKey: .revision) ?? 0
+        self.projects = try container.decodeIfPresent([TodoProject].self, forKey: .projects) ?? []
+        self.tasks = try container.decodeIfPresent([TodoTask].self, forKey: .tasks) ?? []
+        self.habits = try container.decodeIfPresent([TodoHabit].self, forKey: .habits) ?? []
+        self.settings = try container.decodeIfPresent(WorkspaceSettings.self, forKey: .settings) ?? WorkspaceSettings()
+    }
 }
 
 enum WorkspaceError: LocalizedError {

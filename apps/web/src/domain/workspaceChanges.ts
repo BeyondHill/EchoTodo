@@ -1,4 +1,4 @@
-import type { Project, Task, Workspace } from './model.ts';
+import type { Habit, Project, Task, Workspace } from './model.ts';
 import { readRecordVersions, toServerWorkspace } from './serverWorkspace.ts';
 import type { RecordVersions, ServerWorkspace } from './serverWorkspace.ts';
 
@@ -6,6 +6,7 @@ export interface RecordChange<T> {id:string;expectedVersion:number;value:T|null}
 export interface WorkspaceChanges {
   projects:RecordChange<Project>[];
   tasks:RecordChange<Task>[];
+  habits?:RecordChange<Habit>[];
   settings?:{expectedVersion:number;value:ServerWorkspace['settings']};
   expectedServerRevision?:number;
 }
@@ -32,6 +33,8 @@ export function buildWorkspaceChanges(current:Workspace,candidate:Workspace,reco
   const before=toServerWorkspace(current);const after=toServerWorkspace(candidate);
   const versions=readRecordVersions(recordVersions,before);
   const result:WorkspaceChanges={projects:differences(before.projects,after.projects,versions.projects),tasks:differences(before.tasks,after.tasks,versions.tasks)};
+  const habitChanges=differences(before.habits ?? [],after.habits ?? [],versions.habits ?? {});
+  if(habitChanges.length)result.habits=habitChanges;
   if(JSON.stringify(before.settings)!==JSON.stringify(after.settings))result.settings={expectedVersion:writableVersion(versions.settings),value:after.settings};
   if(expectedServerRevision!==undefined)result.expectedServerRevision=writableVersion(expectedServerRevision);
   return result;

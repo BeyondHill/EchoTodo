@@ -2,6 +2,7 @@
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { dailyReview, shiftDay } from '../domain/planner.ts';
+import { dailyHabitSummary } from '../domain/habits.ts';
 import { echoMilestones, monthlyEchoSummary, weeklyEchoTrend } from '../domain/echoes.ts';
 import type { EchoMilestone } from '../domain/echoes.ts';
 import type { Task } from '../domain/model.ts';
@@ -20,6 +21,7 @@ const trendSpan=ref<'week'|'month'>('week');
 const day=computed(()=>selected.value || focus.today);
 const next=computed(()=>shiftDay(day.value,1));
 const review=computed(()=>dailyReview(store.state.tasks,day.value));
+const habitSummary=computed(()=>dailyHabitSummary(store.state,day.value));
 const summary=computed(()=>focusSummary(focus.state.records,day.value));
 const focusRecords=computed(()=>focus.ready && !focus.error ? focus.state.records : []);
 const weekly=computed(()=>weeklyEchoTrend(store.state.tasks,focusRecords.value,day.value));
@@ -36,8 +38,12 @@ const adding=ref(false);
 function close() {editing.value=undefined;adding.value=false;}
 function selectTrendDay(targetDay:string) {selected.value=targetDay===focus.today?'':targetDay;}
 function openMilestone(item:EchoMilestone) {
+  if(item.kind==='habit') {
+    void router.push('/habits');
+    return;
+  }
   if(item.kind==='project' && item.projectId) {
-    void router.push({name:'project',params:{id:item.projectId}});
+    void router.push(`/projects/${encodeURIComponent(item.projectId)}`);
     return;
   }
   const found=store.state.tasks.find(t=>t.id===item.id);
@@ -75,6 +81,7 @@ function saveNote() {
     <div class="review-stats">
       <div><small>实际完成</small><span><b>{{review.completed.length}}</b> 件</span></div>
       <div><small>计划中待办</small><span><b>{{review.pending.length}}</b> 件</span></div>
+      <div v-if="habitSummary.total"><small>当天打卡</small><span><b>{{habitSummary.checked}}</b> / {{habitSummary.total}} 项</span></div>
       <div><small>本机专注</small><span v-if="focus.ready && !focus.error"><b>{{summary.minutes}}</b> 分钟 · {{summary.rounds}} 轮</span><span v-else>—</span></div>
     </div>
     <div class="review-body">
@@ -163,7 +170,7 @@ function saveNote() {
     <section class="echo-panel" aria-labelledby="echo-milestones-heading">
       <header class="echo-panel-head">
         <div>
-          <p class="eyebrow">项目与阶段成果</p>
+          <p class="eyebrow">项目、阶段与习惯成果</p>
           <h2 id="echo-milestones-heading">回响纪念册 <small>{{milestones.length}}</small></h2>
         </div>
       </header>
@@ -176,18 +183,24 @@ function saveNote() {
           @click="openMilestone(item)"
         >
           <div class="echo-milestone-top">
-            <span class="echo-badge" :class="item.kind">{{item.kind==='project'?'项目回响':'阶段回响'}}</span>
+            <span class="echo-badge" :class="item.kind">{{item.kind==='project'?'项目回响':item.kind==='habit'?'习惯回响':'阶段回响'}}</span>
             <small>{{item.achievedOn || '已达成'}}</small>
           </div>
           <strong>{{item.title}}</strong>
           <p class="muted">
-            完成 {{item.completedCount}} 件事项
-            <template v-if="item.spanDays"> · 历时 {{item.spanDays}} 天</template>
-            <template v-if="item.kind==='stage' && item.projectTitle"> · {{item.projectTitle}}</template>
+            <template v-if="item.kind==='habit'">
+              累计打卡 {{item.completedCount}} 天
+              <template v-if="item.spanDays"> · 跨越 {{item.spanDays}} 天</template>
+            </template>
+            <template v-else>
+              完成 {{item.completedCount}} 件事项
+              <template v-if="item.spanDays"> · 历时 {{item.spanDays}} 天</template>
+              <template v-if="item.kind==='stage' && item.projectTitle"> · {{item.projectTitle}}</template>
+            </template>
           </p>
         </button>
       </div>
-      <p v-else class="muted">念念不忘，必有回响。完成一个跨天总任务或项目后，这里会为你留下温暖的成果纪念。</p>
+      <p v-else class="muted">念念不忘，必有回响。完成一个跨天总任务、项目，或累计打卡达到 7 / 21 / 50 / 100 天后，这里会为你留下温暖的成果纪念。</p>
     </section>
 
     <TaskForm v-if="adding || editing" :task="editing" :scheduled-on="next" :projects="store.state.projects" @close="close" @saved="close"/>
@@ -227,6 +240,7 @@ function saveNote() {
 .echo-milestone-top small{color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
 .echo-badge{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:600}
 .echo-badge.stage{background:color-mix(in srgb,#ba862d 15%,transparent);color:color-mix(in srgb,#ba862d 75%,var(--ink))}
+.echo-badge.habit{background:color-mix(in srgb,#4d7c60 15%,transparent);color:color-mix(in srgb,#4d7c60 80%,var(--ink))}
 .echo-milestone-card strong{font-size:15px;line-height:1.4}
 .echo-milestone-card p{margin:0;font-size:12px}
 </style>

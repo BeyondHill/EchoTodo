@@ -51,6 +51,7 @@ const navigation:Link[]=[
   {path:'/done',icon:'done',label:'已完成'},
 ];
 const tools:Link[]=[
+  {path:'/habits',icon:'done',label:'打卡'},
   {path:'/focus',icon:'focus',label:'番茄钟'},
   {path:'/review',icon:'review',label:'每日回顾'},
 ];

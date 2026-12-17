@@ -1,6 +1,6 @@
-import type { Workspace, Task, Project } from './model.ts';
+import type { Workspace, Task, Project, Habit } from './model.ts';
 export type ServerWorkspace = Omit<Workspace,'revision'>;
-export interface RecordVersions {projects:Record<string,number>;tasks:Record<string,number>;settings:number}
+export interface RecordVersions {projects:Record<string,number>;tasks:Record<string,number>;habits?:Record<string,number>;settings:number}
 // Older exported backups have no record versions and remain readable, but cannot authorize writes.
 export interface ServerSnapshot { serverRevision:number; workspace:ServerWorkspace;recordVersions?:RecordVersions }
 
@@ -33,10 +33,11 @@ function instant(value:unknown,path:string):string|null {
   return result;
 }
 export function readServerWorkspace(value:unknown):ServerWorkspace {
-  const raw=object(value,['schemaVersion','projects','tasks','settings'],'workspace');
+  const raw=object(value,['schemaVersion','projects','tasks','habits','settings'],'workspace');
   if(raw.schemaVersion!==1)invalid('schemaVersion');
   if(!Array.isArray(raw.projects) || raw.projects.length>1000)invalid('projects');
   if(!Array.isArray(raw.tasks) || raw.tasks.length>5000)invalid('tasks');
+  if(raw.habits!==undefined && (!Array.isArray(raw.habits) || raw.habits.length>200))invalid('habits');
   const settings=object(raw.settings,['reduceMotion','dailyEntertainmentMinutes'],'settings');
   if(!Number.isInteger(settings.dailyEntertainmentMinutes) || Number(settings.dailyEntertainmentMinutes)<0 || Number(settings.dailyEntertainmentMinutes)>720)invalid('settings.dailyEntertainmentMinutes');
   const projects=raw.projects.map((value,index):Project=>{
@@ -49,8 +50,30 @@ export function readServerWorkspace(value:unknown):ServerWorkspace {
     const t=object(value,['id','title','description','nextStep','kind','status','important','urgent','category','projectId','parentId','scheduledOn','startOn','dueOn','reminderAt','completedAt'],path);
     return {id:text(t.id,128,`${path}.id`,true),title:text(t.title,200,`${path}.title`,true),description:text(t.description,10000,`${path}.description`),nextStep:text(t.nextStep,1000,`${path}.nextStep`),kind:choice(t.kind,['task','stage'],`${path}.kind`) as Task['kind'],status:choice(t.status,['todo','doing','done'],`${path}.status`) as Task['status'],important:flag(t.important,`${path}.important`),urgent:flag(t.urgent,`${path}.urgent`),category:choice(t.category,['work','study','life','entertainment'],`${path}.category`) as Task['category'],projectId:nullable(t.projectId,`${path}.projectId`),parentId:nullable(t.parentId,`${path}.parentId`),scheduledOn:day(t.scheduledOn,`${path}.scheduledOn`),startOn:day(t.startOn,`${path}.startOn`),dueOn:day(t.dueOn,`${path}.dueOn`),reminderAt:instant(t.reminderAt,`${path}.reminderAt`),completedAt:instant(t.completedAt,`${path}.completedAt`)};
   });
-  const projectMap=new Map(projects.map(p=>[p.id,p]));const taskMap=new Map(tasks.map(t=>[t.id,t]));
-  if(projectMap.size!==projects.length || taskMap.size!==tasks.length)invalid('重复 ID');
+  const habits=(raw.habits ?? []).map((value,index):Habit=>{
+    const path=`habits[${index}]`;
+    const h=object(value,['id','title','note','color','frequency','weeklyTarget','status','checkins'],path);
+    if(!Number.isInteger(h.weeklyTarget) || Number(h.weeklyTarget)<1 || Number(h.weeklyTarget)>7)invalid(`${path}.weeklyTarget`);
+    if(!Array.isArray(h.checkins) || h.checkins.length>4000)invalid(`${path}.checkins`);
+    const seen=new Set<string>();
+    const checkins=h.checkins.map((entry,cIdx)=>{
+      if(typeof entry!=='string' || !validDay(entry) || seen.has(entry))invalid(`${path}.checkins[${cIdx}]`);
+      seen.add(entry);
+      return entry;
+    }).sort();
+    return {
+      id:text(h.id,128,`${path}.id`,true),
+      title:text(h.title,100,`${path}.title`,true),
+      note:text(h.note,500,`${path}.note`),
+      color:choice(h.color,['ocean','amber','terracotta','sage','lavender'],`${path}.color`) as Habit['color'],
+      frequency:choice(h.frequency,['daily','weekdays','weekly'],`${path}.frequency`) as Habit['frequency'],
+      weeklyTarget:h.weeklyTarget as number,
+      status:choice(h.status,['active','paused','archived'],`${path}.status`) as Habit['status'],
+      checkins,
+    };
+  });
+  const projectMap=new Map(projects.map(p=>[p.id,p]));const taskMap=new Map(tasks.map(t=>[t.id,t]));const habitMap=new Map(habits.map(h=>[h.id,h]));
+  if(projectMap.size!==projects.length || taskMap.size!==tasks.length || habitMap.size!==habits.length)invalid('重复 ID');
   const children=new Map<string,Task[]>();
   for(const task of tasks) {
     if(task.startOn && task.dueOn && task.startOn>task.dueOn)invalid(`${task.id}.dueOn`);
@@ -69,10 +92,10 @@ export function readServerWorkspace(value:unknown):ServerWorkspace {
     const expected=items.every(t=>t.status==='done')?'done':items.some(t=>t.status!=='todo')?'doing':'todo';
     if(taskMap.get(id)!.status!==expected)invalid(`${id}.status`);
   }
-  return {schemaVersion:1,projects,tasks,settings:{reduceMotion:flag(settings.reduceMotion,'settings.reduceMotion'),dailyEntertainmentMinutes:settings.dailyEntertainmentMinutes as number}};
+  return {schemaVersion:1,projects,tasks,habits,settings:{reduceMotion:flag(settings.reduceMotion,'settings.reduceMotion'),dailyEntertainmentMinutes:settings.dailyEntertainmentMinutes as number}};
 }
 export function toServerWorkspace(state:Workspace):ServerWorkspace {
-  return readServerWorkspace({schemaVersion:state.schemaVersion,projects:state.projects,tasks:state.tasks.map(task=>({...task,urgent:task.urgent ?? false})),settings:state.settings});
+  return readServerWorkspace({schemaVersion:state.schemaVersion,projects:state.projects,tasks:state.tasks.map(task=>({...task,urgent:task.urgent ?? false})),habits:state.habits ?? [],settings:state.settings});
 }
 export function readServerSnapshot(value:unknown):ServerSnapshot {
   const raw=object(value,['serverRevision','workspace','recordVersions'],'snapshot');
@@ -82,7 +105,7 @@ export function readServerSnapshot(value:unknown):ServerSnapshot {
   return {serverRevision,workspace,...(Object.hasOwn(raw,'recordVersions')?{recordVersions:readRecordVersions(raw.recordVersions,workspace,serverRevision)}:{})};
 }
 export function readRecordVersions(value:unknown,workspace:ServerWorkspace,serverRevision?:number):RecordVersions {
-  const raw=object(value,['projects','tasks','settings'],'recordVersions');
+  const raw=object(value,['projects','tasks','habits','settings'],'recordVersions');
   function versions(value:unknown,records:{id:string}[],path:string):Record<string,number> {
     if(!value || typeof value!=='object' || Array.isArray(value))invalid(path);
     const entries=Object.entries(value);
@@ -96,8 +119,10 @@ export function readRecordVersions(value:unknown,workspace:ServerWorkspace,serve
   }
   const projects=versions(raw.projects,workspace.projects,'recordVersions.projects');
   const tasks=versions(raw.tasks,workspace.tasks,'recordVersions.tasks');
+  const workspaceHabits=workspace.habits ?? [];
+  const habits=raw.habits!==undefined ? versions(raw.habits,workspaceHabits,'recordVersions.habits') : (workspaceHabits.length ? invalid('recordVersions.habits 缺少记录版本') : {});
   if(!Number.isSafeInteger(raw.settings) || Number(raw.settings)<0)invalid('recordVersions.settings');
-  if(serverRevision===0 && (workspace.projects.length || workspace.tasks.length || Object.keys(projects).length || Object.keys(tasks).length || raw.settings!==0))invalid('recordVersions 未初始化版本');
+  if(serverRevision===0 && (workspace.projects.length || workspace.tasks.length || workspaceHabits.length || Object.keys(projects).length || Object.keys(tasks).length || Object.keys(habits).length || raw.settings!==0))invalid('recordVersions 未初始化版本');
   if(serverRevision!==undefined && serverRevision>0 && raw.settings===0)invalid('recordVersions.settings');
-  return {projects,tasks,settings:raw.settings as number};
+  return {projects,tasks,...(raw.habits!==undefined?{habits}:{}),settings:raw.settings as number};
 }

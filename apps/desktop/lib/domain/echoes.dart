@@ -1,10 +1,11 @@
 import 'focus.dart';
+import 'habits.dart';
 import 'models.dart';
 import 'planner.dart';
 
 class EchoMilestone {
   final String id;
-  final String kind; // 'project' | 'stage'
+  final String kind; // 'project' | 'stage' | 'habit'
   final String title;
   final String? projectId;
   final String? projectTitle;
@@ -198,10 +199,31 @@ List<EchoMilestone> echoMilestones(Workspace state) {
     );
   }
 
+  for (final habit in state.habits) {
+    final days = [...habit.checkins]..sort();
+    for (final threshold in habitMilestoneThresholds) {
+      if (days.length < threshold) break;
+      final achievedOn = days[threshold - 1];
+      milestones.add(
+        EchoMilestone(
+          id: 'habit:${habit.id}:$threshold',
+          kind: 'habit',
+          title: '${habit.title} · 累计 $threshold 天',
+          achievedOn: achievedOn,
+          completedCount: threshold,
+          spanDays: _spanBetween(days.first, achievedOn),
+        ),
+      );
+    }
+  }
+
   milestones.sort((a, b) {
     final byDate = b.achievedOn.compareTo(a.achievedOn);
     if (byDate != 0) return byDate;
-    if (a.kind != b.kind) return a.kind == 'project' ? -1 : 1;
+    if (a.kind != b.kind) {
+      const rank = {'project': 0, 'stage': 1, 'habit': 2};
+      return (rank[a.kind] ?? 3).compareTo(rank[b.kind] ?? 3);
+    }
     return a.title.compareTo(b.title);
   });
   return milestones;

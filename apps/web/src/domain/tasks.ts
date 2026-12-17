@@ -2,7 +2,7 @@ import type { Project, Task, Workspace } from './model.ts';
 import { isTaskCategory } from './activity.ts';
 
 export function emptyWorkspace(): Workspace {
-  return {schemaVersion:1,revision:0,projects:[],tasks:[],settings:{reduceMotion:false,dailyEntertainmentMinutes:90}};
+  return {schemaVersion:1,revision:0,projects:[],tasks:[],habits:[],settings:{reduceMotion:false,dailyEntertainmentMinutes:90}};
 }
 function validateTask(task: Task) {
   if (!task.title.trim()) throw new Error('请填写任务标题');

@@ -29,6 +29,7 @@ function readSnapshot(value: unknown): Workspace {
   return {
     ...state,
     tasks:state.tasks.map(task=>({...task,category:categories.has(task.category)?task.category:'work'})),
+    habits:Array.isArray(state.habits)?state.habits:[],
     settings:{...state.settings,dailyEntertainmentMinutes:Number.isInteger(budget) && budget>=0 && budget<=720 ? budget : 90},
   };
 }

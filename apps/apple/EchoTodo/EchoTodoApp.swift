@@ -15,6 +15,8 @@ struct EchoTodoApp: App {
                             .tabItem { Label("今天", systemImage: "sun.max") }
                         TasksView()
                             .tabItem { Label("任务", systemImage: "checklist") }
+                        HabitsView()
+                            .tabItem { Label("打卡", systemImage: "checkmark.seal") }
                         ProjectsView()
                             .tabItem { Label("项目", systemImage: "folder") }
                         EchoesView()

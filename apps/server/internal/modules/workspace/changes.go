@@ -4,18 +4,19 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"sort"
 	"time"
 )
 
 func EmptySnapshot() Snapshot {
-	return Snapshot{Workspace: EmptyWorkspace(), RecordVersions: RecordVersions{Projects: map[string]uint64{}, Tasks: map[string]uint64{}}}
+	return Snapshot{Workspace: EmptyWorkspace(), RecordVersions: RecordVersions{Projects: map[string]uint64{}, Tasks: map[string]uint64{}, Habits: map[string]uint64{}}}
 }
 
 func ValidateChanges(changes ChangeSet) error {
 	if changes.Projects == nil || changes.Tasks == nil {
 		return invalid("changes", "required_array")
 	}
-	if len(changes.Projects) > 1000 || len(changes.Tasks) > 5000 {
+	if len(changes.Projects) > 1000 || len(changes.Tasks) > 5000 || len(changes.Habits) > 200 {
 		return invalid("changes", "item_limit")
 	}
 	if changes.ExpectedServerRevision != nil && *changes.ExpectedServerRevision >= MaxServerRevision {
@@ -27,7 +28,7 @@ func ValidateChanges(changes ChangeSet) error {
 		versions []uint64
 		valueIDs []*string
 	}{
-		projectChangeFields(changes.Projects), taskChangeFields(changes.Tasks),
+		projectChangeFields(changes.Projects), taskChangeFields(changes.Tasks), habitChangeFields(changes.Habits),
 	} {
 		seen := map[string]bool{}
 		for i, id := range records.ids {
@@ -86,6 +87,30 @@ func taskChangeFields(changes []TaskChange) changeFields {
 	}
 	return f
 }
+func habitChangeFields(changes []HabitChange) changeFields {
+	f := changeFields{name: "habits"}
+	for _, c := range changes {
+		f.ids = append(f.ids, c.ID)
+		f.versions = append(f.versions, c.ExpectedVersion)
+		var id *string
+		if c.Value != nil {
+			id = &c.Value.ID
+		}
+		f.valueIDs = append(f.valueIDs, id)
+	}
+	return f
+}
+
+func normalizeHabit(h Habit) Habit {
+	if h.Checkins == nil {
+		h.Checkins = []string{}
+	} else {
+		copied := append([]string(nil), h.Checkins...)
+		sort.Strings(copied)
+		h.Checkins = copied
+	}
+	return h
+}
 
 // MergeChanges operates on an isolated candidate. Versions include tombstones,
 // so restoring a deleted ID requires the version observed after deletion.
@@ -109,6 +134,11 @@ func MergeChanges(base Snapshot, changes ChangeSet, now time.Time) (Snapshot, er
 			return Snapshot{}, ErrConflict
 		}
 	}
+	for _, c := range changes.Habits {
+		if base.RecordVersions.Habits[c.ID] != c.ExpectedVersion {
+			return Snapshot{}, ErrConflict
+		}
+	}
 	if changes.Settings != nil && changes.Settings.ExpectedVersion != base.RecordVersions.Settings {
 		return Snapshot{}, ErrConflict
 	}
@@ -125,6 +155,12 @@ func MergeChanges(base Snapshot, changes ChangeSet, now time.Time) (Snapshot, er
 	}
 	if result.RecordVersions.Tasks == nil {
 		result.RecordVersions.Tasks = map[string]uint64{}
+	}
+	if result.RecordVersions.Habits == nil {
+		result.RecordVersions.Habits = map[string]uint64{}
+	}
+	if result.Workspace.Habits == nil {
+		result.Workspace.Habits = []Habit{}
 	}
 	for _, c := range changes.Projects {
 		index := -1
@@ -166,6 +202,30 @@ func MergeChanges(base Snapshot, changes ChangeSet, now time.Time) (Snapshot, er
 			result.Workspace.Tasks[index] = *c.Value
 		} else {
 			result.Workspace.Tasks = append(result.Workspace.Tasks, *c.Value)
+		}
+	}
+	for _, c := range changes.Habits {
+		index := -1
+		for i, habit := range result.Workspace.Habits {
+			if habit.ID == c.ID {
+				index = i
+				break
+			}
+		}
+		if c.Value == nil {
+			if c.ExpectedVersion == 0 {
+				return Snapshot{}, invalid("habits", "missing_record")
+			}
+			if index >= 0 {
+				result.Workspace.Habits = append(result.Workspace.Habits[:index], result.Workspace.Habits[index+1:]...)
+			}
+		} else {
+			normalized := normalizeHabit(*c.Value)
+			if index >= 0 {
+				result.Workspace.Habits[index] = normalized
+			} else {
+				result.Workspace.Habits = append(result.Workspace.Habits, normalized)
+			}
 		}
 	}
 	if changes.Settings != nil {
@@ -213,6 +273,25 @@ func MergeChanges(base Snapshot, changes ChangeSet, now time.Time) (Snapshot, er
 			result.RecordVersions.Tasks[id]++
 		}
 	}
+	oldHabits := map[string]Habit{}
+	newHabits := map[string]Habit{}
+	for _, h := range base.Workspace.Habits {
+		oldHabits[h.ID] = normalizeHabit(h)
+	}
+	for _, h := range result.Workspace.Habits {
+		newHabits[h.ID] = normalizeHabit(h)
+	}
+	for id, value := range newHabits {
+		old, exists := oldHabits[id]
+		if !exists || !reflect.DeepEqual(old, value) {
+			result.RecordVersions.Habits[id]++
+		}
+	}
+	for id := range oldHabits {
+		if _, exists := newHabits[id]; !exists {
+			result.RecordVersions.Habits[id]++
+		}
+	}
 	for _, v := range result.RecordVersions.Tasks {
 		if v > MaxServerRevision {
 			return Snapshot{}, invalid("tasks", "version_limit")
@@ -221,6 +300,11 @@ func MergeChanges(base Snapshot, changes ChangeSet, now time.Time) (Snapshot, er
 	for _, v := range result.RecordVersions.Projects {
 		if v > MaxServerRevision {
 			return Snapshot{}, invalid("projects", "version_limit")
+		}
+	}
+	for _, v := range result.RecordVersions.Habits {
+		if v > MaxServerRevision {
+			return Snapshot{}, invalid("habits", "version_limit")
 		}
 	}
 	if result.RecordVersions.Settings == 0 || base.Workspace.Settings != result.Workspace.Settings {

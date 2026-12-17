@@ -134,6 +134,14 @@ func (r *Records) Import(ctx context.Context, userID, expected uint64, state wor
 
 func importSnapshot(state workspace.Workspace, revision uint64) workspace.Snapshot {
 	s := workspace.EmptySnapshot()
+	if state.Habits == nil {
+		state.Habits = []workspace.Habit{}
+	}
+	for i := range state.Habits {
+		if state.Habits[i].Checkins == nil {
+			state.Habits[i].Checkins = []string{}
+		}
+	}
 	s.Workspace = state
 	s.ServerRevision = revision
 	s.RecordVersions.Settings = 1
@@ -142,6 +150,9 @@ func importSnapshot(state workspace.Workspace, revision uint64) workspace.Snapsh
 	}
 	for _, t := range state.Tasks {
 		s.RecordVersions.Tasks[t.ID] = 1
+	}
+	for _, h := range state.Habits {
+		s.RecordVersions.Habits[h.ID] = 1
 	}
 	return s
 }
@@ -214,6 +225,57 @@ func readRecords(ctx context.Context, tx *sql.Tx, userID uint64) (workspace.Snap
 	if err != nil {
 		return workspace.Snapshot{}, err
 	}
+	rows, err = tx.QueryContext(ctx, `SELECT id,title,note,color,frequency,weekly_target,status,version,deleted_at FROM habits WHERE user_id=? ORDER BY sort_order,id`, userID)
+	if err != nil {
+		return workspace.Snapshot{}, err
+	}
+	habitIndex := map[string]int{}
+	for rows.Next() {
+		var h workspace.Habit
+		var version uint64
+		var deleted sql.NullTime
+		if err = rows.Scan(&h.ID, &h.Title, &h.Note, &h.Color, &h.Frequency, &h.WeeklyTarget, &h.Status, &version, &deleted); err != nil {
+			rows.Close()
+			return workspace.Snapshot{}, err
+		}
+		if version == 0 || version > workspace.MaxServerRevision {
+			rows.Close()
+			return workspace.Snapshot{}, errors.New("invalid stored habit version")
+		}
+		h.Checkins = []string{}
+		s.RecordVersions.Habits[h.ID] = version
+		if !deleted.Valid {
+			habitIndex[h.ID] = len(s.Workspace.Habits)
+			s.Workspace.Habits = append(s.Workspace.Habits, h)
+		}
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return workspace.Snapshot{}, err
+	}
+	if len(habitIndex) > 0 {
+		rows, err = tx.QueryContext(ctx, `SELECT habit_id,day FROM habit_checkins WHERE user_id=? ORDER BY habit_id,day`, userID)
+		if err != nil {
+			return workspace.Snapshot{}, err
+		}
+		for rows.Next() {
+			var habitID string
+			var day time.Time
+			if err = rows.Scan(&habitID, &day); err != nil {
+				rows.Close()
+				return workspace.Snapshot{}, err
+			}
+			if idx, ok := habitIndex[habitID]; ok {
+				s.Workspace.Habits[idx].Checkins = append(s.Workspace.Habits[idx].Checkins, day.Format("2006-01-02"))
+			}
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return workspace.Snapshot{}, err
+		}
+	}
 	if err = workspace.Validate(s.Workspace); err != nil {
 		return workspace.Snapshot{}, fmt.Errorf("invalid stored relational workspace: %v", err)
 	}
@@ -250,11 +312,14 @@ func instantArgument(v *string) any {
 }
 
 func persistRecords(ctx context.Context, tx *sql.Tx, userID uint64, base, candidate workspace.Snapshot, now time.Time, imported bool) error {
-	var projectOrder, taskOrder int64
+	var projectOrder, taskOrder, habitOrder int64
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(sort_order)+1,0) FROM projects WHERE user_id=?`, userID).Scan(&projectOrder); err != nil {
 		return err
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(sort_order)+1,0) FROM tasks WHERE user_id=?`, userID).Scan(&taskOrder); err != nil {
+		return err
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(sort_order)+1,0) FROM habits WHERE user_id=?`, userID).Scan(&habitOrder); err != nil {
 		return err
 	}
 	newProjects := map[string]bool{}
@@ -317,6 +382,33 @@ func persistRecords(ctx context.Context, tx *sql.Tx, userID uint64, base, candid
 		}
 		if err := writeTaskEvents(ctx, tx, userID, id, version, before, after, base.RecordVersions.Tasks[id] != 0, imported, now); err != nil {
 			return err
+		}
+	}
+	newHabits := map[string]bool{}
+	for _, h := range candidate.Workspace.Habits {
+		newHabits[h.ID] = true
+		if candidate.RecordVersions.Habits[h.ID] == base.RecordVersions.Habits[h.ID] {
+			continue
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO habits (user_id,id,title,note,color,frequency,weekly_target,status,version,sort_order,created_at,updated_at,deleted_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NULL) ON DUPLICATE KEY UPDATE title=VALUES(title),note=VALUES(note),color=VALUES(color),frequency=VALUES(frequency),weekly_target=VALUES(weekly_target),status=VALUES(status),version=VALUES(version),updated_at=VALUES(updated_at),deleted_at=NULL`, userID, h.ID, h.Title, h.Note, h.Color, h.Frequency, h.WeeklyTarget, h.Status, candidate.RecordVersions.Habits[h.ID], habitOrder, now, now)
+		if err != nil {
+			return err
+		}
+		habitOrder++
+		if _, err := tx.ExecContext(ctx, `DELETE FROM habit_checkins WHERE user_id=? AND habit_id=?`, userID, h.ID); err != nil {
+			return err
+		}
+		for _, day := range h.Checkins {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO habit_checkins (user_id,habit_id,day,created_at) VALUES (?,?,?,?)`, userID, h.ID, day, now); err != nil {
+				return err
+			}
+		}
+	}
+	for _, h := range base.Workspace.Habits {
+		if !newHabits[h.ID] {
+			if _, err := tx.ExecContext(ctx, `UPDATE habits SET version=?,deleted_at=?,updated_at=? WHERE user_id=? AND id=?`, candidate.RecordVersions.Habits[h.ID], now, now, userID, h.ID); err != nil {
+				return err
+			}
 		}
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE user_settings SET reduce_motion=?,daily_entertainment_minutes=?,version=?,server_revision=?,updated_at=? WHERE user_id=?`, candidate.Workspace.Settings.ReduceMotion, candidate.Workspace.Settings.DailyEntertainmentMinutes, candidate.RecordVersions.Settings, candidate.ServerRevision, now, userID)

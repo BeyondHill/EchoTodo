@@ -46,13 +46,20 @@ func (r SaveRequest) Validate() []response.ValidationDetail {
 	var raw map[string]json.RawMessage
 	_ = json.Unmarshal(r.rawWorkspace, &raw)
 	details = append(details, requiredFields(raw["settings"], "workspace.settings", []string{"reduceMotion", "dailyEntertainmentMinutes"})...)
-	for _, collection := range []struct {
+	collections := []struct {
 		name   string
 		fields []string
 	}{
 		{"projects", []string{"id", "title", "description", "status", "building"}},
 		{"tasks", []string{"id", "title", "description", "nextStep", "kind", "status", "important", "urgent", "category"}},
-	} {
+	}
+	if _, hasHabits := raw["habits"]; hasHabits {
+		collections = append(collections, struct {
+			name   string
+			fields []string
+		}{"habits", []string{"id", "title", "note", "color", "frequency", "weeklyTarget", "status", "checkins"}})
+	}
+	for _, collection := range collections {
 		var records []json.RawMessage
 		_ = json.Unmarshal(raw[collection.name], &records)
 		for i, record := range records {

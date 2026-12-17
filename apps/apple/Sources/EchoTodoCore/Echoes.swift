@@ -3,8 +3,15 @@ import Foundation
 enum EchoMilestoneKind: String, Equatable {
     case project
     case stage
+    case habit
 
-    var badge: String { self == .project ? "项目回响" : "阶段回响" }
+    var badge: String {
+        switch self {
+        case .project: return "项目回响"
+        case .stage: return "阶段回响"
+        case .habit: return "习惯回响"
+        }
+    }
 }
 
 struct EchoMilestone: Equatable, Identifiable {
@@ -123,9 +130,38 @@ enum EchoAnalytics {
             )
         }
 
+        for habit in workspace.habits {
+            let days = habit.checkins.sorted()
+            for threshold in HabitRules.milestoneThresholds {
+                guard days.count >= threshold else { break }
+                let achievedOn = days[threshold - 1]
+                result.append(
+                    EchoMilestone(
+                        id: "habit:\(habit.id):\(threshold)",
+                        kind: .habit,
+                        title: "\(habit.title) · 累计 \(threshold) 天",
+                        projectId: nil,
+                        projectTitle: nil,
+                        achievedOn: achievedOn,
+                        completedCount: threshold,
+                        spanDays: spanDays(from: days.first, to: achievedOn)
+                    )
+                )
+            }
+        }
+
         return result.sorted { lhs, rhs in
             if lhs.achievedOn != rhs.achievedOn { return lhs.achievedOn > rhs.achievedOn }
-            if lhs.kind != rhs.kind { return lhs.kind == .project }
+            if lhs.kind != rhs.kind {
+                let rank: (EchoMilestoneKind) -> Int = { kind in
+                    switch kind {
+                    case .project: return 0
+                    case .stage: return 1
+                    case .habit: return 2
+                    }
+                }
+                return rank(lhs.kind) < rank(rhs.kind)
+            }
             return lhs.title.localizedCompare(rhs.title) == .orderedAscending
         }
     }

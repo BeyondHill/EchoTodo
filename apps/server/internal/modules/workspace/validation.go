@@ -83,6 +83,9 @@ func Validate(state Workspace) error {
 	if len(state.Tasks) > 5000 {
 		return invalid("workspace.tasks", "item_limit")
 	}
+	if len(state.Habits) > 200 {
+		return invalid("workspace.habits", "item_limit")
+	}
 	if state.Settings.DailyEntertainmentMinutes < 0 || state.Settings.DailyEntertainmentMinutes > 720 {
 		return invalid("workspace.settings.dailyEntertainmentMinutes", "range")
 	}
@@ -215,6 +218,49 @@ func Validate(state Workspace) error {
 		if task.Status != status {
 			return invalid(fmt.Sprintf("workspace.tasks[%d].status", index), "stage_status")
 		}
+	}
+	habits := make(map[string]Habit, len(state.Habits))
+	for index, habit := range state.Habits {
+		field := fmt.Sprintf("workspace.habits[%d]", index)
+		if err := validateText(field+".id", habit.ID, 128, true); err != nil {
+			return err
+		}
+		if err := validateText(field+".title", habit.Title, 100, true); err != nil {
+			return err
+		}
+		if err := validateText(field+".note", habit.Note, 500, false); err != nil {
+			return err
+		}
+		if _, exists := habits[habit.ID]; exists {
+			return invalid(field+".id", "duplicate_id")
+		}
+		if !oneOf(habit.Color, "ocean", "amber", "terracotta", "sage", "lavender") {
+			return invalid(field+".color", "invalid_enum")
+		}
+		if !oneOf(habit.Frequency, "daily", "weekdays", "weekly") {
+			return invalid(field+".frequency", "invalid_enum")
+		}
+		if habit.WeeklyTarget < 1 || habit.WeeklyTarget > 7 {
+			return invalid(field+".weeklyTarget", "range")
+		}
+		if !oneOf(habit.Status, "active", "paused", "archived") {
+			return invalid(field+".status", "invalid_enum")
+		}
+		if len(habit.Checkins) > 4000 {
+			return invalid(field+".checkins", "item_limit")
+		}
+		seenDays := make(map[string]bool, len(habit.Checkins))
+		for dayIndex, day := range habit.Checkins {
+			d := day
+			if !validDay(&d) {
+				return invalid(fmt.Sprintf("%s.checkins[%d]", field, dayIndex), "invalid_date")
+			}
+			if seenDays[day] {
+				return invalid(fmt.Sprintf("%s.checkins[%d]", field, dayIndex), "duplicate_day")
+			}
+			seenDays[day] = true
+		}
+		habits[habit.ID] = habit
 	}
 	return nil
 }

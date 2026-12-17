@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../domain/echoes.dart';
 import '../domain/focus.dart';
+import '../domain/habits.dart';
 import '../domain/models.dart';
 import '../domain/planner.dart';
 import '../state/workspace_controller.dart';
@@ -16,6 +17,7 @@ class ReviewPage extends StatefulWidget {
   final ValueChanged<TodoTask> onEdit;
   final ValueChanged<String> onAdd;
   final ValueChanged<TodoProject>? onOpenProject;
+  final VoidCallback? onOpenHabits;
   const ReviewPage({
     super.key,
     required this.controller,
@@ -25,6 +27,7 @@ class ReviewPage extends StatefulWidget {
     this.sideInset = 28,
     this.compact = false,
     this.onOpenProject,
+    this.onOpenHabits,
   });
 
   @override
@@ -197,6 +200,7 @@ class _ReviewPageState extends State<ReviewPage> {
     final minutes =
         (records.fold<int>(0, (total, r) => total + r.durationMs) / 60000)
             .round();
+    final habitSummary = dailyHabitSummary(controller.state, day);
     final ready = controller.focus.ready && controller.focus.error == null;
     final groups = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -279,6 +283,12 @@ class _ReviewPageState extends State<ReviewPage> {
               children: [
                 _stat('实际完成', '${review.completed.length}', '件'),
                 _stat('计划中待办', '${review.pending.length}', '件'),
+                if (habitSummary.total > 0)
+                  _stat(
+                    '当天打卡',
+                    '${habitSummary.checked}',
+                    '/ ${habitSummary.total} 项',
+                  ),
                 _stat(
                   '本机专注',
                   ready ? '$minutes' : '—',
@@ -547,7 +557,7 @@ class _ReviewPageState extends State<ReviewPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              '项目与阶段成果',
+              '项目、阶段与习惯成果',
               style: TextStyle(fontSize: 12, color: context.muted),
             ),
             const SizedBox(height: 4),
@@ -555,7 +565,7 @@ class _ReviewPageState extends State<ReviewPage> {
             const SizedBox(height: 14),
             if (items.isEmpty)
               Text(
-                '念念不忘，必有回响。完成一个跨天总任务或项目后，这里会为你留下温暖的成果纪念。',
+                '念念不忘，必有回响。完成一个跨天总任务、项目，或累计打卡达到 7 / 21 / 50 / 100 天后，这里会为你留下温暖的成果纪念。',
                 style: TextStyle(fontSize: 13, color: context.muted),
               )
             else
@@ -575,7 +585,9 @@ class _ReviewPageState extends State<ReviewPage> {
                         child: InkWell(
                           borderRadius: Journal.corners,
                           onTap: () {
-                            if (item.kind == 'project' &&
+                            if (item.kind == 'habit') {
+                              widget.onOpenHabits?.call();
+                            } else if (item.kind == 'project' &&
                                 item.projectId != null) {
                               final proj = widget.controller.state.project(
                                 item.projectId,
@@ -601,12 +613,16 @@ class _ReviewPageState extends State<ReviewPage> {
                                       decoration: BoxDecoration(
                                         color: item.kind == 'project'
                                             ? colors.primaryContainer
+                                            : item.kind == 'habit'
+                                            ? colors.secondaryContainer
                                             : colors.tertiaryContainer,
                                         borderRadius: BorderRadius.circular(99),
                                       ),
                                       child: Text(
                                         item.kind == 'project'
                                             ? '项目回响'
+                                            : item.kind == 'habit'
+                                            ? '习惯回响'
                                             : '阶段回响',
                                         style: const TextStyle(
                                           fontSize: 11,
@@ -636,9 +652,12 @@ class _ReviewPageState extends State<ReviewPage> {
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  '完成 ${item.completedCount} 件事项'
-                                  '${item.spanDays != null ? ' · 历时 ${item.spanDays} 天' : ''}'
-                                  '${item.kind == 'stage' && item.projectTitle != null ? ' · ${item.projectTitle}' : ''}',
+                                  item.kind == 'habit'
+                                      ? '累计打卡 ${item.completedCount} 天'
+                                        '${item.spanDays != null ? ' · 跨越 ${item.spanDays} 天' : ''}'
+                                      : '完成 ${item.completedCount} 件事项'
+                                        '${item.spanDays != null ? ' · 历时 ${item.spanDays} 天' : ''}'
+                                        '${item.kind == 'stage' && item.projectTitle != null ? ' · ${item.projectTitle}' : ''}',
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: context.muted,

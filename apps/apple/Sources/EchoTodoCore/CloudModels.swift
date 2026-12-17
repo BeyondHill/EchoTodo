@@ -66,7 +66,32 @@ struct CloudSession: Codable, Equatable {
 struct RecordVersions: Codable, Equatable {
     let projects: [String: Int]
     let tasks: [String: Int]
+    let habits: [String: Int]
     let settings: Int
+
+    init(
+        projects: [String: Int],
+        tasks: [String: Int],
+        habits: [String: Int] = [:],
+        settings: Int
+    ) {
+        self.projects = projects
+        self.tasks = tasks
+        self.habits = habits
+        self.settings = settings
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case projects, tasks, habits, settings
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.projects = try container.decode([String: Int].self, forKey: .projects)
+        self.tasks = try container.decode([String: Int].self, forKey: .tasks)
+        self.habits = try container.decodeIfPresent([String: Int].self, forKey: .habits) ?? [:]
+        self.settings = try container.decode(Int.self, forKey: .settings)
+    }
 
     func validated(against workspace: Workspace) throws -> RecordVersions {
         guard settings >= 0 else {
@@ -78,11 +103,17 @@ struct RecordVersions: Codable, Equatable {
         for (_, version) in tasks where version < 0 {
             throw WorkspaceError.invalid("云端任务记录版本无效。")
         }
+        for (_, version) in habits where version < 0 {
+            throw WorkspaceError.invalid("云端习惯记录版本无效。")
+        }
         for project in workspace.projects where projects[project.id] == nil {
             throw WorkspaceError.invalid("云端缺少项目记录版本，请重新读取工作区。")
         }
         for task in workspace.tasks where tasks[task.id] == nil {
             throw WorkspaceError.invalid("云端缺少任务记录版本，请重新读取工作区。")
+        }
+        for habit in workspace.habits where habits[habit.id] == nil {
+            throw WorkspaceError.invalid("云端缺少习惯记录版本，请重新读取工作区。")
         }
         return self
     }
@@ -92,14 +123,29 @@ struct ServerWorkspacePayload: Codable, Equatable {
     let schemaVersion: Int
     let projects: [TodoProject]
     let tasks: [TodoTask]
+    let habits: [TodoHabit]
     let settings: WorkspaceSettings
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, projects, tasks, habits, settings
+    }
 
     init(workspace: Workspace) throws {
         try WorkspaceRules.validate(workspace)
         self.schemaVersion = 1
         self.projects = workspace.projects
         self.tasks = workspace.tasks
+        self.habits = workspace.habits
         self.settings = workspace.settings
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+        self.projects = try container.decode([TodoProject].self, forKey: .projects)
+        self.tasks = try container.decode([TodoTask].self, forKey: .tasks)
+        self.habits = try container.decodeIfPresent([TodoHabit].self, forKey: .habits) ?? []
+        self.settings = try container.decode(WorkspaceSettings.self, forKey: .settings)
     }
 
     func toWorkspace(revision: Int) throws -> Workspace {
@@ -111,6 +157,7 @@ struct ServerWorkspacePayload: Codable, Equatable {
             revision: revision,
             projects: projects,
             tasks: tasks,
+            habits: habits,
             settings: settings
         )
         try WorkspaceRules.validate(workspace)
@@ -163,11 +210,41 @@ struct SettingsChange: Encodable, Equatable {
 struct WorkspaceChanges: Encodable, Equatable {
     let projects: [RecordChange<TodoProject>]
     let tasks: [RecordChange<TodoTask>]
+    let habits: [RecordChange<TodoHabit>]
     let settings: SettingsChange?
     let expectedServerRevision: Int?
 
+    init(
+        projects: [RecordChange<TodoProject>],
+        tasks: [RecordChange<TodoTask>],
+        habits: [RecordChange<TodoHabit>] = [],
+        settings: SettingsChange?,
+        expectedServerRevision: Int?
+    ) {
+        self.projects = projects
+        self.tasks = tasks
+        self.habits = habits
+        self.settings = settings
+        self.expectedServerRevision = expectedServerRevision
+    }
+
     var isEmpty: Bool {
-        projects.isEmpty && tasks.isEmpty && settings == nil && expectedServerRevision == nil
+        projects.isEmpty && tasks.isEmpty && habits.isEmpty && settings == nil && expectedServerRevision == nil
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case projects, tasks, habits, settings, expectedServerRevision
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(projects, forKey: .projects)
+        try container.encode(tasks, forKey: .tasks)
+        if !habits.isEmpty {
+            try container.encode(habits, forKey: .habits)
+        }
+        try container.encodeIfPresent(settings, forKey: .settings)
+        try container.encodeIfPresent(expectedServerRevision, forKey: .expectedServerRevision)
     }
 }
 
@@ -188,6 +265,7 @@ func resolveWorkspaceSyncMode(local: Workspace, remote: ServerSnapshot?, loggedI
     guard loggedIn, let remote else { return .local }
     let hasLocalData = !local.projects.isEmpty
         || !local.tasks.isEmpty
+        || !local.habits.isEmpty
         || local.settings.reduceMotion
         || local.settings.dailyEntertainmentMinutes != 90
     if remote.serverRevision == 0 && hasLocalData {
