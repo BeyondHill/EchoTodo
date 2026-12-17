@@ -97,8 +97,8 @@ struct TaskEditorView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存", action: save)
-                        .disabled(draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button(store.isSaving ? "保存中…" : "保存", action: save)
+                        .disabled(store.isSaving || draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .saveFailureAlert($error)
@@ -114,17 +114,21 @@ struct TaskEditorView: View {
     }
 
     private func save() {
-        do { try store.save(draft); dismiss() }
-        catch { self.error = error.localizedDescription }
+        Task {
+            do { try await store.save(draft); dismiss() }
+            catch { self.error = error.localizedDescription }
+        }
     }
 
     private func addChild() {
-        do {
-            try store.save(draft)
-            refreshParent()
-            editingChild = TodoTask(title: "", projectId: draft.projectId, parentId: draft.id)
-            error = nil
-        } catch { self.error = error.localizedDescription }
+        Task {
+            do {
+                try await store.save(draft)
+                refreshParent()
+                editingChild = TodoTask(title: "", projectId: draft.projectId, parentId: draft.id)
+                error = nil
+            } catch { self.error = error.localizedDescription }
+        }
     }
 
     private func refreshParent() {

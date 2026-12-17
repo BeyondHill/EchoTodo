@@ -49,14 +49,18 @@ struct FeedbackSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                AccountSettingsSection()
                 Section {
                     Toggle("减少非必要动画", isOn: Binding(
                         get: { store.workspace.settings.reduceMotion },
-                        set: {
-                            do { try store.setReduceMotion($0); saveError = nil }
-                            catch { saveError = error.localizedDescription }
+                        set: { value in
+                            Task {
+                                do { try await store.setReduceMotion(value); saveError = nil }
+                                catch { saveError = error.localizedDescription }
+                            }
                         }
                     ))
+                    .disabled(store.isSaving)
                     if let saveError { Text(saveError).foregroundStyle(.red) }
                 } header: { NotebookHeading(title: "动画") } footer: {
                     Text("同时遵循 iPhone 的“减少动态效果”设置。")
@@ -74,7 +78,7 @@ struct FeedbackSettingsView: View {
             }
             .scrollContentBackground(.hidden)
             .background(NotebookTheme.page)
-            .navigationTitle("交互设置")
+            .navigationTitle("账号与设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }

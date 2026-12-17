@@ -3,6 +3,11 @@ import Foundation
 protocol WorkspacePersistence {
     func load() throws -> Workspace
     func save(_ workspace: Workspace) throws
+    func backup(_ workspace: Workspace) throws
+}
+
+extension WorkspacePersistence {
+    func backup(_ workspace: Workspace) throws {}
 }
 
 struct FileWorkspacePersistence: WorkspacePersistence {
@@ -36,6 +41,16 @@ struct FileWorkspacePersistence: WorkspacePersistence {
         // Atomically replace the file; a failed write must leave the prior snapshot intact.
         try data.write(to: fileURL, options: .atomic)
     }
+
+    func backup(_ workspace: Workspace) throws {
+        try WorkspaceRules.validate(workspace)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(workspace)
+        let backupURL = fileURL.deletingLastPathComponent().appendingPathComponent("workspace.migration-backup.json")
+        try FileManager.default.createDirectory(at: backupURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: backupURL, options: .atomic)
+    }
 }
 
 final class WorkspaceRepository {
@@ -64,5 +79,13 @@ final class WorkspaceRepository {
         try WorkspaceRules.validate(next)
         try persistence.save(next)
         workspace = next
+    }
+
+    func backupForMigration(expectedRevision: Int) throws {
+        let current = try persistence.load()
+        guard current.revision == expectedRevision else {
+            throw WorkspaceError.invalid("本地记录已发生变化，请刷新并重新确认迁移；没有上传旧数据。")
+        }
+        try persistence.backup(current)
     }
 }

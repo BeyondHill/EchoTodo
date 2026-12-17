@@ -2,9 +2,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../domain/models.dart';
+import '../domain/cloud_sync.dart';
 import '../domain/workspace_rules.dart';
 import '../domain/planning.dart';
 import '../domain/planner.dart';
+import 'account_dialog.dart';
 import 'workspace_tools.dart';
 import 'review_page.dart';
 import '../state/workspace_controller.dart';
@@ -70,7 +72,10 @@ class _WorkspacePageState extends State<WorkspacePage>
     _today = localDay(DateTime.now());
     _selectedOn = _today;
     _dayOn = _today;
-    _clock = Timer.periodic(const Duration(seconds: 30), (_) => _refreshDay());
+    _clock = Timer.periodic(const Duration(seconds: 30), (_) {
+      _refreshDay();
+      unawaited(_controller.syncFromCloud());
+    });
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -93,7 +98,10 @@ class _WorkspacePageState extends State<WorkspacePage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refreshDay();
+    if (state == AppLifecycleState.resumed) {
+      _refreshDay();
+      unawaited(_controller.syncFromCloud());
+    }
   }
 
   @override
@@ -102,6 +110,19 @@ class _WorkspacePageState extends State<WorkspacePage>
     _quickTitle.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  Future<void> _openAccount() async {
+    if (_dialogOpen) return;
+    _dialogOpen = true;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => AccountDialog(controller: _controller),
+      );
+    } finally {
+      _dialogOpen = false;
+    }
   }
 
   Future<void> _search() async {
@@ -371,6 +392,50 @@ class _WorkspacePageState extends State<WorkspacePage>
                                   child: TaskReminders(
                                     controller: _controller,
                                     onEdit: (t) => _openTask(task: t),
+                                  ),
+                                ),
+                              if (_controller.syncMode ==
+                                      WorkspaceSyncMode.migration ||
+                                  _controller.hasConflict)
+                                Padding(
+                                  padding: alertInset.copyWith(bottom: 14),
+                                  child: Card(
+                                    key: const Key('cloud-sync-banner'),
+                                    color: _controller.hasConflict
+                                        ? Theme.of(
+                                            context,
+                                          ).colorScheme.errorContainer
+                                        : Theme.of(
+                                            context,
+                                          ).colorScheme.primaryContainer,
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(12),
+                                      child: Wrap(
+                                        spacing: 12,
+                                        runSpacing: 8,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            _controller.hasConflict
+                                                ? '云端已有更新，已暂停自动同步；请刷新核对后再保存。'
+                                                : '已登录云端账号，检测到本机原有记录，请先确认迁移方式。',
+                                          ),
+                                          TextButton(
+                                            onPressed: _controller.loading
+                                                ? null
+                                                : _controller.hasConflict
+                                                ? _controller.reload
+                                                : _openAccount,
+                                            child: Text(
+                                              _controller.hasConflict
+                                                  ? '刷新云端数据'
+                                                  : '去确认迁移',
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ),
                                 ),
                               if (_controller.focus.error != null &&
@@ -709,28 +774,69 @@ class _WorkspacePageState extends State<WorkspacePage>
             const JournalRule(),
             const SizedBox(height: 12),
             Tooltip(
-              message: failed ? '保存或读取失败，请检查上方错误提示' : '数据保存在本机。重要事项请另留副本。',
+              message: failed
+                  ? '保存或读取失败，请检查上方错误提示（点击打开账号与云同步）'
+                  : _controller.isCloudMode
+                  ? '已登录云端工作区（点击管理账号与同步）'
+                  : '数据保存在本机，点击可登录云端同步。重要事项请另留副本。',
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  if (!compact || widget.onThemeChanged == null || failed)
-                    Icon(
-                      failed ? Icons.error_outline : Icons.laptop_mac_outlined,
-                      size: 18,
-                      color: failed ? colors.error : context.muted,
+                  Expanded(
+                    child: InkWell(
+                      key: const Key('account-entry'),
+                      borderRadius: Journal.corners,
+                      onTap: _openAccount,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: compact
+                              ? MainAxisAlignment.center
+                              : MainAxisAlignment.start,
+                          children: [
+                            if (!compact ||
+                                widget.onThemeChanged == null ||
+                                failed)
+                              Icon(
+                                failed
+                                    ? Icons.error_outline
+                                    : _controller.isCloudMode
+                                    ? Icons.cloud_done_outlined
+                                    : _controller.syncMode ==
+                                          WorkspaceSyncMode.migration
+                                    ? Icons.cloud_upload_outlined
+                                    : Icons.laptop_mac_outlined,
+                                size: 18,
+                                color: failed ? colors.error : context.muted,
+                              ),
+                            if (!compact) ...[
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  failed
+                                      ? '请检查保存状态'
+                                      : saving
+                                      ? '正在保存…'
+                                      : _controller.syncMode ==
+                                            WorkspaceSyncMode.migration
+                                      ? '待确认云端迁移'
+                                      : _controller.isCloudMode
+                                      ? '云端 · ${_controller.user?.nickname.isNotEmpty == true ? _controller.user!.nickname : _controller.user?.username ?? '已登录'}'
+                                      : '回响 · 本地版',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
-                  if (!compact) ...[
-                    const SizedBox(width: 10),
-                    Text(
-                      failed
-                          ? '请检查保存状态'
-                          : saving
-                          ? '正在保存…'
-                          : '回响 · 本地版',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    const Spacer(),
-                  ],
+                  ),
                   if (widget.onThemeChanged != null && (!compact || !failed))
                     appearance,
                 ],

@@ -161,11 +161,13 @@ struct ProjectEditorView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
-                        do { try store.save(draft); dismiss() }
-                        catch { self.error = error.localizedDescription }
+                    Button(store.isSaving ? "保存中…" : "保存") {
+                        Task {
+                            do { try await store.save(draft); dismiss() }
+                            catch { self.error = error.localizedDescription }
+                        }
                     }
-                    .disabled(draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(store.isSaving || draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .saveFailureAlert($error)

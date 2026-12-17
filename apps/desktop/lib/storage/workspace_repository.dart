@@ -129,6 +129,20 @@ class WorkspaceRepository {
         return saved;
       });
 
+  Future<void> backupForMigration(int expectedRevision) => _serialize(() async {
+    if (_blocked) throw StateError('本地数据尚未成功读取，无法创建迁移备份');
+    await _ensureLock();
+    final current = await _read();
+    if (current.revision != expectedRevision) {
+      throw StateError('本地记录已发生变化，请刷新并重新确认迁移；没有上传旧数据');
+    }
+    final pending = _file('workspace.migration-backup.pending.json');
+    final target = _file('workspace.migration-backup.json');
+    await pending.writeAsString(jsonEncode(current.toJson()), flush: true);
+    if (await target.exists()) await target.delete();
+    await pending.rename(target.path);
+  });
+
   Future<FocusState> _readFocus() async {
     final current = _file('focus.json'),
         previous = _file('focus.previous.json');

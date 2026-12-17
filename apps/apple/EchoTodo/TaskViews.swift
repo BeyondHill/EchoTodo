@@ -455,12 +455,15 @@ struct QuickCaptureView: View {
     }
 
     private func add() {
-        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        do {
-            try store.save(TodoTask(title: title, scheduledOn: scheduledOn))
-            title = ""
-            error = nil
-        } catch { self.error = error.localizedDescription }
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !store.isSaving else { return }
+        Task {
+            do {
+                try await store.save(TodoTask(title: trimmed, scheduledOn: scheduledOn))
+                title = ""
+                error = nil
+            } catch { self.error = error.localizedDescription }
+        }
     }
 }
 
@@ -644,15 +647,18 @@ private struct ScheduleSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
+                    Button(store.isSaving ? "保存中…" : "保存") {
                         guard var current = store.workspace.tasks.first(where: { $0.id == task.id }) else {
                             error = "任务不存在。"
                             return
                         }
                         current.scheduledOn = LocalDay.string(from: selection, timeZone: LocalDay.calendarTimeZone)
-                        do { try store.save(current); dismiss() }
-                        catch { self.error = error.localizedDescription }
+                        Task {
+                            do { try await store.save(current); dismiss() }
+                            catch { self.error = error.localizedDescription }
+                        }
                     }
+                    .disabled(store.isSaving)
                 }
             }
             .saveFailureAlert($error)
@@ -684,10 +690,26 @@ struct LocalDataNote: View {
     @EnvironmentObject private var store: WorkspaceStore
     var body: some View {
         Section {
-            Label(store.lastSavedAt == nil ? "数据仅保存在这台设备" : "已保存在这台设备", systemImage: "internaldrive")
-                .font(.footnote).foregroundStyle(NotebookTheme.pencil)
+            if store.hasConflict {
+                Label("云端已有更新，请先在设置中刷新核对", systemImage: "exclamationmark.triangle")
+                    .font(.footnote).foregroundStyle(.red)
+            } else if store.syncMode == .migration {
+                Label("已登录云端，请到设置确认本地记录迁移", systemImage: "icloud.and.arrow.up")
+                    .font(.footnote).foregroundStyle(NotebookTheme.accent)
+            } else if store.isCloudMode, let user = store.currentUser {
+                let name = user.nickname.isEmpty ? user.username : user.nickname
+                Label(store.isSyncing ? "正在同步云端…" : "已连接云端 · \(name)", systemImage: "icloud")
+                    .font(.footnote).foregroundStyle(NotebookTheme.pencil)
+            } else {
+                Label(store.lastSavedAt == nil ? "数据仅保存在这台设备" : "已保存在这台设备", systemImage: "internaldrive")
+                    .font(.footnote).foregroundStyle(NotebookTheme.pencil)
+            }
         } header: { EmptyView() } footer: {
-            Text("当前为本地试用版，没有跨设备同步。卸载 App 可能丢失数据，重要事项请另留副本。")
+            if store.isCloudMode {
+                Text("项目、任务与工作区设置保存在云端，并会定时及返回前台自动同步。")
+            } else {
+                Text("未登录保存在本机；可在“今天”页右上角设置中登录云端工作区。卸载 App 可能丢失本机数据。")
+            }
         }
     }
 }

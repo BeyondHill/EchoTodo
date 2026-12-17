@@ -205,10 +205,149 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(repository.workspace.tasks.map(\.title), ["已保存任务"])
         XCTAssertEqual(try disk.load(), repository.workspace)
     }
+
+    func testCloudChangesBuilderOnlyEmitsDiffsAndExplicitNullForDeletes() throws {
+        let keep = TodoTask(id: "t1", title: "保持不变")
+        let edited = TodoTask(id: "t2", title: "原标题")
+        let removed = TodoTask(id: "t3", title: "将删除")
+        let added = TodoTask(id: "t4", title: "新增")
+        let current = Workspace(revision: 3, tasks: [keep, edited, removed])
+        var editedNext = edited
+        editedNext.title = "新标题"
+        let candidate = Workspace(revision: 3, tasks: [keep, editedNext, added])
+        let versions = RecordVersions(projects: [:], tasks: ["t1": 1, "t2": 2, "t3": 3], settings: 1)
+
+        let changes = try CloudChangesBuilder.build(current: current, candidate: candidate, recordVersions: versions)
+        XCTAssertTrue(changes.projects.isEmpty)
+        XCTAssertNil(changes.settings)
+        XCTAssertEqual(changes.tasks.count, 3)
+
+        let encoded = try JSONEncoder().encode(changes)
+        let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        let tasksJSON = try XCTUnwrap(json["tasks"] as? [[String: Any]])
+        let deleteEntry = try XCTUnwrap(tasksJSON.first { ($0["id"] as? String) == "t3" })
+        XCTAssertTrue(deleteEntry["value"] is NSNull)
+        XCTAssertEqual(deleteEntry["expectedVersion"] as? Int, 3)
+    }
+
+    func testResolveWorkspaceSyncModeTriggersMigrationWhenRemoteEmptyAndLocalHasData() throws {
+        let emptyRemote = ServerSnapshot(
+            serverRevision: 0,
+            workspace: try ServerWorkspacePayload(workspace: Workspace()),
+            recordVersions: RecordVersions(projects: [:], tasks: [:], settings: 0)
+        )
+        let localWithTask = Workspace(tasks: [TodoTask(title: "本地待办")])
+        XCTAssertEqual(resolveWorkspaceSyncMode(local: localWithTask, remote: emptyRemote, loggedIn: true), .migration)
+        XCTAssertEqual(resolveWorkspaceSyncMode(local: Workspace(), remote: emptyRemote, loggedIn: true), .cloud)
+        XCTAssertEqual(resolveWorkspaceSyncMode(local: localWithTask, remote: emptyRemote, loggedIn: false), .local)
+    }
+
+    func testCloudClientSerializesTokenRefreshAcrossConcurrentRequests() async throws {
+        let fixedNow = Date(timeIntervalSince1970: 1_800_000_000)
+        let storage = MemoryCloudSessionStorage(
+            baseURL: "https://api.example.test/api/v1",
+            session: CloudSession(
+                id: "s1",
+                user: CloudUser(id: "7", username: "hua", nickname: "小花"),
+                tokens: AuthTokens(
+                    accessToken: "expiring",
+                    refreshToken: "refresh-v1",
+                    tokenType: "Bearer",
+                    accessExpiresAt: ISO8601DateFormatter().string(from: fixedNow.addingTimeInterval(10)),
+                    refreshExpiresAt: ISO8601DateFormatter().string(from: fixedNow.addingTimeInterval(86_400))
+                )
+            )
+        )
+        let transport = MockCloudTransport(now: fixedNow)
+        let client = CloudClient(storage: storage, transport: transport, now: { fixedNow })
+
+        async let first = client.getWorkspace()
+        async let second = client.getWorkspace()
+        let snapshots = try await [first, second]
+        XCTAssertEqual(snapshots.count, 2)
+        XCTAssertEqual(transport.refreshCount, 1)
+        let updatedSession = await client.currentSession()
+        XCTAssertEqual(updatedSession?.tokens.refreshToken, "refresh-v2")
+    }
+
+    func testBackupForMigrationWritesBackupFileAndGuardsRevision() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fileURL = directory.appendingPathComponent("workspace.json")
+        let disk = FileWorkspacePersistence(fileURL: fileURL)
+        let repository = WorkspaceRepository(persistence: disk)
+        try repository.load()
+        try repository.commit(try WorkspaceRules.upserting(TodoTask(title: "原任务"), in: repository.workspace))
+
+        XCTAssertThrowsError(try repository.backupForMigration(expectedRevision: 0))
+        try repository.backupForMigration(expectedRevision: 1)
+        let backupURL = directory.appendingPathComponent("workspace.migration-backup.json")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: backupURL.path))
+    }
 }
 
 private struct RefusingWrites: WorkspacePersistence {
     let disk: FileWorkspacePersistence
     func load() throws -> Workspace { try disk.load() }
     func save(_ workspace: Workspace) throws { throw CocoaError(.fileWriteOutOfSpace) }
+}
+
+private final class MemoryCloudSessionStorage: CloudSessionPersistence {
+    var baseURL: String
+    private var session: CloudSession?
+    init(baseURL: String, session: CloudSession?) {
+        self.baseURL = baseURL
+        self.session = session
+    }
+    func readSession() -> CloudSession? { session }
+    func writeSession(_ session: CloudSession?) throws { self.session = session }
+    func writeBaseURL(_ baseURL: String) throws {
+        self.baseURL = baseURL
+        self.session = nil
+    }
+}
+
+private final class MockCloudTransport: CloudHTTPTransport {
+    private let now: Date
+    private(set) var refreshCount = 0
+    init(now: Date) { self.now = now }
+
+    func send(_ request: URLRequest) async throws -> CloudHTTPResponse {
+        let path = request.url?.path ?? ""
+        if path.hasSuffix("/auth/refresh") {
+            refreshCount += 1
+            let formatter = ISO8601DateFormatter()
+            let payload: [String: Any] = [
+                "code": 0,
+                "message": "success",
+                "data": [
+                    "accessToken": "fresh-access",
+                    "refreshToken": "refresh-v2",
+                    "tokenType": "Bearer",
+                    "accessExpiresAt": formatter.string(from: now.addingTimeInterval(900)),
+                    "refreshExpiresAt": formatter.string(from: now.addingTimeInterval(86_400 * 30))
+                ]
+            ]
+            return CloudHTTPResponse(statusCode: 200, data: try JSONSerialization.data(withJSONObject: payload))
+        }
+        if path.hasSuffix("/workspace") {
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer fresh-access")
+            let payload: [String: Any] = [
+                "code": 0,
+                "message": "success",
+                "data": [
+                    "serverRevision": 1,
+                    "workspace": [
+                        "schemaVersion": 1,
+                        "projects": [],
+                        "tasks": [],
+                        "settings": ["reduceMotion": false, "dailyEntertainmentMinutes": 90]
+                    ],
+                    "recordVersions": ["projects": [:], "tasks": [:], "settings": 1]
+                ]
+            ]
+            return CloudHTTPResponse(statusCode: 200, data: try JSONSerialization.data(withJSONObject: payload))
+        }
+        return CloudHTTPResponse(statusCode: 404, data: Data())
+    }
 }

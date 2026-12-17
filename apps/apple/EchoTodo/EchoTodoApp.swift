@@ -18,13 +18,15 @@ struct EchoTodoApp: App {
                         ProjectsView()
                             .tabItem { Label("项目", systemImage: "folder") }
                     }
+                } else if store.isLoading {
+                    ProgressView("正在读取工作区…")
                 } else {
                     ContentUnavailableView {
-                        Label("暂时无法读取本地数据", systemImage: "exclamationmark.triangle")
+                        Label("暂时无法读取数据", systemImage: "exclamationmark.triangle")
                     } description: {
                         Text(store.loadError ?? "请重试打开你的任务清单。")
                     } actions: {
-                        Button("重试读取") { store.reload() }
+                        Button("重试读取") { Task { await store.reload() } }
                             .buttonStyle(.borderedProminent)
                     }
                 }
