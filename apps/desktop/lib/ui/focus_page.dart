@@ -26,13 +26,16 @@ class _FocusPageState extends State<FocusPage> {
     final focus = widget.controller.focus;
     final work = TextEditingController(text: '${focus.state.focusMinutes}');
     final rest = TextEditingController(text: '${focus.state.breakMinutes}');
+    final entertainment = TextEditingController(
+      text: '${widget.controller.state.settings.dailyEntertainmentMinutes}',
+    );
     final form = GlobalKey<FormState>();
-    final values = await showDialog<(int, int)>(
+    final values = await showDialog<(int, int, int)>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('自己的节奏'),
         content: SizedBox(
-          width: 320,
+          width: 340,
           child: Form(
             key: form,
             child: Column(
@@ -61,6 +64,22 @@ class _FocusPageState extends State<FocusPage> {
                     return n == null || n < 1 || n > 60 ? '请输入 1–60 的整数' : null;
                   },
                 ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  key: const Key('entertainment-budget-input'),
+                  controller: entertainment,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: '每日娱乐预算（0–720 分钟）',
+                    helperText: '达到 80% 温和提醒，达到 100% 询问继续或暂停',
+                  ),
+                  validator: (s) {
+                    final n = int.tryParse(s ?? '');
+                    return n == null || n < 0 || n > 720
+                        ? '请输入 0–720 的整数'
+                        : null;
+                  },
+                ),
               ],
             ),
           ),
@@ -72,11 +91,13 @@ class _FocusPageState extends State<FocusPage> {
           ),
           FilledButton(
             onPressed: () {
-              if (form.currentState!.validate())
+              if (form.currentState!.validate()) {
                 Navigator.pop(context, (
                   int.parse(work.text),
                   int.parse(rest.text),
+                  int.parse(entertainment.text),
                 ));
+              }
             },
             child: const Text('保存'),
           ),
@@ -86,7 +107,24 @@ class _FocusPageState extends State<FocusPage> {
     await Future<void>.delayed(const Duration(milliseconds: 250));
     work.dispose();
     rest.dispose();
-    if (values != null && mounted) await focus.settings(values.$1, values.$2);
+    entertainment.dispose();
+    if (values != null && mounted) {
+      if (values.$1 != focus.state.focusMinutes ||
+          values.$2 != focus.state.breakMinutes) {
+        await focus.settings(values.$1, values.$2);
+      }
+      if (values.$3 !=
+          widget.controller.state.settings.dailyEntertainmentMinutes) {
+        await widget.controller.mutate(
+          (s) => s.copyWith(
+            settings: WorkspaceSettings(
+              reduceMotion: s.settings.reduceMotion,
+              dailyEntertainmentMinutes: values.$3,
+            ),
+          ),
+        );
+      }
+    }
   }
 
   @override
@@ -290,6 +328,16 @@ class _FocusPageState extends State<FocusPage> {
             ],
           ),
         );
+        final budgetMinutes =
+            widget.controller.state.settings.dailyEntertainmentMinutes;
+        final ent = entertainmentBudget(state, budgetMinutes, focus.now());
+        final entUsedMin = (ent.usedMs / 60000).floor();
+        final entRemainMin = (ent.remainingMs / 60000).ceil();
+        final needsConfirm = entertainmentNeedsConfirmation(
+          state,
+          budgetMinutes,
+          focus.now(),
+        );
         final side = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -349,7 +397,68 @@ class _FocusPageState extends State<FocusPage> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
+                  Text(
+                    key: const Key('entertainment-budget-summary'),
+                    '今日娱乐：$entUsedMin / $budgetMinutes 分钟${ent.level == EntertainmentBudgetLevel.near ? '（已达 80%，剩余约 $entRemainMin 分钟）' : ent.level == EntertainmentBudgetLevel.reached ? '（已达今日预算）' : ''}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: ent.level == EntertainmentBudgetLevel.normal
+                          ? null
+                          : FontWeight.w600,
+                      color: ent.level == EntertainmentBudgetLevel.reached
+                          ? context.palette.error
+                          : ent.level == EntertainmentBudgetLevel.near
+                          ? context.palette.primary
+                          : context.muted,
+                    ),
+                  ),
+                  if (needsConfirm) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      key: const Key('entertainment-confirm-card'),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: context.palette.surface,
+                        borderRadius: Journal.corners,
+                        border: Border.all(
+                          color: context.palette.outlineVariant,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            '今日娱乐预算已达到，是否继续本轮计时？',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              FilledButton(
+                                key: const Key('entertainment-continue'),
+                                onPressed: busy
+                                    ? null
+                                    : () => focus.acknowledgeEntertainment(),
+                                child: const Text('确认继续'),
+                              ),
+                              OutlinedButton(
+                                key: const Key('entertainment-pause'),
+                                onPressed: busy ? null : () => focus.pause(),
+                                child: const Text('先暂停休息'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
                   Text(
                     '倒计时到时、正计时结束后计入记录；娱乐提前结束也记录实际时长。',
                     style: TextStyle(fontSize: 12, color: context.muted),
@@ -379,6 +488,13 @@ class _FocusPageState extends State<FocusPage> {
                   const SizedBox(height: 8),
                   Text(
                     '${state.breakMinutes}',
+                    style: const TextStyle(fontSize: 22),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text('每日娱乐预算（分钟）', style: TextStyle(fontSize: 12)),
+                  const SizedBox(height: 8),
+                  Text(
+                    '$budgetMinutes',
                     style: const TextStyle(fontSize: 22),
                   ),
                   const SizedBox(height: 16),

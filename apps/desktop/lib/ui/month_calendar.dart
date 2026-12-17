@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../domain/lunar.dart';
 import '../domain/models.dart';
 import '../domain/planning.dart';
 import 'journal_theme.dart';
@@ -126,8 +127,105 @@ class MonthCalendar extends StatelessWidget {
     final inMonth = day.substring(0, 7) == selectedOn.substring(0, 7);
     final pending = tasks.where((t) => t.status != 'done').length;
     final done = tasks.length - pending;
+    final lunar = lunarDateLabel(day);
+    final festival = calendarFestival(day);
+    final subLabel = festival ?? lunar?.label;
+    final tooltipParts = [
+      day,
+      if (lunar != null) '农历${lunar.full}',
+      if (festival != null) festival,
+    ];
+    final cellContent = SizedBox(
+      height: compact ? 76 : 104,
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  '${date.day}',
+                  style: TextStyle(
+                    fontSize: 15,
+                    height: 1.3,
+                    decoration: day == today ? TextDecoration.underline : null,
+                    fontWeight: selected ? FontWeight.bold : null,
+                    color: selected
+                        ? context.palette.onTertiaryContainer
+                        : day == today
+                        ? context.palette.primary
+                        : inMonth
+                        ? null
+                        : context.muted,
+                  ),
+                ),
+                if (subLabel != null) ...[
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      subLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        fontSize: 10,
+                        height: 1.2,
+                        fontWeight: festival != null ? FontWeight.w600 : null,
+                        color: !inMonth
+                            ? context.muted.withValues(alpha: .7)
+                            : festival != null
+                            ? context.palette.primary
+                            : selected
+                            ? context.palette.onTertiaryContainer.withValues(
+                                alpha: .8,
+                              )
+                            : context.muted,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            if (inMonth && tasks.isNotEmpty) ...[
+              Text(
+                '$pending 待办 · $done 完成',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 10, height: 1.2),
+              ),
+              if (!compact)
+                for (final task in tasks.take(2))
+                  Text(
+                    task.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: task.status == 'done'
+                          ? context.muted
+                          : context.palette.primary,
+                      fontSize: 12,
+                      height: 1.3,
+                      decoration: task.status == 'done'
+                          ? TextDecoration.lineThrough
+                          : null,
+                    ),
+                  ),
+              if (!compact && tasks.length > 2)
+                Text(
+                  '还有 ${tasks.length - 2} 项',
+                  style: const TextStyle(fontSize: 10, height: 1.2),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
     return Semantics(
-      label: '$day，$pending 件待完成，$done 件已完成',
+      label:
+          '$day${lunar != null ? '，农历${lunar.full}' : ''}${festival != null ? '，$festival' : ''}，$pending 件待完成，$done 件已完成',
       selected: selected,
       child: Padding(
         padding: const EdgeInsets.all(2),
@@ -143,68 +241,14 @@ class MonthCalendar extends StatelessWidget {
               color: selected ? context.palette.tertiary : Colors.transparent,
             ),
           ),
-          child: InkWell(
-            key: Key('calendar-$day'),
-            borderRadius: BorderRadius.circular(8),
-            onTap: busy || !inMonth ? null : () => onSelect(day),
-            child: SizedBox(
-              height: compact ? 76 : 104,
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${date.day}',
-                      style: TextStyle(
-                        fontSize: 15,
-                        height: 1.3,
-                        decoration: day == today
-                            ? TextDecoration.underline
-                            : null,
-                        fontWeight: selected ? FontWeight.bold : null,
-                        color: selected
-                            ? context.palette.onTertiaryContainer
-                            : day == today
-                            ? context.palette.primary
-                            : inMonth
-                            ? null
-                            : context.muted,
-                      ),
-                    ),
-                    if (inMonth && tasks.isNotEmpty) ...[
-                      Text(
-                        '$pending 待办 · $done 完成',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 10, height: 1.2),
-                      ),
-                      if (!compact)
-                        for (final task in tasks.take(2))
-                          Text(
-                            task.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: task.status == 'done'
-                                  ? context.muted
-                                  : context.palette.primary,
-                              fontSize: 12,
-                              height: 1.3,
-                              decoration: task.status == 'done'
-                                  ? TextDecoration.lineThrough
-                                  : null,
-                            ),
-                          ),
-                      if (!compact && tasks.length > 2)
-                        Text(
-                          '还有 ${tasks.length - 2} 项',
-                          style: const TextStyle(fontSize: 10, height: 1.2),
-                        ),
-                    ],
-                  ],
-                ),
-              ),
+          child: Tooltip(
+            message: tooltipParts.join(' · '),
+            waitDuration: const Duration(milliseconds: 500),
+            child: InkWell(
+              key: Key('calendar-$day'),
+              borderRadius: BorderRadius.circular(8),
+              onTap: busy || !inMonth ? null : () => onSelect(day),
+              child: cellContent,
             ),
           ),
         ),

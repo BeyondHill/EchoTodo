@@ -80,6 +80,8 @@ class FocusController extends ChangeNotifier {
       _change((s) => s.start(mode, now(), task: task));
   Future<bool> pause() => _change((s) => s.pause(now()));
   Future<bool> resume() => _change((s) => s.resume(now()));
+  Future<bool> acknowledgeEntertainment() =>
+      _change((s) => s.acknowledgeEntertainment(now()));
   Future<bool> stop() => _change((s) => s.stop(now()));
   Future<bool> settings(int focus, int rest) =>
       _change((s) => s.settings(focus, rest));

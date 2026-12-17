@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../domain/models.dart';
 import '../domain/cloud_sync.dart';
+import '../domain/focus.dart';
 import '../domain/workspace_rules.dart';
 import '../domain/planning.dart';
 import '../domain/planner.dart';
@@ -432,6 +433,52 @@ class _WorkspacePageState extends State<WorkspacePage>
                                                   ? '刷新云端数据'
                                                   : '去确认迁移',
                                             ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              if (_view != 'focus' &&
+                                  entertainmentNeedsConfirmation(
+                                    _controller.focus.state,
+                                    _controller
+                                        .state
+                                        .settings
+                                        .dailyEntertainmentMinutes,
+                                    _controller.focus.now(),
+                                  ))
+                                Padding(
+                                  padding: alertInset.copyWith(bottom: 14),
+                                  child: Card(
+                                    key: const Key(
+                                      'entertainment-global-banner',
+                                    ),
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.primaryContainer,
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(12),
+                                      child: Wrap(
+                                        spacing: 12,
+                                        runSpacing: 8,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          const Text('今日娱乐时长预算已达到，是否继续本轮计时？'),
+                                          TextButton(
+                                            onPressed: _controller.focus.saving
+                                                ? null
+                                                : _controller
+                                                      .focus
+                                                      .acknowledgeEntertainment,
+                                            child: const Text('确认继续'),
+                                          ),
+                                          TextButton(
+                                            onPressed: _controller.focus.saving
+                                                ? null
+                                                : _controller.focus.pause,
+                                            child: const Text('暂停休息'),
                                           ),
                                         ],
                                       ),

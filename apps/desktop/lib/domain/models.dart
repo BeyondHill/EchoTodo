@@ -261,13 +261,14 @@ class Workspace {
     int? revision,
     List<TodoTask>? tasks,
     List<TodoProject>? projects,
+    WorkspaceSettings? settings,
     Map<String, String>? reviewNotes,
   }) => Workspace(
     revision: revision ?? this.revision,
     tasks: tasks ?? this.tasks,
     projects: projects ?? this.projects,
     reviewNotes: reviewNotes ?? this.reviewNotes,
-    settings: settings,
+    settings: settings ?? this.settings,
   );
   Map<String, dynamic> toJson() => {
     'schemaVersion': 1,
