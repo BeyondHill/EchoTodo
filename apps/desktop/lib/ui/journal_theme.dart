@@ -13,7 +13,7 @@ extension JournalColors on BuildContext {
 }
 
 abstract final class Journal {
-  static const corners = BorderRadius.all(Radius.circular(12));
+  static const corners = BorderRadius.all(Radius.circular(15));
   static const highlight = Color(0xffffdc86);
   static const brand = TextStyle(
     fontFamily: 'KaiTi',
@@ -64,10 +64,10 @@ abstract final class Journal {
           onErrorContainer: tone(0xff8b3b2e, 0xffffd2ca),
         );
     const shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.all(Radius.circular(10)),
+      borderRadius: BorderRadius.all(Radius.circular(12)),
     );
     final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(12),
       borderSide: BorderSide(color: colors.outlineVariant),
     );
     final base = ThemeData(
@@ -78,10 +78,23 @@ abstract final class Journal {
       fontFamilyFallback: const ['PingFang SC', 'Segoe UI', 'sans-serif'],
       scaffoldBackgroundColor: tone(0xfffcfaf4, 0xff171f2e),
     );
+    TextStyle themedHeading(double size) => TextStyle(
+      fontFamily: 'Microsoft YaHei',
+      fontFamilyFallback: const ['PingFang SC', 'Segoe UI', 'sans-serif'],
+      fontSize: size,
+      fontWeight: FontWeight.w600,
+      height: 1.4,
+      color: colors.onSurface,
+    );
     return base.copyWith(
       textTheme: base.textTheme
           .apply(bodyColor: colors.onSurface, displayColor: colors.onSurface)
           .copyWith(
+            bodyLarge: base.textTheme.bodyLarge!.copyWith(
+              fontSize: 15,
+              height: 1.5,
+              color: colors.onSurface,
+            ),
             bodyMedium: base.textTheme.bodyMedium!.copyWith(
               fontSize: 14,
               height: 1.55,
@@ -92,10 +105,15 @@ abstract final class Journal {
               height: 1.5,
               color: colors.onSurfaceVariant,
             ),
-            titleMedium: heading(17),
-            titleLarge: heading(20),
-            headlineSmall: heading(23),
-            headlineMedium: heading(30),
+            titleMedium: base.textTheme.titleMedium!.copyWith(
+              fontSize: 15,
+              fontWeight: FontWeight.w500,
+              height: 1.4,
+              color: colors.onSurface,
+            ),
+            titleLarge: themedHeading(20),
+            headlineSmall: themedHeading(23),
+            headlineMedium: themedHeading(30),
           ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
@@ -179,7 +197,7 @@ abstract final class Journal {
         backgroundColor: colors.surface,
         surfaceTintColor: Colors.transparent,
         shape: const RoundedRectangleBorder(borderRadius: corners),
-        titleTextStyle: heading(23),
+        titleTextStyle: themedHeading(23),
       ),
       cardTheme: CardThemeData(
         color: colors.surface,
@@ -198,6 +216,24 @@ abstract final class Journal {
           side: BorderSide(color: colors.outlineVariant),
         ),
         elevation: 4,
+      ),
+      scrollbarTheme: ScrollbarThemeData(
+        thumbVisibility: const WidgetStatePropertyAll(false),
+        trackVisibility: const WidgetStatePropertyAll(false),
+        thickness: const WidgetStatePropertyAll(5),
+        radius: const Radius.circular(999),
+        crossAxisMargin: 3,
+        mainAxisMargin: 4,
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          final base = colors.onSurfaceVariant;
+          if (states.contains(WidgetState.dragged)) {
+            return base.withValues(alpha: .52);
+          }
+          if (states.contains(WidgetState.hovered)) {
+            return base.withValues(alpha: .38);
+          }
+          return base.withValues(alpha: .22);
+        }),
       ),
       dividerColor: colors.outlineVariant,
       splashFactory: NoSplash.splashFactory,

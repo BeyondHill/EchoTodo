@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'journal_theme.dart';
+import 'window_chrome.dart';
 
 /// The image spans the work area. Both columns start above its bottom edge.
 class CoastDay extends StatelessWidget {
@@ -86,6 +87,7 @@ class CoastDay extends StatelessWidget {
                       ),
                     ),
                   ),
+                  const WindowDragArea(),
                   Padding(
                     padding: EdgeInsets.fromLTRB(
                       inset,

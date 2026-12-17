@@ -63,9 +63,10 @@ class _ReviewPageState extends State<ReviewPage> {
     ),
     child: InkWell(
       key: const Key('edit-review-note'),
-      onTap: () => showDialog<void>(
+      onTap: () => showJournalDialog<void>(
         context: context,
         barrierDismissible: false,
+        reduceMotion: widget.controller.state.settings.reduceMotion,
         builder: (_) => _ReviewEditor(controller: widget.controller, day: day),
       ),
       child: Padding(

@@ -5,6 +5,7 @@ import '../domain/workspace_rules.dart';
 import '../state/workspace_controller.dart';
 import 'note_dialog.dart';
 import 'journal_theme.dart';
+import 'journal_widgets.dart';
 
 class TaskEditor extends StatefulWidget {
   final WorkspaceController controller;
@@ -24,7 +25,7 @@ class TaskEditor extends StatefulWidget {
 
 class _TaskEditorState extends State<TaskEditor> {
   late final TodoTask _original;
-  late final TextEditingController _title, _description, _nextStep;
+  late final TextEditingController _title, _description;
   late String _kind, _status, _category;
   late bool _important, _urgent;
   String? _projectId, _scheduledOn, _startOn, _dueOn, _error;
@@ -54,7 +55,6 @@ class _TaskEditorState extends State<TaskEditor> {
         );
     _title = TextEditingController(text: _original.title);
     _description = TextEditingController(text: _original.description);
-    _nextStep = TextEditingController(text: _original.nextStep);
     _kind = _original.kind;
     _status = _original.status;
     _category = _original.category;
@@ -71,7 +71,6 @@ class _TaskEditorState extends State<TaskEditor> {
   void dispose() {
     _title.dispose();
     _description.dispose();
-    _nextStep.dispose();
     super.dispose();
   }
 
@@ -92,7 +91,7 @@ class _TaskEditorState extends State<TaskEditor> {
         : _anchor != null
         ? DateTime.parse('${_anchor}T09:00')
         : DateTime.now().add(const Duration(minutes: 10));
-    final date = await showDatePicker(
+    final date = await showJournalDatePicker(
       context: context,
       initialDate: initial,
       firstDate: DateTime(1),
@@ -100,7 +99,7 @@ class _TaskEditorState extends State<TaskEditor> {
       helpText: '提醒日期',
     );
     if (date == null || !mounted) return;
-    final time = await showTimePicker(
+    final time = await showJournalTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(initial),
       helpText: '提醒时间',
@@ -146,16 +145,15 @@ class _TaskEditorState extends State<TaskEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 16),
-        DropdownButtonFormField<String>(
+        JournalSelect<String>(
           key: const Key('repeat-frequency'),
-          initialValue: _frequency,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: '重复安排'),
-          items: [
+          label: '重复安排',
+          value: _frequency,
+          options: [
             for (final entry in repeats.entries)
-              DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+              JournalOption(entry.key, entry.value),
           ],
-          onChanged: busy ? null : (v) => setState(() => _frequency = v!),
+          onChanged: busy ? null : (v) => setState(() => _frequency = v),
         ),
         if (_repeating) ...[
           const SizedBox(height: 14),
@@ -186,47 +184,44 @@ class _TaskEditorState extends State<TaskEditor> {
   Widget _reminderOptions(bool busy) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const SizedBox(height: 12),
-      Row(
-        children: [
-          Expanded(
-            child: OutlinedButton.icon(
-              onPressed: busy ? null : _chooseReminder,
-              icon: const Icon(Icons.notifications_none, size: 18),
-              label: Text(
-                _reminderAt == null
-                    ? '设置应用内提醒'
-                    : '提醒  ${reminderLabel(_reminderAt!)}',
-              ),
-            ),
-          ),
-          if (_reminderAt != null)
-            IconButton(
-              tooltip: '清除提醒',
-              onPressed: busy ? null : () => setState(() => _reminderAt = null),
-              icon: const Icon(Icons.close, size: 18),
-            ),
-        ],
+      const SizedBox(height: 16),
+      _PickerField(
+        label: '应用内提醒',
+        icon: Icons.notifications_none_rounded,
+        valueText: _reminderAt == null ? null : reminderLabel(_reminderAt!),
+        placeholder: '未设置',
+        enabled: !busy,
+        clearTooltip: '清除提醒',
+        onTap: _chooseReminder,
+        onClear: _reminderAt == null
+            ? null
+            : () => setState(() => _reminderAt = null),
       ),
       if (_anchor != null)
-        Wrap(
-          spacing: 6,
-          children: [
-            TextButton(
-              onPressed: busy ? null : () => _preset(0),
-              child: const Text('当天 09:00'),
-            ),
-            if (_anchor != '0001-01-01')
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Wrap(
+            spacing: 6,
+            children: [
               TextButton(
-                onPressed: busy ? null : () => _preset(-1),
-                child: const Text('前一天 20:00'),
+                onPressed: busy ? null : () => _preset(0),
+                child: const Text('当天 09:00'),
               ),
-          ],
+              if (_anchor != '0001-01-01')
+                TextButton(
+                  onPressed: busy ? null : () => _preset(-1),
+                  child: const Text('前一天 20:00'),
+                ),
+            ],
+          ),
         ),
       if (_reminderAt != null)
-        Text(
-          '仅在打开回响时提示，错过的提醒会在下次打开时显示。',
-          style: TextStyle(color: context.muted, fontSize: 12),
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Text(
+            '仅在打开回响时提示，错过的提醒会在下次打开时显示。',
+            style: TextStyle(color: context.muted, fontSize: 12),
+          ),
         ),
     ],
   );
@@ -246,7 +241,6 @@ class _TaskEditorState extends State<TaskEditor> {
     final draft = _original.copyWith(
       title: _title.text,
       description: _description.text,
-      nextStep: _nextStep.text,
       kind: _kind,
       status: _status,
       category: _category,
@@ -327,9 +321,10 @@ class _TaskEditorState extends State<TaskEditor> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 12),
                   Flexible(
                     child: SingleChildScrollView(
+                      padding: const EdgeInsets.only(top: 10, bottom: 10),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -340,19 +335,10 @@ class _TaskEditorState extends State<TaskEditor> {
                             maxLength: 200,
                             decoration: const InputDecoration(
                               labelText: '任务标题',
+                              counterText: '',
                             ),
                           ),
-                          const SizedBox(height: 12),
-                          TextField(
-                            controller: _nextStep,
-                            enabled: !busy,
-                            maxLength: 500,
-                            decoration: const InputDecoration(
-                              labelText: '下一步',
-                              hintText: '下次从哪里继续？',
-                            ),
-                          ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 14),
                           TextField(
                             controller: _description,
                             enabled: !busy,
@@ -368,28 +354,19 @@ class _TaskEditorState extends State<TaskEditor> {
                                 '总任务：${widget.controller.state.task(_original.parentId!)?.title ?? ''}',
                               ),
                             ),
-                          DropdownButtonFormField<String>(
-                            initialValue: _projectId ?? '',
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: '所属项目',
-                            ),
-                            items: [
-                              const DropdownMenuItem(
-                                value: '',
-                                child: Text('个人待办'),
-                              ),
+                          JournalSelect<String>(
+                            label: '所属项目',
+                            value: _projectId ?? '',
+                            options: [
+                              const JournalOption('', '个人待办'),
                               ...widget.controller.state.projects.map(
-                                (p) => DropdownMenuItem(
-                                  value: p.id,
-                                  child: Text(
-                                    '${p.title}${p.status == 'archived'
-                                        ? '（已归档）'
-                                        : p.status == 'completed'
-                                        ? '（已完成）'
-                                        : ''}',
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                                (p) => JournalOption(
+                                  p.id,
+                                  '${p.title}${p.status == 'archived'
+                                      ? '（已归档）'
+                                      : p.status == 'completed'
+                                      ? '（已完成）'
+                                      : ''}',
                                 ),
                               ),
                             ],
@@ -403,50 +380,31 @@ class _TaskEditorState extends State<TaskEditor> {
                           Row(
                             children: [
                               Expanded(
-                                child: DropdownButtonFormField<String>(
-                                  initialValue: _kind,
-                                  decoration: const InputDecoration(
-                                    labelText: '类型',
-                                  ),
-                                  items: const [
-                                    DropdownMenuItem(
-                                      value: 'task',
-                                      child: Text('普通任务'),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 'stage',
-                                      child: Text('总任务'),
-                                    ),
+                                child: JournalSelect<String>(
+                                  label: '类型',
+                                  value: _kind,
+                                  options: const [
+                                    JournalOption('task', '普通任务'),
+                                    JournalOption('stage', '总任务'),
                                   ],
                                   onChanged: busy || _isChild || _hasChildren
                                       ? null
-                                      : (v) => setState(() => _kind = v!),
+                                      : (v) => setState(() => _kind = v),
                                 ),
                               ),
                               const SizedBox(width: 12),
                               Expanded(
-                                child: DropdownButtonFormField<String>(
-                                  initialValue: _status,
-                                  decoration: const InputDecoration(
-                                    labelText: '状态',
-                                  ),
-                                  items: const [
-                                    DropdownMenuItem(
-                                      value: 'todo',
-                                      child: Text('待办'),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 'doing',
-                                      child: Text('进行中'),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 'done',
-                                      child: Text('已完成'),
-                                    ),
+                                child: JournalSelect<String>(
+                                  label: '状态',
+                                  value: _status,
+                                  options: const [
+                                    JournalOption('todo', '待办'),
+                                    JournalOption('doing', '进行中'),
+                                    JournalOption('done', '已完成'),
                                   ],
                                   onChanged: busy || _hasChildren
                                       ? null
-                                      : (v) => setState(() => _status = v!),
+                                      : (v) => setState(() => _status = v),
                                 ),
                               ),
                             ],
@@ -457,47 +415,84 @@ class _TaskEditorState extends State<TaskEditor> {
                               child: Text('总任务状态由子任务进度决定。'),
                             ),
                           const SizedBox(height: 16),
-                          DropdownButtonFormField<String>(
-                            initialValue: _category,
-                            decoration: const InputDecoration(
-                              labelText: '活动类型',
-                            ),
-                            items: const [
-                              DropdownMenuItem(
-                                value: 'work',
-                                child: Text('工作'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'study',
-                                child: Text('学习'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'life',
-                                child: Text('生活'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'entertainment',
-                                child: Text('娱乐'),
-                              ),
+                          JournalSelect<String>(
+                            label: '活动类型',
+                            value: _category,
+                            options: const [
+                              JournalOption('work', '工作'),
+                              JournalOption('study', '学习'),
+                              JournalOption('life', '生活'),
+                              JournalOption('entertainment', '娱乐'),
                             ],
                             onChanged: busy
                                 ? null
-                                : (v) => setState(() => _category = v!),
+                                : (v) => setState(() => _category = v),
                           ),
                           const SizedBox(height: 12),
                           Wrap(
                             spacing: 12,
                             children: [
                               FilterChip(
+                                avatar: Icon(
+                                  _important
+                                      ? Icons.star_rounded
+                                      : Icons.star_outline_rounded,
+                                  size: 16,
+                                  color: _important
+                                      ? context.palette.onSecondaryContainer
+                                      : context.palette.secondary,
+                                ),
                                 label: const Text('重要'),
                                 selected: _important,
+                                selectedColor:
+                                    context.palette.secondaryContainer,
+                                side: BorderSide(
+                                  color: _important
+                                      ? context.palette.secondary.withValues(
+                                          alpha: .45,
+                                        )
+                                      : context.palette.outlineVariant,
+                                ),
+                                labelStyle: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: _important
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                  color: _important
+                                      ? context.palette.onSecondaryContainer
+                                      : context.palette.onSurface,
+                                ),
                                 onSelected: busy
                                     ? null
                                     : (v) => setState(() => _important = v),
                               ),
                               FilterChip(
+                                avatar: Icon(
+                                  Icons.bolt_rounded,
+                                  size: 16,
+                                  color: _urgent
+                                      ? context.palette.onErrorContainer
+                                      : context.palette.error,
+                                ),
                                 label: const Text('紧急'),
                                 selected: _urgent,
+                                selectedColor: context.palette.errorContainer,
+                                side: BorderSide(
+                                  color: _urgent
+                                      ? context.palette.error.withValues(
+                                          alpha: .45,
+                                        )
+                                      : context.palette.outlineVariant,
+                                ),
+                                labelStyle: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: _urgent
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                  color: _urgent
+                                      ? context.palette.onErrorContainer
+                                      : context.palette.onSurface,
+                                ),
                                 onSelected: busy
                                     ? null
                                     : (v) => setState(() => _urgent = v),
@@ -507,25 +502,37 @@ class _TaskEditorState extends State<TaskEditor> {
                           const SizedBox(height: 16),
                           DateField(
                             label: '安排日期',
+                            icon: Icons.calendar_today_outlined,
                             value: _scheduledOn,
                             enabled: !busy,
                             onChanged: (v) => setState(() => _scheduledOn = v),
                           ),
-                          const SizedBox(height: 8),
-                          DateField(
-                            label: '开始日期',
-                            value: _startOn,
-                            enabled: !busy,
-                            lastDay: _dueOn,
-                            onChanged: (v) => setState(() => _startOn = v),
-                          ),
-                          const SizedBox(height: 8),
-                          DateField(
-                            label: '截止日期',
-                            value: _dueOn,
-                            enabled: !busy,
-                            firstDay: _startOn,
-                            onChanged: (v) => setState(() => _dueOn = v),
+                          const SizedBox(height: 14),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: DateField(
+                                  label: '开始日期',
+                                  icon: Icons.event_outlined,
+                                  value: _startOn,
+                                  enabled: !busy,
+                                  lastDay: _dueOn,
+                                  onChanged: (v) =>
+                                      setState(() => _startOn = v),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: DateField(
+                                  label: '截止日期',
+                                  icon: Icons.flag_outlined,
+                                  value: _dueOn,
+                                  enabled: !busy,
+                                  firstDay: _startOn,
+                                  onChanged: (v) => setState(() => _dueOn = v),
+                                ),
+                              ),
+                            ],
                           ),
                           if (_canRepeat) _repeatOptions(busy),
                           _reminderOptions(busy),
@@ -543,7 +550,7 @@ class _TaskEditorState extends State<TaskEditor> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 14),
                   const JournalRule(),
                   const SizedBox(height: 12),
                   Row(
@@ -580,6 +587,7 @@ class _TaskEditorState extends State<TaskEditor> {
 
 class DateField extends StatelessWidget {
   final String label;
+  final IconData icon;
   final String? value, firstDay, lastDay;
   final bool enabled;
   final ValueChanged<String?> onChanged;
@@ -588,6 +596,7 @@ class DateField extends StatelessWidget {
     required this.label,
     required this.value,
     required this.onChanged,
+    this.icon = Icons.calendar_today_outlined,
     this.enabled = true,
     this.firstDay,
     this.lastDay,
@@ -600,7 +609,7 @@ class DateField extends StatelessWidget {
     var initial = value == null ? DateTime.now() : DateTime.parse(value!);
     if (initial.isBefore(first)) initial = first;
     if (initial.isAfter(last)) initial = last;
-    final day = await showDatePicker(
+    final day = await showJournalDatePicker(
       context: context,
       initialDate: initial,
       firstDate: first,
@@ -611,23 +620,127 @@ class DateField extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: OutlinedButton(
-          onPressed: enabled ? () => _pick(context) : null,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text('$label：${value ?? '未设置'}'),
+  Widget build(BuildContext context) => _PickerField(
+    label: label,
+    icon: icon,
+    valueText: value,
+    placeholder: '未设置',
+    enabled: enabled,
+    clearTooltip: '清空$label',
+    onTap: () => _pick(context),
+    onClear: value == null ? null : () => onChanged(null),
+  );
+}
+
+class _PickerField extends StatefulWidget {
+  final String label;
+  final IconData icon;
+  final String? valueText;
+  final String placeholder;
+  final bool enabled;
+  final String clearTooltip;
+  final VoidCallback onTap;
+  final VoidCallback? onClear;
+
+  const _PickerField({
+    required this.label,
+    required this.icon,
+    required this.valueText,
+    required this.placeholder,
+    required this.enabled,
+    required this.clearTooltip,
+    required this.onTap,
+    this.onClear,
+  });
+
+  @override
+  State<_PickerField> createState() => _PickerFieldState();
+}
+
+class _PickerFieldState extends State<_PickerField> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.palette;
+    final hasValue = widget.valueText != null;
+    final borderColor = _hovered && widget.enabled
+        ? colors.outline.withValues(alpha: .7)
+        : colors.outlineVariant;
+    return MouseRegion(
+      cursor: widget.enabled
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.enabled ? widget.onTap : null,
+        child: InputDecorator(
+          isHovering: _hovered && widget.enabled,
+          isEmpty: false,
+          decoration: InputDecoration(
+            labelText: widget.label,
+            enabled: widget.enabled,
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: borderColor),
+            ),
+            contentPadding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                widget.icon,
+                size: 16,
+                color: !widget.enabled
+                    ? colors.onSurfaceVariant.withValues(alpha: .42)
+                    : hasValue
+                    ? colors.primary
+                    : colors.onSurfaceVariant,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  widget.valueText ?? widget.placeholder,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.4,
+                    fontFeatures: hasValue
+                        ? const [FontFeature.tabularFigures()]
+                        : null,
+                    color: !widget.enabled
+                        ? colors.onSurface.withValues(alpha: .45)
+                        : hasValue
+                        ? colors.onSurface
+                        : colors.onSurfaceVariant.withValues(alpha: .72),
+                  ),
+                ),
+              ),
+              if (widget.onClear != null && widget.enabled) ...[
+                const SizedBox(width: 4),
+                Tooltip(
+                  message: widget.clearTooltip,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: widget.onClear,
+                    child: Padding(
+                      padding: const EdgeInsets.all(3),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 15,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ),
-      if (value != null)
-        IconButton(
-          tooltip: '清空$label',
-          onPressed: enabled ? () => onChanged(null) : null,
-          icon: const Icon(Icons.close, size: 18),
-        ),
-    ],
-  );
+    );
+  }
 }

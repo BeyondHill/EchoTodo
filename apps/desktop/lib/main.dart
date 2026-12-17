@@ -73,6 +73,7 @@ class _EchoTodoAppState extends State<EchoTodoApp> {
   Widget build(BuildContext context) => MaterialApp(
     title: '回响',
     debugShowCheckedModeBanner: false,
+    scrollBehavior: const MaterialScrollBehavior().copyWith(scrollbars: false),
     locale: const Locale('zh', 'CN'),
     supportedLocales: const [Locale('zh', 'CN')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,

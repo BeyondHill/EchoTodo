@@ -90,7 +90,12 @@ class Win32Window {
   // Update the window frame's theme to match the system theme.
   static void UpdateTheme(HWND const window);
 
+  // Applies rounded window clipping on Windows 10 where DWM corner preference
+  // is unavailable, and clears it when maximized.
+  void UpdateWindowRegion(HWND const hwnd);
+
   bool quit_on_close_ = false;
+  bool use_region_rounding_ = false;
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

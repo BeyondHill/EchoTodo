@@ -53,7 +53,7 @@ class _WorkspaceSearchState extends State<WorkspaceSearch> {
                 autofocus: true,
                 decoration: const InputDecoration(
                   prefixIcon: Icon(Icons.search),
-                  hintText: '搜索任务、说明、下一步或项目',
+                  hintText: '搜索任务、说明或项目',
                 ),
                 onChanged: (text) => setState(() => query = text),
                 textInputAction: TextInputAction.search,

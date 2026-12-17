@@ -3,6 +3,7 @@ import '../domain/models.dart';
 import '../domain/workspace_rules.dart';
 import '../state/workspace_controller.dart';
 import 'journal_theme.dart';
+import 'journal_widgets.dart';
 import 'sketch_art.dart';
 
 class ProjectEditor extends StatefulWidget {
@@ -85,6 +86,7 @@ class _ProjectEditorState extends State<ProjectEditor> {
           content: SizedBox(
             width: 480,
             child: SingleChildScrollView(
+              padding: const EdgeInsets.only(top: 10, bottom: 4),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -94,9 +96,12 @@ class _ProjectEditorState extends State<ProjectEditor> {
                     autofocus: true,
                     enabled: !busy,
                     maxLength: 100,
-                    decoration: const InputDecoration(labelText: '项目名称'),
+                    decoration: const InputDecoration(
+                      labelText: '项目名称',
+                      counterText: '',
+                    ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   TextField(
                     controller: _description,
                     enabled: !busy,
@@ -105,31 +110,29 @@ class _ProjectEditorState extends State<ProjectEditor> {
                     decoration: const InputDecoration(labelText: '说明'),
                   ),
                   const SizedBox(height: 18),
-                  DropdownButtonFormField<String>(
-                    initialValue: _status,
-                    decoration: const InputDecoration(labelText: '项目状态'),
-                    items: const [
-                      DropdownMenuItem(value: 'active', child: Text('进行中')),
-                      DropdownMenuItem(value: 'paused', child: Text('暂歇')),
-                      DropdownMenuItem(value: 'completed', child: Text('已完成')),
-                      DropdownMenuItem(value: 'archived', child: Text('已归档')),
+                  JournalSelect<String>(
+                    label: '项目状态',
+                    value: _status,
+                    options: const [
+                      JournalOption('active', '进行中'),
+                      JournalOption('paused', '暂歇'),
+                      JournalOption('completed', '已完成'),
+                      JournalOption('archived', '已归档'),
                     ],
-                    onChanged: busy
-                        ? null
-                        : (v) => setState(() => _status = v!),
+                    onChanged: busy ? null : (v) => setState(() => _status = v),
                   ),
                   const SizedBox(height: 18),
-                  DropdownButtonFormField<String>(
-                    initialValue: _building,
-                    decoration: const InputDecoration(labelText: '项目标记'),
-                    items: const [
-                      DropdownMenuItem(value: 'house', child: Text('小屋')),
-                      DropdownMenuItem(value: 'lighthouse', child: Text('灯塔')),
-                      DropdownMenuItem(value: 'garden', child: Text('花园')),
+                  JournalSelect<String>(
+                    label: '项目标记',
+                    value: _building,
+                    options: const [
+                      JournalOption('house', '小屋'),
+                      JournalOption('lighthouse', '灯塔'),
+                      JournalOption('garden', '花园'),
                     ],
                     onChanged: busy
                         ? null
-                        : (v) => setState(() => _building = v!),
+                        : (v) => setState(() => _building = v),
                   ),
                   const SizedBox(height: 12),
                   const Text('归档会保留任务，可在项目管理中恢复。'),

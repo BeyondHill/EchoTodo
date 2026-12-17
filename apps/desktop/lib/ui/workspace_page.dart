@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../domain/models.dart';
@@ -8,6 +10,8 @@ import '../domain/workspace_rules.dart';
 import '../domain/planning.dart';
 import '../domain/planner.dart';
 import 'account_dialog.dart';
+import 'note_dialog.dart';
+import 'window_chrome.dart';
 import 'workspace_tools.dart';
 import 'review_page.dart';
 import '../state/workspace_controller.dart';
@@ -117,8 +121,9 @@ class _WorkspacePageState extends State<WorkspacePage>
     if (_dialogOpen) return;
     _dialogOpen = true;
     try {
-      await showDialog<void>(
+      await showJournalDialog<void>(
         context: context,
+        reduceMotion: _controller.state.settings.reduceMotion,
         builder: (_) => AccountDialog(controller: _controller),
       );
     } finally {
@@ -131,8 +136,9 @@ class _WorkspacePageState extends State<WorkspacePage>
     _dialogOpen = true;
     Object? result;
     try {
-      result = await showDialog<Object>(
+      result = await showJournalDialog<Object>(
         context: context,
+        reduceMotion: _controller.state.settings.reduceMotion,
         builder: (_) => WorkspaceSearch(_controller.state),
       );
     } finally {
@@ -165,26 +171,41 @@ class _WorkspacePageState extends State<WorkspacePage>
         scheduledOn: scheduledOn ?? _newTaskDay,
       );
       if (task != null && MediaQuery.sizeOf(context).width >= 900) {
+        final instant =
+            _controller.state.settings.reduceMotion ||
+            MediaQuery.disableAnimationsOf(context);
         await showGeneralDialog<void>(
           context: context,
           barrierDismissible: false,
-          barrierColor: const Color(0x30272c42),
-          transitionDuration: _controller.state.settings.reduceMotion
+          barrierColor: const Color(0x36142030),
+          transitionDuration: instant
               ? Duration.zero
-              : context.motion,
+              : const Duration(milliseconds: 220),
           pageBuilder: (_, _, _) => editor,
-          transitionBuilder: (_, animation, _, child) => SlideTransition(
-            position: Tween(
-              begin: const Offset(.35, 0),
-              end: Offset.zero,
-            ).animate(animation.drive(CurveTween(curve: Curves.easeOutCubic))),
-            child: child,
-          ),
+          transitionBuilder: (_, animation, _, child) {
+            if (instant) return child;
+            final curved = CurvedAnimation(
+              parent: animation,
+              curve: Curves.easeOutCubic,
+              reverseCurve: Curves.easeInCubic,
+            );
+            return FadeTransition(
+              opacity: curved,
+              child: SlideTransition(
+                position: Tween(
+                  begin: const Offset(.22, 0),
+                  end: Offset.zero,
+                ).animate(curved),
+                child: child,
+              ),
+            );
+          },
         );
       } else {
-        await showDialog<void>(
+        await showJournalDialog<void>(
           context: context,
           barrierDismissible: false,
+          reduceMotion: _controller.state.settings.reduceMotion,
           builder: (_) => editor,
         );
       }
@@ -197,9 +218,10 @@ class _WorkspacePageState extends State<WorkspacePage>
     if (_busy || _dialogOpen) return;
     _dialogOpen = true;
     try {
-      final id = await showDialog<String>(
+      final id = await showJournalDialog<String>(
         context: context,
         barrierDismissible: false,
+        reduceMotion: _controller.state.settings.reduceMotion,
         builder: (_) =>
             ProjectEditor(controller: _controller, project: project),
       );
@@ -355,33 +377,60 @@ class _WorkspacePageState extends State<WorkspacePage>
               final alertInset = EdgeInsets.symmetric(
                 horizontal: coast ? CoastDay.gutter(constraints.maxWidth) : 0,
               );
+              final sideInset = compact
+                  ? 18.0
+                  : (constraints.maxWidth * .029).clamp(20.0, 54.0);
+              final hasTopBanner =
+                  _controller.error != null ||
+                  (_controller.ready &&
+                      dueReminders(
+                        _controller.state.tasks,
+                        DateTime.now(),
+                      ).isNotEmpty) ||
+                  _controller.syncMode == WorkspaceSyncMode.migration ||
+                  _controller.hasConflict ||
+                  (_view != 'focus' &&
+                      entertainmentNeedsConfirmation(
+                        _controller.focus.state,
+                        _controller.state.settings.dailyEntertainmentMinutes,
+                        _controller.focus.now(),
+                      )) ||
+                  (_controller.focus.error != null && _view != 'focus');
               return Scaffold(
-                body: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(
-                      width: compact ? 64 : 210,
-                      child: _sidebar(compact),
-                    ),
-                    const JournalRule(vertical: true),
-                    Expanded(
-                      child: Padding(
-                        padding: coast
-                            ? EdgeInsets.zero
-                            : EdgeInsets.symmetric(
-                                horizontal: compact
-                                    ? 18
-                                    : (constraints.maxWidth * .029).clamp(
-                                        20,
-                                        54,
-                                      ),
-                                vertical: 24,
+                body: WindowChromeOverlay(
+                  overHero: coast && !hasTopBanner,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        width: compact ? 64 : 210,
+                        child: _sidebar(compact),
+                      ),
+                      const JournalRule(vertical: true),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (NativeWindowBridge.isWindows &&
+                                (!coast || hasTopBanner))
+                              const WindowDragArea(
+                                child: SizedBox(height: 44),
                               ),
-                        child: _ScrollableSheet(
-                          key: ValueKey(_view),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
+                            Expanded(
+                              child: _ScrollableSheet(
+                                key: ValueKey(_view),
+                                padding: coast
+                                    ? EdgeInsets.zero
+                                    : EdgeInsets.fromLTRB(
+                                        sideInset,
+                                        NativeWindowBridge.isWindows ? 10 : 24,
+                                        sideInset,
+                                        24,
+                                      ),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
                               if (_controller.error != null)
                                 Padding(
                                   padding: alertInset,
@@ -560,12 +609,15 @@ class _WorkspacePageState extends State<WorkspacePage>
                                       : _planningArea(),
                                 ),
                               ],
-                            ],
-                          ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               );
             },
@@ -694,42 +746,47 @@ class _WorkspacePageState extends State<WorkspacePage>
       padding: const EdgeInsets.fromLTRB(12, 18, 8, 8),
       child: Text(title, style: Theme.of(context).textTheme.bodySmall),
     );
+    final macTop = !kIsWeb && Platform.isMacOS ? 34.0 : 24.0;
     return Material(
       color: colors.surfaceContainerLow,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           compact ? 8 : 14,
-          22,
+          0,
           compact ? 8 : 14,
           18,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              mainAxisAlignment: compact
-                  ? MainAxisAlignment.center
-                  : MainAxisAlignment.start,
-              children: [
-                const SproutMark(),
-                if (!compact) ...[
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('回响', style: Journal.brand),
-                        Text(
-                          '记下事情，逐件完成',
-                          style: Theme.of(context).textTheme.bodySmall,
+            WindowDragArea(
+              child: Padding(
+                padding: EdgeInsets.only(top: macTop, bottom: 20),
+                child: Row(
+                  mainAxisAlignment: compact
+                      ? MainAxisAlignment.center
+                      : MainAxisAlignment.start,
+                  children: [
+                    const SproutMark(),
+                    if (!compact) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('回响', style: Journal.brand),
+                            Text(
+                              '记下事情，逐件完成',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
-            const SizedBox(height: 20),
             Tooltip(
               message: '全局搜索  $shortcut',
               child: OutlinedButton(
@@ -1639,13 +1696,21 @@ class _WorkspacePageState extends State<WorkspacePage>
 
 class _ScrollableSheet extends StatelessWidget {
   final Widget child;
-  const _ScrollableSheet({super.key, required this.child});
+  final EdgeInsetsGeometry padding;
+  const _ScrollableSheet({
+    super.key,
+    required this.child,
+    this.padding = EdgeInsets.zero,
+  });
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) => box.maxHeight < 740
-        ? SingleChildScrollView(child: SizedBox(height: 740, child: child))
-        : child,
+    builder: (context, box) {
+      final content = Padding(padding: padding, child: child);
+      return box.maxHeight < 680
+          ? SingleChildScrollView(child: SizedBox(height: 680, child: content))
+          : content;
+    },
   );
 }
 

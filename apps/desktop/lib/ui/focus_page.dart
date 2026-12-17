@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'journal_theme.dart';
 import 'journal_widgets.dart';
+import 'note_dialog.dart';
 import '../domain/models.dart';
 import '../domain/focus.dart';
 import '../state/workspace_controller.dart';
@@ -30,15 +31,18 @@ class _FocusPageState extends State<FocusPage> {
       text: '${widget.controller.state.settings.dailyEntertainmentMinutes}',
     );
     final form = GlobalKey<FormState>();
-    final values = await showDialog<(int, int, int)>(
+    final values = await showJournalDialog<(int, int, int)>(
       context: context,
+      reduceMotion: widget.controller.state.settings.reduceMotion,
       builder: (context) => AlertDialog(
         title: const Text('自己的节奏'),
         content: SizedBox(
           width: 340,
-          child: Form(
-            key: form,
-            child: Column(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.only(top: 10, bottom: 4),
+            child: Form(
+              key: form,
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextFormField(
@@ -81,6 +85,7 @@ class _FocusPageState extends State<FocusPage> {
                   },
                 ),
               ],
+            ),
             ),
           ),
         ),
@@ -194,24 +199,14 @@ class _FocusPageState extends State<FocusPage> {
               ),
               const SizedBox(height: 25),
               if (!active && mode != 'break')
-                DropdownButtonFormField<String>(
+                JournalSelect<String>(
                   key: ValueKey('focus-task-${selected?.id ?? "free"}'),
-                  initialValue: selected?.id ?? '',
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: '这轮准备做什么'),
-                  items: [
-                    const DropdownMenuItem(
-                      value: '',
-                      child: Text('不关联任务 · 独立专注'),
-                    ),
+                  label: '这轮准备做什么',
+                  value: selected?.id ?? '',
+                  options: [
+                    const JournalOption('', '不关联任务 · 独立专注'),
                     for (final task in tasks)
-                      DropdownMenuItem(
-                        value: task.id,
-                        child: Text(
-                          task.title,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
+                      JournalOption(task.id, task.title),
                   ],
                   onChanged: busy
                       ? null

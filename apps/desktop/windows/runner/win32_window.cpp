@@ -15,6 +15,12 @@ namespace {
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
 #endif
+#ifndef DWMWA_WINDOW_CORNER_PREFERENCE
+#define DWMWA_WINDOW_CORNER_PREFERENCE 33
+#endif
+#ifndef DWMWCP_ROUND
+#define DWMWCP_ROUND 2
+#endif
 
 constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 
@@ -146,6 +152,20 @@ bool Win32Window::Create(const std::wstring& title,
 
   UpdateTheme(window);
 
+  // Enable Windows 11 native rounded corners; fall back to an exact client-area
+  // rounded window region on Windows 10 so all four outer corners are smooth.
+  DWORD corner_preference = DWMWCP_ROUND;
+  HRESULT corner_hr = DwmSetWindowAttribute(
+      window, DWMWA_WINDOW_CORNER_PREFERENCE, &corner_preference,
+      sizeof(corner_preference));
+  use_region_rounding_ = FAILED(corner_hr);
+  MARGINS margins = {0, 0, 1, 0};
+  DwmExtendFrameIntoClientArea(window, &margins);
+  SetWindowPos(window, nullptr, 0, 0, 0, 0,
+               SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
+                   SWP_NOACTIVATE);
+  UpdateWindowRegion(window);
+
   return OnCreate();
 }
 
@@ -179,6 +199,62 @@ Win32Window::MessageHandler(HWND hwnd,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
   switch (message) {
+    case WM_NCCALCSIZE: {
+      if (wparam == TRUE) {
+        auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+        const LONG original_top = params->rgrc[0].top;
+        // Let Windows compute standard resize borders on left/right/bottom and
+        // maximized screen clamping, then extend the client area cleanly to the top.
+        DefWindowProc(hwnd, message, wparam, lparam);
+        if (!IsZoomed(hwnd)) {
+          params->rgrc[0].top = original_top;
+        }
+        return 0;
+      }
+      break;
+    }
+    case WM_NCHITTEST: {
+      const LRESULT hit = DefWindowProc(hwnd, message, wparam, lparam);
+      if (hit == HTCLIENT && !IsZoomed(hwnd)) {
+        POINT pt = {static_cast<SHORT>(LOWORD(lparam)),
+                    static_cast<SHORT>(HIWORD(lparam))};
+        RECT client{};
+        GetClientRect(hwnd, &client);
+        POINT tl = {client.left, client.top};
+        POINT br = {client.right, client.bottom};
+        ClientToScreen(hwnd, &tl);
+        ClientToScreen(hwnd, &br);
+        const double scale_factor = FlutterDesktopGetDpiForMonitor(
+            MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)) / 96.0;
+        const int border = Scale(6, scale_factor);
+        const int corner = Scale(14, scale_factor);
+        const bool near_top = pt.y - tl.y < border;
+        const bool near_bottom = use_region_rounding_ && (br.y - pt.y < border);
+        const bool near_left = use_region_rounding_ && (pt.x - tl.x < border);
+        const bool near_right = use_region_rounding_ && (br.x - pt.x < border);
+        if (near_top) {
+          if (pt.x - tl.x < corner) return HTTOPLEFT;
+          if (br.x - pt.x < corner) return HTTOPRIGHT;
+          return HTTOP;
+        }
+        if (near_bottom) {
+          if (pt.x - tl.x < corner) return HTBOTTOMLEFT;
+          if (br.x - pt.x < corner) return HTBOTTOMRIGHT;
+          return HTBOTTOM;
+        }
+        if (near_left) {
+          if (pt.y - tl.y < corner) return HTTOPLEFT;
+          if (br.y - pt.y < corner) return HTBOTTOMLEFT;
+          return HTLEFT;
+        }
+        if (near_right) {
+          if (pt.y - tl.y < corner) return HTTOPRIGHT;
+          if (br.y - pt.y < corner) return HTBOTTOMRIGHT;
+          return HTRIGHT;
+        }
+      }
+      return hit;
+    }
     case WM_GETMINMAXINFO: {
       auto info = reinterpret_cast<MINMAXINFO*>(lparam);
       const double scale_factor = FlutterDesktopGetDpiForMonitor(
@@ -202,6 +278,7 @@ Win32Window::MessageHandler(HWND hwnd,
 
       SetWindowPos(hwnd, nullptr, newRectSize->left, newRectSize->top, newWidth,
                    newHeight, SWP_NOZORDER | SWP_NOACTIVATE);
+      UpdateWindowRegion(hwnd);
 
       return 0;
     }
@@ -212,6 +289,7 @@ Win32Window::MessageHandler(HWND hwnd,
         MoveWindow(child_content_, rect.left, rect.top, rect.right - rect.left,
                    rect.bottom - rect.top, TRUE);
       }
+      UpdateWindowRegion(hwnd);
       return 0;
     }
 
@@ -292,5 +370,38 @@ void Win32Window::UpdateTheme(HWND const window) {
     BOOL enable_dark_mode = light_mode == 0;
     DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
                           &enable_dark_mode, sizeof(enable_dark_mode));
+  }
+}
+
+void Win32Window::UpdateWindowRegion(HWND const hwnd) {
+  if (!use_region_rounding_ || !hwnd) {
+    return;
+  }
+  if (IsZoomed(hwnd)) {
+    SetWindowRgn(hwnd, nullptr, TRUE);
+    return;
+  }
+  RECT win_rect{}, client_rect{};
+  if (!GetWindowRect(hwnd, &win_rect) || !GetClientRect(hwnd, &client_rect)) {
+    return;
+  }
+  POINT tl = {client_rect.left, client_rect.top};
+  POINT br = {client_rect.right, client_rect.bottom};
+  ClientToScreen(hwnd, &tl);
+  ClientToScreen(hwnd, &br);
+  const int left = tl.x - win_rect.left;
+  const int top = tl.y - win_rect.top;
+  const int right = br.x - win_rect.left;
+  const int bottom = br.y - win_rect.top;
+  if (right <= left || bottom <= top) {
+    return;
+  }
+  const double scale_factor = FlutterDesktopGetDpiForMonitor(
+      MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)) / 96.0;
+  const int diameter = Scale(14, scale_factor) * 2;
+  HRGN region = CreateRoundRectRgn(left, top, right + 1, bottom + 1, diameter,
+                                   diameter);
+  if (region && !SetWindowRgn(hwnd, region, TRUE)) {
+    DeleteObject(region);
   }
 }
