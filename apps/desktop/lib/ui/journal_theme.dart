@@ -211,11 +211,13 @@ abstract final class Journal {
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: dark ? const Color(0x55000000) : const Color(0x20253445),
         shape: RoundedRectangleBorder(
-          borderRadius: corners,
+          borderRadius: BorderRadius.circular(14),
           side: BorderSide(color: colors.outlineVariant),
         ),
-        elevation: 4,
+        elevation: 8,
       ),
       scrollbarTheme: ScrollbarThemeData(
         thumbVisibility: const WidgetStatePropertyAll(false),

@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../domain/models.dart';
 import '../domain/planning.dart';
@@ -72,6 +74,227 @@ class _SproutPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SproutPainter oldDelegate) => oldDelegate.ink != ink;
+}
+
+/// Gently swaying hand-drawn EchoTodo sprout mascot with soft expanding "echo"
+/// ripples for empty states. Clicking or hovering gives it a playful little hop.
+class AnimatedSproutLogo extends StatefulWidget {
+  final double size;
+  final bool reduceMotion;
+
+  const AnimatedSproutLogo({
+    super.key,
+    this.size = 104,
+    this.reduceMotion = false,
+  });
+
+  @override
+  State<AnimatedSproutLogo> createState() => _AnimatedSproutLogoState();
+}
+
+class _AnimatedSproutLogoState extends State<AnimatedSproutLogo>
+    with TickerProviderStateMixin {
+  late final AnimationController _breeze;
+  late final AnimationController _nudge;
+
+  bool get _shouldAnimate {
+    if (widget.reduceMotion) return false;
+    if (!kIsWeb && Platform.environment.containsKey('FLUTTER_TEST')) {
+      return false;
+    }
+    return true;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _breeze = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 3600),
+    );
+    _nudge = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 620),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final enabled = _shouldAnimate && !MediaQuery.disableAnimationsOf(context);
+    if (enabled) {
+      if (!_breeze.isAnimating) _breeze.repeat();
+    } else {
+      _breeze.stop();
+      _breeze.value = 0;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant AnimatedSproutLogo oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final enabled = _shouldAnimate && !MediaQuery.disableAnimationsOf(context);
+    if (enabled && !_breeze.isAnimating) {
+      _breeze.repeat();
+    } else if (!enabled && _breeze.isAnimating) {
+      _breeze.stop();
+      _breeze.value = 0;
+    }
+  }
+
+  void _playNudge() {
+    if (!_shouldAnimate || MediaQuery.disableAnimationsOf(context)) return;
+    _nudge.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _breeze.dispose();
+    _nudge.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.palette;
+    final dark = colors.brightness == Brightness.dark;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => _playNudge(),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _playNudge,
+        child: AnimatedBuilder(
+          animation: Listenable.merge([_breeze, _nudge]),
+          builder: (context, child) {
+            final angle = _breeze.value * math.pi * 2;
+            final n = _nudge.value;
+            final nudgeRot = n > 0 && n < 1
+                ? math.sin(n * math.pi * 3) * (1 - n) * .12
+                : 0.0;
+            final nudgeHop = n > 0 && n < 1
+                ? -math.sin(n * math.pi) * 6.0
+                : 0.0;
+            final sway = math.sin(angle) * .045 + nudgeRot;
+            final bob = math.sin(angle * 2) * 2.0 + nudgeHop;
+            final breath = 1.0 + math.sin(angle * 2) * .018;
+            return SizedBox(
+              width: widget.size + 28,
+              height: widget.size + 18,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: _MascotEchoBackdropPainter(
+                        ink: colors.primary,
+                        dark: dark,
+                        phase: _breeze.value,
+                      ),
+                    ),
+                  ),
+                  Transform.translate(
+                    offset: Offset(0, bob - 4),
+                    child: Transform.rotate(
+                      angle: sway,
+                      alignment: Alignment.bottomCenter,
+                      child: Transform.scale(scale: breath, child: child),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+          child: Image.asset(
+            'assets/sprout-mascot.png',
+            width: widget.size,
+            height: widget.size,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.medium,
+            excludeFromSemantics: true,
+            gaplessPlayback: true,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MascotEchoBackdropPainter extends CustomPainter {
+  final Color ink;
+  final bool dark;
+  final double phase;
+
+  const _MascotEchoBackdropPainter({
+    required this.ink,
+    required this.dark,
+    required this.phase,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final groundY = size.height - 10.0;
+    final angle = phase * math.pi * 2;
+
+    // Expanding concentric "echo" ripple rings beneath the mascot's feet.
+    for (final offset in [0.0, 0.5]) {
+      final t = (phase + offset) % 1.0;
+      final rx = 18.0 + t * (size.width * .30);
+      final ry = 3.5 + t * 6.5;
+      final alpha = (1.0 - t) * (1.0 - t) * (dark ? .34 : .25);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(cx, groundY),
+          width: rx * 2,
+          height: ry * 2,
+        ),
+        Paint()
+          ..color = ink.withValues(alpha: alpha)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.35,
+      );
+    }
+
+    // Soft warm ground shadow under the feet.
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(cx, groundY), width: 46, height: 8),
+      Paint()
+        ..color = (dark ? Colors.black : ink).withValues(
+          alpha: dark ? .26 : .08,
+        ),
+    );
+
+    // Subtle twinkling golden hand-drawn sparkles.
+    void drawSparkle(Offset center, double r, double sparklePhase) {
+      final pulse = .4 + .6 * ((math.sin(sparklePhase) + 1) * .5);
+      final p = Paint()
+        ..color = Journal.highlight.withValues(
+          alpha: (dark ? .85 : .95) * pulse,
+        )
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..strokeCap = StrokeCap.round;
+      final len = r * (.75 + .25 * pulse);
+      canvas.drawLine(
+        Offset(center.dx - len, center.dy),
+        Offset(center.dx + len, center.dy),
+        p,
+      );
+      canvas.drawLine(
+        Offset(center.dx, center.dy - len),
+        Offset(center.dx, center.dy + len),
+        p,
+      );
+    }
+
+    drawSparkle(Offset(14, size.height * .26), 4.2, angle + .4);
+    drawSparkle(Offset(size.width - 14, size.height * .20), 3.4, angle + 2.3);
+  }
+
+  @override
+  bool shouldRepaint(_MascotEchoBackdropPainter old) =>
+      old.ink != ink || old.dark != dark || old.phase != phase;
 }
 
 class WeekStrip extends StatelessWidget {
@@ -958,6 +1181,349 @@ class _JournalSelectItemState extends State<_JournalSelectItem> {
               ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class JournalMenuEntry<T> {
+  final T? value;
+  final String label;
+  final IconData? icon;
+  final bool selected;
+  final bool isDivider;
+
+  const JournalMenuEntry.item({
+    required T this.value,
+    required this.label,
+    this.icon,
+    this.selected = false,
+  }) : isDivider = false;
+
+  const JournalMenuEntry.divider()
+    : value = null,
+      label = '',
+      icon = null,
+      selected = false,
+      isDivider = true;
+}
+
+/// macOS-inspired floating rounded popover menu anchored to a rect or point.
+Future<T?> showJournalMenu<T>({
+  required BuildContext context,
+  required Rect anchorRect,
+  required List<JournalMenuEntry<T>> entries,
+  double width = 168,
+  bool preferUp = false,
+}) {
+  final overlay =
+      Navigator.of(context).overlay?.context.findRenderObject() as RenderBox?;
+  if (overlay == null) return Future.value(null);
+  return Navigator.of(context).push<T>(
+    _JournalMenuRoute<T>(
+      anchorRect: anchorRect,
+      overlaySize: overlay.size,
+      entries: entries,
+      width: width,
+      preferUp: preferUp,
+    ),
+  );
+}
+
+class _JournalMenuRoute<T> extends PopupRoute<T> {
+  final Rect anchorRect;
+  final Size overlaySize;
+  final List<JournalMenuEntry<T>> entries;
+  final double width;
+  final bool preferUp;
+
+  _JournalMenuRoute({
+    required this.anchorRect,
+    required this.overlaySize,
+    required this.entries,
+    required this.width,
+    required this.preferUp,
+  });
+
+  @override
+  Color? get barrierColor => Colors.transparent;
+
+  @override
+  bool get barrierDismissible => true;
+
+  @override
+  String? get barrierLabel => '关闭菜单';
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 140);
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    final colors = context.palette;
+    final dark = colors.brightness == Brightness.dark;
+    const margin = 10.0;
+    const gap = 6.0;
+    final estimatedHeight =
+        12.0 +
+        entries.fold<double>(
+          0,
+          (sum, e) => sum + (e.isDivider ? 9.0 : 36.0),
+        );
+    final spaceBelow = math.max(
+      0.0,
+      overlaySize.height - anchorRect.bottom - gap - margin,
+    );
+    final spaceAbove = math.max(0.0, anchorRect.top - gap - margin);
+    final openUp = preferUp
+        ? (spaceAbove >= estimatedHeight || spaceAbove >= spaceBelow)
+        : (spaceBelow < estimatedHeight && spaceAbove > spaceBelow);
+    final maxHeight = math.min(
+      340.0,
+      openUp ? spaceAbove : spaceBelow,
+    );
+    final menuWidth = width.clamp(140.0, overlaySize.width - 20.0).toDouble();
+    final left = anchorRect.left
+        .clamp(margin, math.max(margin, overlaySize.width - menuWidth - margin))
+        .toDouble();
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+
+    final menu = FadeTransition(
+      opacity: curved,
+      child: ScaleTransition(
+        scale: Tween<double>(begin: .96, end: 1.0).animate(curved),
+        alignment: openUp ? Alignment.bottomLeft : Alignment.topLeft,
+        child: Material(
+          color: Colors.transparent,
+          child: Container(
+            width: menuWidth,
+            constraints: BoxConstraints(maxHeight: math.max(48.0, maxHeight)),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: dark
+                    ? colors.outlineVariant.withValues(alpha: .9)
+                    : colors.outlineVariant,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: dark
+                      ? const Color(0x5a000000)
+                      : const Color(0x1e253445),
+                  blurRadius: 22,
+                  spreadRadius: -2,
+                  offset: Offset(0, openUp ? -6 : 8),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(13),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(6),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final entry in entries)
+                      if (entry.isDivider)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          child: Container(
+                            height: 1,
+                            color: colors.outlineVariant,
+                          ),
+                        )
+                      else
+                        _JournalMenuItemRow(
+                          label: entry.label,
+                          icon: entry.icon,
+                          selected: entry.selected,
+                          onTap: () => Navigator.of(context).pop(entry.value),
+                        ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return Stack(
+      children: [
+        if (openUp)
+          Positioned(
+            left: left,
+            bottom: overlaySize.height - anchorRect.top + gap,
+            child: menu,
+          )
+        else
+          Positioned(
+            left: left,
+            top: anchorRect.bottom + gap,
+            child: menu,
+          ),
+      ],
+    );
+  }
+}
+
+class _JournalMenuItemRow extends StatefulWidget {
+  final String label;
+  final IconData? icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _JournalMenuItemRow({
+    required this.label,
+    this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  State<_JournalMenuItemRow> createState() => _JournalMenuItemRowState();
+}
+
+class _JournalMenuItemRowState extends State<_JournalMenuItemRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.palette;
+    final fill = widget.selected
+        ? colors.primaryContainer
+        : _hovered
+        ? colors.onSurface.withValues(alpha: .055)
+        : Colors.transparent;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 110),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Row(
+            children: [
+              if (widget.icon != null) ...[
+                Icon(
+                  widget.icon,
+                  size: 16,
+                  color: widget.selected
+                      ? colors.primary
+                      : colors.onSurfaceVariant,
+                ),
+                const SizedBox(width: 9),
+              ],
+              Expanded(
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    height: 1.35,
+                    fontWeight: widget.selected
+                        ? FontWeight.w600
+                        : FontWeight.w400,
+                    color: widget.selected
+                        ? colors.onPrimaryContainer
+                        : colors.onSurface,
+                  ),
+                ),
+              ),
+              if (widget.selected) ...[
+                const SizedBox(width: 8),
+                Icon(Icons.check_rounded, size: 15, color: colors.primary),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Full-bleed bottom horizon Studio Ghibli illustration that anchors flush to
+/// the left divider, right edge, and bottom window edge while its upper sky
+/// dissolves seamlessly into the notebook paper canvas (zero box, zero seam).
+class BottomHorizonScene extends StatelessWidget {
+  final String scene;
+  final double height;
+  final Alignment alignment;
+
+  const BottomHorizonScene({
+    super.key,
+    required this.scene,
+    this.height = 220,
+    this.alignment = const Alignment(0, .35),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = context.palette.brightness == Brightness.dark;
+    final paper = Theme.of(context).scaffoldBackgroundColor;
+    final asset = 'assets/$scene-${dark ? 'night' : 'day'}.jpg';
+    return IgnorePointer(
+      child: SizedBox(
+        height: height,
+        width: double.infinity,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Opacity(
+              opacity: dark ? .88 : .94,
+              child: AnimatedSwitcher(
+                duration: context.motion,
+                child: Image.asset(
+                  asset,
+                  key: ValueKey(asset),
+                  width: double.infinity,
+                  height: double.infinity,
+                  fit: BoxFit.cover,
+                  alignment: alignment,
+                  excludeFromSemantics: true,
+                  gaplessPlayback: true,
+                ),
+              ),
+            ),
+            // Long, silky top gradient so the upper sky melts invisibly into paper.
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0.0, 0.22, 0.52, 0.82, 1.0],
+                  colors: [
+                    paper,
+                    paper.withValues(alpha: .88),
+                    paper.withValues(alpha: .36),
+                    paper.withValues(alpha: .04),
+                    paper.withValues(alpha: 0),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

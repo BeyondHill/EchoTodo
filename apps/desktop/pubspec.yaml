@@ -22,3 +22,18 @@ flutter:
   assets:
     - assets/coast-day.webp
     - assets/coast-night.webp
+    - assets/all-day.jpg
+    - assets/all-night.jpg
+    - assets/inbox-day.jpg
+    - assets/inbox-night.jpg
+    - assets/done-day.jpg
+    - assets/done-night.jpg
+    - assets/focus-day.jpg
+    - assets/focus-night.jpg
+    - assets/review-day.jpg
+    - assets/review-night.jpg
+    - assets/projects-day.jpg
+    - assets/projects-night.jpg
+    - assets/lists-day.jpg
+    - assets/lists-night.jpg
+    - assets/sprout-mascot.png

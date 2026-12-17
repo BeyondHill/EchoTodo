@@ -10,7 +10,13 @@ import '../state/workspace_controller.dart';
 class FocusPage extends StatefulWidget {
   final WorkspaceController controller;
   final String? initialTaskId;
-  const FocusPage({super.key, required this.controller, this.initialTaskId});
+  final double sideInset;
+  const FocusPage({
+    super.key,
+    required this.controller,
+    this.initialTaskId,
+    this.sideInset = 0,
+  });
   @override
   State<FocusPage> createState() => _FocusPageState();
 }
@@ -507,70 +513,96 @@ class _FocusPageState extends State<FocusPage> {
             ),
           ],
         );
-        return ListView(
-          children: [
-            if (focus.error != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 20),
-                child: Paper(
-                  color: context.palette.errorContainer,
-                  border: context.palette.error.withValues(alpha: .25),
-                  shadow: false,
-                  child: Wrap(
-                    spacing: 12,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(focus.error!),
-                      TextButton(
-                        onPressed: focus.loading || focus.saving
-                            ? null
-                            : focus.retry,
-                        child: Text(focus.ready ? '重试保存' : '重试读取'),
+        return CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                widget.sideInset,
+                0,
+                widget.sideInset,
+                20,
+              ),
+              sliver: SliverList.list(
+                children: [
+                  if (focus.error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 20),
+                      child: Paper(
+                        color: context.palette.errorContainer,
+                        border: context.palette.error.withValues(alpha: .25),
+                        shadow: false,
+                        child: Wrap(
+                          spacing: 12,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(focus.error!),
+                            TextButton(
+                              onPressed: focus.loading || focus.saving
+                                  ? null
+                                  : focus.retry,
+                              child: Text(focus.ready ? '重试保存' : '重试读取'),
+                            ),
+                          ],
+                        ),
                       ),
+                    ),
+                  if (!focus.ready)
+                    const Text('专注数据暂时无法读取，原记录未覆盖。')
+                  else ...[
+                    LayoutBuilder(
+                      builder: (context, box) => box.maxWidth > 800
+                          ? Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: paper),
+                                const SizedBox(width: 28),
+                                SizedBox(width: 285, child: side),
+                              ],
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [paper, const SizedBox(height: 22), side],
+                            ),
+                    ),
+                    const SizedBox(height: 30),
+                    SectionHeading('今日记录', note: localDay(focus.now())),
+                    const SizedBox(height: 18),
+                    if (records.isEmpty)
+                      Text(
+                        '还没有完成的专注轮次，先从一件小事开始。',
+                        style: TextStyle(fontSize: 12, color: context.muted),
+                      ),
+                    for (final record in records.reversed) _recordRow(record),
+                    if (previous.isNotEmpty) ...[
+                      const SizedBox(height: 22),
+                      const SectionHeading('此前记录', note: '最近 30 条'),
+                      const SizedBox(height: 18),
+                      for (final record in previous)
+                        _recordRow(record, showDate: true),
                     ],
+                    const SizedBox(height: 20),
+                    Text(
+                      '计时不代表持续投入，也不会自动勾选任务。正计时暂停期间不累计时长。',
+                      style: TextStyle(fontSize: 12, color: context.muted),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Padding(
+                  padding: EdgeInsets.only(top: 12),
+                  child: BottomHorizonScene(
+                    scene: 'focus',
+                    height: 210,
+                    alignment: Alignment(0, .18),
                   ),
                 ),
               ),
-            if (!focus.ready)
-              const Text('专注数据暂时无法读取，原记录未覆盖。')
-            else ...[
-              LayoutBuilder(
-                builder: (context, box) => box.maxWidth > 800
-                    ? Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: paper),
-                          const SizedBox(width: 28),
-                          SizedBox(width: 285, child: side),
-                        ],
-                      )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [paper, const SizedBox(height: 22), side],
-                      ),
-              ),
-              const SizedBox(height: 30),
-              SectionHeading('今日记录', note: localDay(focus.now())),
-              const SizedBox(height: 18),
-              if (records.isEmpty)
-                Text(
-                  '还没有完成的专注轮次，先从一件小事开始。',
-                  style: TextStyle(fontSize: 12, color: context.muted),
-                ),
-              for (final record in records.reversed) _recordRow(record),
-              if (previous.isNotEmpty) ...[
-                const SizedBox(height: 22),
-                const SectionHeading('此前记录', note: '最近 30 条'),
-                const SizedBox(height: 18),
-                for (final record in previous)
-                  _recordRow(record, showDate: true),
-              ],
-              const SizedBox(height: 20),
-              Text(
-                '计时不代表持续投入，也不会自动勾选任务。正计时暂停期间不累计时长。',
-                style: TextStyle(fontSize: 12, color: context.muted),
-              ),
-            ],
+            ),
           ],
         );
       },

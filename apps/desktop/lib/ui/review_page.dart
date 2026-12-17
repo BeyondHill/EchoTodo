@@ -5,11 +5,14 @@ import '../domain/models.dart';
 import '../domain/planner.dart';
 import '../state/workspace_controller.dart';
 import 'journal_theme.dart';
+import 'journal_widgets.dart';
 import 'note_dialog.dart';
 
 class ReviewPage extends StatefulWidget {
   final WorkspaceController controller;
   final String today;
+  final double sideInset;
+  final bool compact;
   final ValueChanged<TodoTask> onEdit;
   final ValueChanged<String> onAdd;
   final ValueChanged<TodoProject>? onOpenProject;
@@ -19,6 +22,8 @@ class ReviewPage extends StatefulWidget {
     required this.today,
     required this.onEdit,
     required this.onAdd,
+    this.sideInset = 28,
+    this.compact = false,
     this.onOpenProject,
   });
 
@@ -206,52 +211,65 @@ class _ReviewPageState extends State<ReviewPage> {
       ],
     );
     final note = _note(controller.state.reviewNotes[day] ?? '');
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            widget.sideInset,
+            widget.compact ? 8 : 10,
+            widget.sideInset,
+            16,
+          ),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
                   children: [
-                    Text(
-                      '$day · ${day == widget.today ? "今天" : "往日"}',
-                      style: TextStyle(color: context.muted, fontSize: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '$day · ${day == widget.today ? "今天" : "往日"}',
+                            style: TextStyle(
+                              color: context.muted,
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          const JournalTitle('每日回顾'),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    const JournalTitle('每日回顾'),
+                    IconButton(
+                      key: const Key('review-previous'),
+                      tooltip: '前一天',
+                      onPressed: day == '0001-01-01'
+                          ? null
+                          : () => setState(() => selected = shiftDay(day, -1)),
+                      icon: const Icon(Icons.chevron_left),
+                    ),
+                    TextButton(
+                      onPressed: day == widget.today
+                          ? null
+                          : () => setState(() => selected = null),
+                      child: const Text('回到今天'),
+                    ),
+                    IconButton(
+                      tooltip: '后一天',
+                      onPressed: day.compareTo(widget.today) >= 0
+                          ? null
+                          : () => setState(
+                              () =>
+                                  selected = next == widget.today ? null : next,
+                            ),
+                      icon: const Icon(Icons.chevron_right),
+                    ),
                   ],
                 ),
-              ),
-              IconButton(
-                key: const Key('review-previous'),
-                tooltip: '前一天',
-                onPressed: day == '0001-01-01'
-                    ? null
-                    : () => setState(() => selected = shiftDay(day, -1)),
-                icon: const Icon(Icons.chevron_left),
-              ),
-              TextButton(
-                onPressed: day == widget.today
-                    ? null
-                    : () => setState(() => selected = null),
-                child: const Text('回到今天'),
-              ),
-              IconButton(
-                tooltip: '后一天',
-                onPressed: day.compareTo(widget.today) >= 0
-                    ? null
-                    : () => setState(
-                        () => selected = next == widget.today ? null : next,
-                      ),
-                icon: const Icon(Icons.chevron_right),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Container(
+                const SizedBox(height: 20),
+                Container(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             decoration: BoxDecoration(
               color: context.palette.primaryContainer,
@@ -287,11 +305,28 @@ class _ReviewPageState extends State<ReviewPage> {
           ),
           const SizedBox(height: 24),
           _trendSection(context, ready ? controller.focus.state.records : const []),
-          const SizedBox(height: 20),
-          _milestonesSection(context),
-          const SizedBox(height: 20),
-        ],
-      ),
+                const SizedBox(height: 20),
+                _milestonesSection(context),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        ),
+        const SliverFillRemaining(
+          hasScrollBody: false,
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: EdgeInsets.only(top: 10),
+              child: BottomHorizonScene(
+                scene: 'review',
+                height: 215,
+                alignment: Alignment(0, .35),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
