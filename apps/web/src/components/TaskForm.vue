@@ -18,7 +18,7 @@ const props = defineProps<{task?:Task; parent?:Task; projectId?:string; schedule
 const emit = defineEmits<{close:[]; saved:[]}>();
 const store = useWorkspace();
 const dialog = useDialogFocus();
-const form = reactive<{title:string;description:string;nextStep:string;kind:Task['kind'];status:Task['status'];category:TaskCategory;projectId:string;scheduledOn:string;startOn:string;dueOn:string;important:boolean;urgent:boolean}>({title:props.task?.title ?? '',description:props.task?.description ?? '',nextStep:props.task?.nextStep ?? '',kind:props.task?.kind ?? 'task',status:props.task?.status ?? 'todo',category:props.task?.category ?? 'work',projectId:props.task?.projectId ?? props.parent?.projectId ?? props.projectId ?? '',scheduledOn:props.task ? props.task.scheduledOn ?? '' : props.scheduledOn ?? '',startOn:props.task?.startOn ?? '',dueOn:props.task?.dueOn ?? '',important:props.task?.important ?? false,urgent:props.task?.urgent ?? false});
+const form = reactive<{title:string;description:string;kind:Task['kind'];status:Task['status'];category:TaskCategory;projectId:string;scheduledOn:string;startOn:string;dueOn:string;important:boolean;urgent:boolean}>({title:props.task?.title ?? '',description:props.task?.description ?? '',kind:props.task?.kind ?? 'task',status:props.task?.status ?? 'todo',category:props.task?.category ?? 'work',projectId:props.task?.projectId ?? props.parent?.projectId ?? props.projectId ?? '',scheduledOn:props.task ? props.task.scheduledOn ?? '' : props.scheduledOn ?? '',startOn:props.task?.startOn ?? '',dueOn:props.task?.dueOn ?? '',important:props.task?.important ?? false,urgent:props.task?.urgent ?? false});
 function close() { if (!store.saving) emit('close'); }
 const expanded = ref(!!props.task || !!props.parent);
 const scheduleMode=ref<ScheduleMode>(props.task && isDateRange(props.task)?'range':'single');
@@ -141,14 +141,13 @@ async function submit() {
           <Checkbox v-model="form.important" :disabled="store.saving">重要</Checkbox>
           <Checkbox v-model="form.urgent" :disabled="store.saving">紧急</Checkbox>
         </fieldset>
-        <button type="button" class="more-options" :aria-expanded="expanded" @click="expanded=!expanded">项目、截止日期与下一步<UiIcon name="down"/></button>
+        <button type="button" class="more-options" :aria-expanded="expanded" @click="expanded=!expanded">项目与截止日期<UiIcon name="down"/></button>
         <div v-if="expanded" class="space-y-4">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <SelectField v-model="form.kind" label="类型" :options="[{value:'task',label:'普通待办'},{value:'stage',label:'跨天总任务'}]" :disabled="store.saving || !!parent || !!task?.parentId"/>
             <SelectField v-model="form.projectId" label="所属项目" :options="projectOptions" :filterable="true" :disabled="store.saving || !!parent || !!task?.parentId"/>
           </div>
           <div v-if="scheduleMode==='single'" class="grid grid-cols-1 sm:grid-cols-2 gap-4"><DateField v-if="form.startOn" v-model="form.startOn" label="原开始日期" :max="form.dueOn" :disabled="store.saving"/><DateField v-model="form.dueOn" label="截止日期（可选）" :min="form.startOn" :disabled="store.saving"/></div>
-          <label class="field">下一步<input v-model="form.nextStep" maxlength="500" placeholder="停在哪里了？下次从哪一步继续？"><small>记录进展，不会把任务标记为完成。</small></label>
         </div>
         <div v-if="error" role="alert" class="form-error"><p>{{error}}</p><button v-if="store.error && !projectIssue" type="button" class="text-button mt-2" :disabled="store.loading || store.saving" @click="store.reload">刷新数据，保留草稿</button></div>
         </div>

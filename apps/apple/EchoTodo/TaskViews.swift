@@ -410,7 +410,7 @@ struct TasksView: View {
                 .notebookList()
             }
             .navigationTitle("任务")
-            .searchable(text: $query, prompt: "搜索任务、项目、说明或下一步")
+            .searchable(text: $query, prompt: "搜索任务、项目或说明")
             .floatingTaskButton(label: "添加任务") { editingTask = TodoTask(title: "") }
             .sheet(item: $editingTask) { TaskEditorView(task: $0) }
         }

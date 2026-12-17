@@ -25,8 +25,6 @@ struct TaskEditorView: View {
                     OptionalDayField(title: "安排日期", value: $draft.scheduledOn)
                 }
                 Section {
-                    TextField("下一步从哪里开始？", text: $draft.nextStep, axis: .vertical)
-                        .lineLimit(1...3)
                     TextField("说明（可选）", text: $draft.description, axis: .vertical)
                         .lineLimit(1...5)
                 }

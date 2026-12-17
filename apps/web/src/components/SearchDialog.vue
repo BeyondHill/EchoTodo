@@ -21,7 +21,7 @@ function openFirst(event:KeyboardEvent) {
   <div class="dialog-backdrop" @click.self="emit('close')" @keydown.esc="emit('close')">
     <section ref="dialog" role="dialog" aria-modal="true" aria-labelledby="search-title" class="dialog search-dialog">
       <header><h2 id="search-title">全局搜索</h2><button class="icon-button" aria-label="关闭搜索" @click="emit('close')">×</button></header>
-      <label class="field"><input v-model="query" type="search" aria-label="搜索工作区" placeholder="搜索任务、说明、下一步或项目" @keydown.enter.prevent="openFirst"></label>
+      <label class="field"><input v-model="query" type="search" aria-label="搜索工作区" placeholder="搜索任务、说明或项目" @keydown.enter.prevent="openFirst"></label>
       <p v-if="!query.trim()" class="muted">包括已完成任务和归档项目。按 Enter 打开第一条结果。</p>
       <p v-else-if="!results.tasks.length && !results.projects.length" class="muted" role="status">没有匹配的内容，试试更短的关键词。</p>
       <div v-else class="search-results">
