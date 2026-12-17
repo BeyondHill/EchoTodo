@@ -17,6 +17,8 @@ struct EchoTodoApp: App {
                             .tabItem { Label("任务", systemImage: "checklist") }
                         ProjectsView()
                             .tabItem { Label("项目", systemImage: "folder") }
+                        EchoesView()
+                            .tabItem { Label("回响", systemImage: "sparkles") }
                     }
                 } else if store.isLoading {
                     ProgressView("正在读取工作区…")

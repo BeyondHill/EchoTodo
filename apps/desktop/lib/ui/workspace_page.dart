@@ -540,6 +540,10 @@ class _WorkspacePageState extends State<WorkspacePage>
                                     today: _today,
                                     onEdit: (t) => _openTask(task: t),
                                     onAdd: (day) => _openTask(scheduledOn: day),
+                                    onOpenProject: (p) => setState(() {
+                                      _view = 'project';
+                                      _projectId = p.id;
+                                    }),
                                   ),
                                 )
                               else ...[

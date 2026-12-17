@@ -284,6 +284,76 @@ final class WorkspaceTests: XCTestCase {
         let backupURL = directory.appendingPathComponent("workspace.migration-backup.json")
         XCTAssertTrue(FileManager.default.fileExists(atPath: backupURL.path))
     }
+
+    func testEchoAnalyticsMilestonesAndTrendsAvoidDoubleCountingParentStage() throws {
+        let utc = TimeZone(secondsFromGMT: 0)!
+        let completedProject = TodoProject(id: "p1", title: "完成个人站", status: .completed, building: .lighthouse)
+        let stage = TodoTask(
+            id: "s1",
+            title: "上线准备阶段",
+            kind: .stage,
+            status: .done,
+            category: .work,
+            projectId: "p1",
+            scheduledOn: "2026-12-10",
+            startOn: "2026-12-10",
+            dueOn: "2026-12-15",
+            completedAt: "2026-12-15T10:00:00Z"
+        )
+        let child1 = TodoTask(
+            id: "c1",
+            title: "配置域名",
+            kind: .task,
+            status: .done,
+            category: .work,
+            projectId: "p1",
+            parentId: "s1",
+            scheduledOn: "2026-12-12",
+            completedAt: "2026-12-12T08:00:00Z"
+        )
+        let child2 = TodoTask(
+            id: "c2",
+            title: "回归验收",
+            kind: .task,
+            status: .done,
+            category: .work,
+            projectId: "p1",
+            parentId: "s1",
+            scheduledOn: "2026-12-15",
+            completedAt: "2026-12-15T09:30:00Z"
+        )
+        let leaf = TodoTask(
+            id: "t1",
+            title: "阅读一章书",
+            kind: .task,
+            status: .done,
+            category: .study,
+            scheduledOn: "2026-12-17",
+            completedAt: "2026-12-17T06:00:00Z"
+        )
+        let ws = Workspace(projects: [completedProject], tasks: [stage, child1, child2, leaf])
+
+        let milestones = EchoAnalytics.milestones(in: ws, timeZone: utc)
+        XCTAssertEqual(milestones.count, 2)
+        XCTAssertEqual(milestones[0].kind, .project)
+        XCTAssertEqual(milestones[0].completedCount, 2)
+        XCTAssertEqual(milestones[0].spanDays, 4)
+        XCTAssertEqual(milestones[1].kind, .stage)
+        XCTAssertEqual(milestones[1].completedCount, 2)
+        XCTAssertEqual(milestones[1].spanDays, 6)
+
+        let week = EchoAnalytics.weeklyTrend(in: ws, endingOn: "2026-12-17", timeZone: utc)
+        XCTAssertEqual(week.days.count, 7)
+        XCTAssertEqual(week.totalCompleted, 3)
+        XCTAssertEqual(week.activeDays, 3)
+
+        let month = EchoAnalytics.monthlySummary(in: ws, monthDay: "2026-12-17", timeZone: utc)
+        XCTAssertEqual(month.month, "2026-12")
+        XCTAssertEqual(month.totalCompleted, 3)
+        XCTAssertEqual(month.milestonesCount, 2)
+        XCTAssertEqual(month.byCategory.first { $0.category == .work }?.count, 2)
+        XCTAssertEqual(month.byCategory.first { $0.category == .study }?.count, 1)
+    }
 }
 
 private struct RefusingWrites: WorkspacePersistence {

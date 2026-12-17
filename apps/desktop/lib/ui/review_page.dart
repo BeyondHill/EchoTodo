@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../domain/echoes.dart';
+import '../domain/focus.dart';
 import '../domain/models.dart';
 import '../domain/planner.dart';
 import '../state/workspace_controller.dart';
@@ -10,12 +12,14 @@ class ReviewPage extends StatefulWidget {
   final String today;
   final ValueChanged<TodoTask> onEdit;
   final ValueChanged<String> onAdd;
+  final ValueChanged<TodoProject>? onOpenProject;
   const ReviewPage({
     super.key,
     required this.controller,
     required this.today,
     required this.onEdit,
     required this.onAdd,
+    this.onOpenProject,
   });
 
   @override
@@ -24,6 +28,7 @@ class ReviewPage extends StatefulWidget {
 
 class _ReviewPageState extends State<ReviewPage> {
   String? selected;
+  String _trendSpan = 'week';
   String get day => selected ?? widget.today;
 
   Widget _stat(String label, String value, String unit) => Expanded(
@@ -279,8 +284,340 @@ class _ReviewPageState extends State<ReviewPage> {
                     children: [groups, const SizedBox(height: 18), note],
                   ),
           ),
+          const SizedBox(height: 24),
+          _trendSection(context, ready ? controller.focus.state.records : const []),
+          const SizedBox(height: 20),
+          _milestonesSection(context),
           const SizedBox(height: 20),
         ],
+      ),
+    );
+  }
+
+  Widget _trendSection(BuildContext context, List<FocusRecord> records) {
+    final colors = context.palette;
+    final weekly = weeklyEchoTrend(widget.controller.state.tasks, records, day);
+    final monthly = monthlyEchoSummary(widget.controller.state, records, day);
+    return Material(
+      key: const Key('echo-trend-card'),
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: Journal.corners,
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '念念不忘，必有回响',
+                      style: TextStyle(fontSize: 12, color: context.muted),
+                    ),
+                    const SizedBox(height: 4),
+                    Text('周 / 月回顾趋势', style: Journal.heading(19)),
+                  ],
+                ),
+                SegmentedButton<String>(
+                  segments: [
+                    const ButtonSegment(value: 'week', label: Text('近 7 天')),
+                    ButtonSegment(
+                      value: 'month',
+                      label: Text('本月 ${monthly.month}'),
+                    ),
+                  ],
+                  selected: {_trendSpan},
+                  onSelectionChanged: (v) =>
+                      setState(() => _trendSpan = v.first),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (_trendSpan == 'week') ...[
+              Wrap(
+                spacing: 24,
+                runSpacing: 8,
+                children: [
+                  Text('近 7 天完成：${weekly.totalCompleted} 件'),
+                  Text('有推进的天数：${weekly.activeDays} / 7 天'),
+                  Text('本机专注：${weekly.totalFocusMinutes} 分钟'),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (final point in weekly.days)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: Tooltip(
+                          message:
+                              '${point.day}：完成 ${point.completedCount} 件，专注 ${point.focusMinutes} 分钟',
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => setState(
+                              () => selected = point.day == widget.today
+                                  ? null
+                                  : point.day,
+                            ),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              decoration: BoxDecoration(
+                                color: point.day == day
+                                    ? colors.primaryContainer.withValues(
+                                        alpha: .65,
+                                      )
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    point.completedCount == 0
+                                        ? ''
+                                        : '${point.completedCount}',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: context.muted,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Container(
+                                    width: 22,
+                                    height: 72,
+                                    alignment: Alignment.bottomCenter,
+                                    decoration: BoxDecoration(
+                                      color: colors.surfaceContainerLow,
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(
+                                        color: colors.outlineVariant,
+                                      ),
+                                    ),
+                                    child: FractionallySizedBox(
+                                      heightFactor: weekly.maxCompleted == 0
+                                          ? 0.06
+                                          : (point.completedCount == 0
+                                                ? 0.06
+                                                : (point.completedCount /
+                                                          weekly.maxCompleted)
+                                                      .clamp(0.16, 1.0)),
+                                      widthFactor: 1,
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          color: colors.primary,
+                                          borderRadius:
+                                              const BorderRadius.vertical(
+                                                top: Radius.circular(5),
+                                              ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    point.label,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: context.muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                '点击任意一天可查看当天回顾；不以连续打卡惩罚。',
+                style: TextStyle(fontSize: 12, color: context.muted),
+              ),
+            ] else ...[
+              Wrap(
+                spacing: 24,
+                runSpacing: 8,
+                children: [
+                  Text('本月完成：${monthly.totalCompleted} 件'),
+                  Text('推进天数：${monthly.activeDays} 天'),
+                  Text('达成成果纪念：${monthly.milestonesCount} 项'),
+                  Text('本机专注：${monthly.totalFocusMinutes} 分钟'),
+                ],
+              ),
+              const SizedBox(height: 16),
+              for (final stat in monthly.byCategory) ...[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    children: [
+                      SizedBox(width: 44, child: Text(stat.label)),
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(99),
+                          child: LinearProgressIndicator(
+                            minHeight: 8,
+                            value: monthly.totalCompleted == 0
+                                ? 0
+                                : stat.count / monthly.totalCompleted,
+                            backgroundColor: colors.surfaceContainerLow,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      SizedBox(
+                        width: 46,
+                        child: Text(
+                          '${stat.count} 件',
+                          textAlign: TextAlign.right,
+                          style: TextStyle(fontSize: 12, color: context.muted),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _milestonesSection(BuildContext context) {
+    final colors = context.palette;
+    final items = echoMilestones(widget.controller.state);
+    return Material(
+      key: const Key('echo-milestones-card'),
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: Journal.corners,
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '项目与阶段成果',
+              style: TextStyle(fontSize: 12, color: context.muted),
+            ),
+            const SizedBox(height: 4),
+            Text('回响纪念册（${items.length}）', style: Journal.heading(19)),
+            const SizedBox(height: 14),
+            if (items.isEmpty)
+              Text(
+                '念念不忘，必有回响。完成一个跨天总任务或项目后，这里会为你留下温暖的成果纪念。',
+                style: TextStyle(fontSize: 13, color: context.muted),
+              )
+            else
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  for (final item in items)
+                    SizedBox(
+                      width: 248,
+                      child: Material(
+                        color: colors.surfaceContainerLow,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: Journal.corners,
+                          side: BorderSide(color: colors.outlineVariant),
+                        ),
+                        child: InkWell(
+                          borderRadius: Journal.corners,
+                          onTap: () {
+                            if (item.kind == 'project' &&
+                                item.projectId != null) {
+                              final proj = widget.controller.state.project(
+                                item.projectId,
+                              );
+                              if (proj != null) widget.onOpenProject?.call(proj);
+                            } else {
+                              final task = widget.controller.state.task(item.id);
+                              if (task != null) widget.onEdit(task);
+                            }
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: item.kind == 'project'
+                                            ? colors.primaryContainer
+                                            : colors.tertiaryContainer,
+                                        borderRadius: BorderRadius.circular(99),
+                                      ),
+                                      child: Text(
+                                        item.kind == 'project'
+                                            ? '项目回响'
+                                            : '阶段回响',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    Text(
+                                      item.achievedOn.isEmpty
+                                          ? '已达成'
+                                          : item.achievedOn,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: context.muted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  item.title,
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  '完成 ${item.completedCount} 件事项'
+                                  '${item.spanDays != null ? ' · 历时 ${item.spanDays} 天' : ''}'
+                                  '${item.kind == 'stage' && item.projectTitle != null ? ' · ${item.projectTitle}' : ''}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: context.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }
