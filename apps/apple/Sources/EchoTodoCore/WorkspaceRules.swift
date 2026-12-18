@@ -110,6 +110,13 @@ enum WorkspaceRules {
         } else {
             next.projects.append(project)
         }
+        for idx in next.rewards.indices {
+            if next.rewards[idx].status == .active
+                && next.rewards[idx].targetKind == .project
+                && next.rewards[idx].targetId == project.id {
+                next.rewards[idx].targetTitle = project.title
+            }
+        }
         try validate(next)
         return next
     }
@@ -122,15 +129,21 @@ enum WorkspaceRules {
         let taskIDs = Set(workspace.tasks.map(\.id))
         let projectIDs = Set(workspace.projects.map(\.id))
         let habitIDs = Set(workspace.habits.map(\.id))
+        let rewardIDs = Set(workspace.rewards.map(\.id))
         guard taskIDs.count == workspace.tasks.count,
               projectIDs.count == workspace.projects.count,
               habitIDs.count == workspace.habits.count,
+              rewardIDs.count == workspace.rewards.count,
               workspace.habits.count <= 200,
-              !taskIDs.contains(""), !projectIDs.contains(""), !habitIDs.contains("") else {
+              workspace.rewards.count <= 200,
+              !taskIDs.contains(""), !projectIDs.contains(""), !habitIDs.contains(""), !rewardIDs.contains("") else {
             throw WorkspaceError.invalid("记录标识重复或无效，未覆盖原文件。")
         }
         for habit in workspace.habits {
             try HabitRules.validateHabit(habit)
+        }
+        for reward in workspace.rewards {
+            try RewardRules.validateReward(reward, in: workspace)
         }
         for project in workspace.projects {
             guard !project.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {

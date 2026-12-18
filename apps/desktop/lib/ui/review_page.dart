@@ -557,7 +557,7 @@ class _ReviewPageState extends State<ReviewPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              '项目、阶段与习惯成果',
+              '项目、阶段、习惯与心愿成果',
               style: TextStyle(fontSize: 12, color: context.muted),
             ),
             const SizedBox(height: 4),
@@ -565,7 +565,7 @@ class _ReviewPageState extends State<ReviewPage> {
             const SizedBox(height: 14),
             if (items.isEmpty)
               Text(
-                '念念不忘，必有回响。完成一个跨天总任务、项目，或累计打卡达到 7 / 21 / 50 / 100 天后，这里会为你留下温暖的成果纪念。',
+                '念念不忘，必有回响。完成一个跨天总任务、项目，累计打卡达到 7 / 21 / 50 / 100 天，或兑现心愿奖励后，这里会为你留下温暖的成果纪念。',
                 style: TextStyle(fontSize: 13, color: context.muted),
               )
             else
@@ -586,6 +586,17 @@ class _ReviewPageState extends State<ReviewPage> {
                           borderRadius: Journal.corners,
                           onTap: () {
                             if (item.kind == 'habit') {
+                              widget.onOpenHabits?.call();
+                            } else if (item.kind == 'reward') {
+                              if (item.projectId != null) {
+                                final proj = widget.controller.state.project(
+                                  item.projectId,
+                                );
+                                if (proj != null) {
+                                  widget.onOpenProject?.call(proj);
+                                  return;
+                                }
+                              }
                               widget.onOpenHabits?.call();
                             } else if (item.kind == 'project' &&
                                 item.projectId != null) {
@@ -613,6 +624,10 @@ class _ReviewPageState extends State<ReviewPage> {
                                       decoration: BoxDecoration(
                                         color: item.kind == 'project'
                                             ? colors.primaryContainer
+                                            : item.kind == 'reward'
+                                            ? Journal.highlight.withValues(
+                                                alpha: .42,
+                                              )
                                             : item.kind == 'habit'
                                             ? colors.secondaryContainer
                                             : colors.tertiaryContainer,
@@ -621,6 +636,8 @@ class _ReviewPageState extends State<ReviewPage> {
                                       child: Text(
                                         item.kind == 'project'
                                             ? '项目回响'
+                                            : item.kind == 'reward'
+                                            ? '心愿回响'
                                             : item.kind == 'habit'
                                             ? '习惯回响'
                                             : '阶段回响',
@@ -652,7 +669,10 @@ class _ReviewPageState extends State<ReviewPage> {
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  item.kind == 'habit'
+                                  item.kind == 'reward'
+                                      ? '${item.projectTitle != null ? '来自「${item.projectTitle}」' : '心愿已兑现'}'
+                                        '${item.note != null ? ' · ${item.note}' : ''}'
+                                      : item.kind == 'habit'
                                       ? '累计打卡 ${item.completedCount} 天'
                                         '${item.spanDays != null ? ' · 跨越 ${item.spanDays} 天' : ''}'
                                       : '完成 ${item.completedCount} 件事项'

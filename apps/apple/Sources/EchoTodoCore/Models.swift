@@ -89,6 +89,38 @@ struct TodoHabit: Codable, Equatable, Identifiable {
     var checkins: [String] = []
 }
 
+enum RewardTargetKind: String, Codable, CaseIterable {
+    case habit, project
+    var label: String {
+        switch self {
+        case .habit: return "习惯打卡"
+        case .project: return "项目完成"
+        }
+    }
+}
+
+enum RewardStatus: String, Codable, CaseIterable {
+    case active, redeemed
+    var label: String {
+        switch self {
+        case .active: return "进行中"
+        case .redeemed: return "已兑现"
+        }
+    }
+}
+
+struct TodoReward: Codable, Equatable, Identifiable {
+    var id = UUID().uuidString.lowercased()
+    var title: String
+    var note = ""
+    var targetKind: RewardTargetKind = .habit
+    var targetId: String?
+    var targetTitle = ""
+    var targetDays: Int?
+    var status: RewardStatus = .active
+    var redeemedOn: String?
+}
+
 struct TodoProject: Codable, Equatable, Identifiable {
     var id = UUID().uuidString.lowercased()
     var title: String
@@ -128,6 +160,7 @@ struct Workspace: Codable, Equatable {
     var projects: [TodoProject] = []
     var tasks: [TodoTask] = []
     var habits: [TodoHabit] = []
+    var rewards: [TodoReward] = []
     var settings = WorkspaceSettings()
 
     init(
@@ -136,6 +169,7 @@ struct Workspace: Codable, Equatable {
         projects: [TodoProject] = [],
         tasks: [TodoTask] = [],
         habits: [TodoHabit] = [],
+        rewards: [TodoReward] = [],
         settings: WorkspaceSettings = WorkspaceSettings()
     ) {
         self.schemaVersion = schemaVersion
@@ -143,11 +177,12 @@ struct Workspace: Codable, Equatable {
         self.projects = projects
         self.tasks = tasks
         self.habits = habits
+        self.rewards = rewards
         self.settings = settings
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, revision, projects, tasks, habits, settings
+        case schemaVersion, revision, projects, tasks, habits, rewards, settings
     }
 
     init(from decoder: Decoder) throws {
@@ -157,6 +192,7 @@ struct Workspace: Codable, Equatable {
         self.projects = try container.decodeIfPresent([TodoProject].self, forKey: .projects) ?? []
         self.tasks = try container.decodeIfPresent([TodoTask].self, forKey: .tasks) ?? []
         self.habits = try container.decodeIfPresent([TodoHabit].self, forKey: .habits) ?? []
+        self.rewards = try container.decodeIfPresent([TodoReward].self, forKey: .rewards) ?? []
         self.settings = try container.decodeIfPresent(WorkspaceSettings.self, forKey: .settings) ?? WorkspaceSettings()
     }
 }

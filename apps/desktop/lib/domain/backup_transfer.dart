@@ -10,6 +10,7 @@ class ParsedBackupImport {
   final int projectCount;
   final int taskCount;
   final int habitCount;
+  final int rewardCount;
   final int completedCount;
   final int stageCount;
   final bool hasReviewNotes;
@@ -20,6 +21,7 @@ class ParsedBackupImport {
     required this.projectCount,
     required this.taskCount,
     this.habitCount = 0,
+    this.rewardCount = 0,
     required this.completedCount,
     required this.stageCount,
     required this.hasReviewNotes,
@@ -33,6 +35,7 @@ const _allowedTopKeys = {
   'projects',
   'tasks',
   'habits',
+  'rewards',
   'settings',
   'reviewNotes',
 };
@@ -108,6 +111,10 @@ ParsedBackupImport parseBackupImportJson(String rawText) {
     if (rawHabits != null && rawHabits is! List) {
       throw const FormatException('备份文件习惯列表格式无效；没有替换现有数据');
     }
+    final rawRewards = decoded['rewards'];
+    if (rawRewards != null && rawRewards is! List) {
+      throw const FormatException('备份文件奖励列表格式无效；没有替换现有数据');
+    }
 
     workspace = Workspace(
       revision: (rev as int?) ?? 0,
@@ -116,6 +123,9 @@ ParsedBackupImport parseBackupImportJson(String rawText) {
       habits: rawHabits == null
           ? const []
           : (rawHabits as List).map(TodoHabit.fromJson).toList(),
+      rewards: rawRewards == null
+          ? const []
+          : (rawRewards as List).map(TodoReward.fromJson).toList(),
       settings: WorkspaceSettings.fromJson(rawSettings),
       reviewNotes: notes,
     );
@@ -129,6 +139,7 @@ ParsedBackupImport parseBackupImportJson(String rawText) {
     projectCount: workspace.projects.length,
     taskCount: workspace.tasks.length,
     habitCount: workspace.habits.length,
+    rewardCount: workspace.rewards.length,
     completedCount: workspace.tasks.where((t) => t.status == 'done').length,
     stageCount: workspace.tasks.where((t) => t.kind == 'stage').length,
     hasReviewNotes: hasReviewNotes,

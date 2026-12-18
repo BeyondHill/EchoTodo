@@ -50,13 +50,32 @@ enum HabitRules {
         } else {
             next.habits.append(habit)
         }
+        for idx in next.rewards.indices {
+            if next.rewards[idx].status == .active
+                && next.rewards[idx].targetKind == .habit
+                && next.rewards[idx].targetId == habit.id {
+                next.rewards[idx].targetTitle = habit.title
+            }
+        }
         try WorkspaceRules.validate(next)
         return next
     }
 
     static func deleting(_ id: String, in workspace: Workspace) throws -> Workspace {
+        let habitTitle = workspace.habits.first(where: { $0.id == id })?.title ?? ""
         var next = workspace
         next.habits.removeAll { $0.id == id }
+        next.rewards.removeAll { $0.status == .active && $0.targetKind == .habit && $0.targetId == id }
+        for idx in next.rewards.indices {
+            if next.rewards[idx].status == .redeemed
+                && next.rewards[idx].targetKind == .habit
+                && next.rewards[idx].targetId == id {
+                next.rewards[idx].targetId = nil
+                if next.rewards[idx].targetTitle.isEmpty {
+                    next.rewards[idx].targetTitle = habitTitle
+                }
+            }
+        }
         try WorkspaceRules.validate(next)
         return next
     }

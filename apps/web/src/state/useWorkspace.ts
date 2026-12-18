@@ -146,7 +146,7 @@ export const useWorkspace = defineStore('workspace',() => {
             await saveCloudBackup(account.user!.id,metadata.snapshot);
             assertSession(sessionId);
           }
-          if(changes.projects.length || changes.tasks.length || changes.habits?.length || changes.settings || options.backup) {
+          if(changes.projects.length || changes.tasks.length || changes.habits?.length || changes.rewards?.length || changes.settings || options.backup) {
             const snapshot=await account.client.applyWorkspaceChanges(changes,sessionId);
             assertSession(sessionId);
             selectCloud(snapshot);

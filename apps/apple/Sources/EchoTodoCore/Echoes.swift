@@ -4,12 +4,14 @@ enum EchoMilestoneKind: String, Equatable {
     case project
     case stage
     case habit
+    case reward
 
     var badge: String {
         switch self {
         case .project: return "项目回响"
         case .stage: return "阶段回响"
         case .habit: return "习惯回响"
+        case .reward: return "心愿回响"
         }
     }
 }
@@ -23,6 +25,29 @@ struct EchoMilestone: Equatable, Identifiable {
     let achievedOn: String
     let completedCount: Int
     let spanDays: Int?
+    let note: String?
+
+    init(
+        id: String,
+        kind: EchoMilestoneKind,
+        title: String,
+        projectId: String?,
+        projectTitle: String?,
+        achievedOn: String,
+        completedCount: Int,
+        spanDays: Int?,
+        note: String? = nil
+    ) {
+        self.id = id
+        self.kind = kind
+        self.title = title
+        self.projectId = projectId
+        self.projectTitle = projectTitle
+        self.achievedOn = achievedOn
+        self.completedCount = completedCount
+        self.spanDays = spanDays
+        self.note = note
+    }
 }
 
 struct EchoDayPoint: Equatable, Identifiable {
@@ -150,6 +175,22 @@ enum EchoAnalytics {
             }
         }
 
+        for reward in workspace.rewards where reward.status == .redeemed {
+            result.append(
+                EchoMilestone(
+                    id: "reward:\(reward.id)",
+                    kind: .reward,
+                    title: reward.title,
+                    projectId: reward.targetKind == .project ? reward.targetId : nil,
+                    projectTitle: reward.targetTitle.isEmpty ? nil : reward.targetTitle,
+                    achievedOn: reward.redeemedOn ?? "",
+                    completedCount: reward.targetDays ?? 1,
+                    spanDays: nil,
+                    note: reward.note.isEmpty ? nil : reward.note
+                )
+            )
+        }
+
         return result.sorted { lhs, rhs in
             if lhs.achievedOn != rhs.achievedOn { return lhs.achievedOn > rhs.achievedOn }
             if lhs.kind != rhs.kind {
@@ -158,6 +199,7 @@ enum EchoAnalytics {
                     case .project: return 0
                     case .stage: return 1
                     case .habit: return 2
+                    case .reward: return 3
                     }
                 }
                 return rank(lhs.kind) < rank(rhs.kind)

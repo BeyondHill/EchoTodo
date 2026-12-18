@@ -62,6 +62,12 @@ struct ProjectRowView: View {
             if !project.description.isEmpty {
                 Text(project.description).font(.subheadline).foregroundStyle(NotebookTheme.pencil).lineLimit(2)
             }
+            if let reward = RewardRules.featuredProjectReward(for: project.id, in: store.workspace) {
+                let prog = RewardRules.progress(of: reward, in: store.workspace)
+                Text("\(prog.unlocked ? "✨ 可兑现奖励" : "🎁 完工奖励")：\(reward.title)")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(HabitColor.amber.swiftUIColor)
+            }
         }
         .padding(.vertical, 4)
     }
@@ -73,14 +79,34 @@ struct ProjectDetailView: View {
     let projectID: String
     @State private var editingTask: TodoTask?
     @State private var editingProject: TodoProject?
+    @State private var creatingReward = false
+    @State private var editingReward: TodoReward?
+    @State private var redeemingReward: TodoReward?
     private var project: TodoProject? { store.workspace.projects.first { $0.id == projectID } }
 
     var body: some View {
         Group {
             if let project {
+                let reward = RewardRules.featuredProjectReward(for: project.id, in: store.workspace)
                 List {
                     Section {
                         ProjectRowView(project: project)
+                        if let reward {
+                            RewardBannerStrip(
+                                reward: reward,
+                                onRedeem: { redeemingReward = reward },
+                                onEdit: { editingReward = reward }
+                            )
+                            .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                        } else if project.status != .archived {
+                            Button {
+                                creatingReward = true
+                            } label: {
+                                Label("设定项目完工奖励", systemImage: "gift")
+                                    .foregroundStyle(HabitColor.amber.swiftUIColor)
+                            }
+                            .disabled(store.isSaving)
+                        }
                         if project.status == .completed {
                             Text("继续添加任务或撤回完成前，请在项目设置中恢复为进行中。")
                                 .font(.footnote).foregroundStyle(NotebookTheme.pencil)
@@ -127,6 +153,15 @@ struct ProjectDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editingTask) { TaskEditorView(task: $0) }
         .sheet(item: $editingProject) { ProjectEditorView(project: $0) }
+        .sheet(isPresented: $creatingReward) {
+            RewardEditorView(reward: nil, defaultTargetKind: .project, defaultTargetID: projectID)
+        }
+        .sheet(item: $editingReward) { reward in
+            RewardEditorView(reward: reward)
+        }
+        .sheet(item: $redeemingReward) { reward in
+            RedeemRewardSheet(reward: reward)
+        }
     }
 }
 

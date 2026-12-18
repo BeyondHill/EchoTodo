@@ -12,6 +12,7 @@ type RecordVersions struct {
 	Projects map[string]uint64 `json:"projects"`
 	Tasks    map[string]uint64 `json:"tasks"`
 	Habits   map[string]uint64 `json:"habits"`
+	Rewards  map[string]uint64 `json:"rewards"`
 	Settings uint64            `json:"settings"`
 }
 
@@ -30,6 +31,11 @@ type HabitChange struct {
 	ExpectedVersion uint64 `json:"expectedVersion"`
 	Value           *Habit `json:"value"`
 }
+type RewardChange struct {
+	ID              string  `json:"id"`
+	ExpectedVersion uint64  `json:"expectedVersion"`
+	Value           *Reward `json:"value"`
+}
 type SettingsChange struct {
 	ExpectedVersion uint64   `json:"expectedVersion"`
 	Value           Settings `json:"value"`
@@ -38,6 +44,7 @@ type ChangeSet struct {
 	Projects               []ProjectChange `json:"projects"`
 	Tasks                  []TaskChange    `json:"tasks"`
 	Habits                 []HabitChange   `json:"habits,omitempty"`
+	Rewards                []RewardChange  `json:"rewards,omitempty"`
 	Settings               *SettingsChange `json:"settings,omitempty"`
 	ExpectedServerRevision *uint64         `json:"expectedServerRevision,omitempty"`
 }
@@ -47,7 +54,20 @@ type Workspace struct {
 	Projects      []Project `json:"projects"`
 	Tasks         []Task    `json:"tasks"`
 	Habits        []Habit   `json:"habits"`
+	Rewards       []Reward  `json:"rewards"`
 	Settings      Settings  `json:"settings"`
+}
+
+type Reward struct {
+	ID          string  `json:"id"`
+	Title       string  `json:"title"`
+	Note        string  `json:"note"`
+	TargetKind  string  `json:"targetKind"`
+	TargetID    *string `json:"targetId"`
+	TargetTitle string  `json:"targetTitle"`
+	TargetDays  *int    `json:"targetDays"`
+	Status      string  `json:"status"`
+	RedeemedOn  *string `json:"redeemedOn"`
 }
 
 type Habit struct {

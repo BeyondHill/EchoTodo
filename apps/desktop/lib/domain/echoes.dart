@@ -5,13 +5,14 @@ import 'planner.dart';
 
 class EchoMilestone {
   final String id;
-  final String kind; // 'project' | 'stage' | 'habit'
+  final String kind; // 'project' | 'stage' | 'habit' | 'reward'
   final String title;
   final String? projectId;
   final String? projectTitle;
   final String achievedOn;
   final int completedCount;
   final int? spanDays;
+  final String? note;
 
   const EchoMilestone({
     required this.id,
@@ -22,6 +23,7 @@ class EchoMilestone {
     required this.achievedOn,
     required this.completedCount,
     this.spanDays,
+    this.note,
   });
 }
 
@@ -217,12 +219,31 @@ List<EchoMilestone> echoMilestones(Workspace state) {
     }
   }
 
+  for (final reward in state.rewards) {
+    if (reward.status != 'redeemed' || reward.redeemedOn == null) continue;
+    final targetName = reward.targetKind == 'habit'
+        ? (state.habit(reward.targetId)?.title ?? reward.targetTitle)
+        : (state.project(reward.targetId)?.title ?? reward.targetTitle);
+    milestones.add(
+      EchoMilestone(
+        id: 'reward:${reward.id}',
+        kind: 'reward',
+        title: reward.title,
+        projectId: reward.targetKind == 'project' ? reward.targetId : null,
+        projectTitle: targetName.isEmpty ? null : targetName,
+        achievedOn: reward.redeemedOn!,
+        completedCount: reward.targetDays ?? 1,
+        note: reward.note.isEmpty ? null : reward.note,
+      ),
+    );
+  }
+
   milestones.sort((a, b) {
     final byDate = b.achievedOn.compareTo(a.achievedOn);
     if (byDate != 0) return byDate;
     if (a.kind != b.kind) {
-      const rank = {'project': 0, 'stage': 1, 'habit': 2};
-      return (rank[a.kind] ?? 3).compareTo(rank[b.kind] ?? 3);
+      const rank = {'reward': 0, 'project': 1, 'stage': 2, 'habit': 3};
+      return (rank[a.kind] ?? 4).compareTo(rank[b.kind] ?? 4);
     }
     return a.title.compareTo(b.title);
   });

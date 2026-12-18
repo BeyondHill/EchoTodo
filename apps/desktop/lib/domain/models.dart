@@ -257,6 +257,82 @@ class TodoHabit {
   };
 }
 
+class TodoReward {
+  final String id, title, note, targetKind, targetTitle, status;
+  final String? targetId, redeemedOn;
+  final int? targetDays;
+
+  const TodoReward({
+    required this.id,
+    required this.title,
+    this.note = '',
+    required this.targetKind,
+    this.targetId,
+    this.targetTitle = '',
+    this.targetDays,
+    this.status = 'active',
+    this.redeemedOn,
+  });
+
+  factory TodoReward.fromJson(Object? value) {
+    final j = _object(value);
+    final rawDays = j['targetDays'];
+    if (rawDays != null && rawDays is! int) {
+      throw const FormatException('奖励目标天数格式无效');
+    }
+    return TodoReward(
+      id: _text(j, 'id'),
+      title: _text(j, 'title'),
+      note: j.containsKey('note') ? _text(j, 'note') : '',
+      targetKind: _text(j, 'targetKind'),
+      targetId: _nullableText(j, 'targetId'),
+      targetTitle: j.containsKey('targetTitle') ? _text(j, 'targetTitle') : '',
+      targetDays: rawDays as int?,
+      status: j.containsKey('status') ? _text(j, 'status') : 'active',
+      redeemedOn: _nullableText(j, 'redeemedOn'),
+    );
+  }
+
+  TodoReward copyWith({
+    String? title,
+    String? note,
+    String? targetKind,
+    Object? targetId = _unchanged,
+    String? targetTitle,
+    Object? targetDays = _unchanged,
+    String? status,
+    Object? redeemedOn = _unchanged,
+  }) => TodoReward(
+    id: id,
+    title: title ?? this.title,
+    note: note ?? this.note,
+    targetKind: targetKind ?? this.targetKind,
+    targetId: identical(targetId, _unchanged)
+        ? this.targetId
+        : targetId as String?,
+    targetTitle: targetTitle ?? this.targetTitle,
+    targetDays: identical(targetDays, _unchanged)
+        ? this.targetDays
+        : targetDays as int?,
+    status: status ?? this.status,
+    redeemedOn: identical(redeemedOn, _unchanged)
+        ? this.redeemedOn
+        : redeemedOn as String?,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'note': note,
+    'targetKind': targetKind,
+    'targetId': targetId,
+    'targetTitle': targetTitle,
+    'targetDays': targetDays,
+    'status': status,
+    'redeemedOn': redeemedOn,
+  };
+}
+
 class WorkspaceSettings {
   final bool reduceMotion;
   final int dailyEntertainmentMinutes;
@@ -287,6 +363,7 @@ class Workspace {
   final List<TodoTask> tasks;
   final List<TodoProject> projects;
   final List<TodoHabit> habits;
+  final List<TodoReward> rewards;
   final WorkspaceSettings settings;
   final Map<String, String> reviewNotes;
   Workspace({
@@ -294,11 +371,13 @@ class Workspace {
     List<TodoTask> tasks = const [],
     List<TodoProject> projects = const [],
     List<TodoHabit> habits = const [],
+    List<TodoReward> rewards = const [],
     this.settings = const WorkspaceSettings(),
     Map<String, String> reviewNotes = const {},
   }) : tasks = List.unmodifiable(tasks),
        projects = List.unmodifiable(projects),
        habits = List.unmodifiable(habits),
+       rewards = List.unmodifiable(rewards),
        reviewNotes = Map.unmodifiable(reviewNotes);
   factory Workspace.empty() => Workspace();
   factory Workspace.fromJson(Object? value) {
@@ -314,6 +393,10 @@ class Workspace {
     if (rawHabits != null && rawHabits is! List) {
       throw const FormatException('本地习惯数据格式无效，未覆盖原数据');
     }
+    final rawRewards = j['rewards'];
+    if (rawRewards != null && rawRewards is! List) {
+      throw const FormatException('本地奖励数据格式无效，未覆盖原数据');
+    }
     final notes = _object(j['reviewNotes'] ?? <String, dynamic>{});
     if (notes.entries.any((e) => !validDay(e.key) || e.value is! String)) {
       throw const FormatException('每日回顾格式无效');
@@ -326,6 +409,9 @@ class Workspace {
       habits: rawHabits == null
           ? const []
           : (rawHabits as List).map(TodoHabit.fromJson).toList(),
+      rewards: rawRewards == null
+          ? const []
+          : (rawRewards as List).map(TodoReward.fromJson).toList(),
       settings: WorkspaceSettings.fromJson(j['settings']),
     );
     validateWorkspace(workspace);
@@ -335,11 +421,14 @@ class Workspace {
   TodoProject? project(String? id) =>
       projects.where((p) => p.id == id).firstOrNull;
   TodoHabit? habit(String? id) => habits.where((h) => h.id == id).firstOrNull;
+  TodoReward? reward(String? id) =>
+      rewards.where((r) => r.id == id).firstOrNull;
   Workspace copyWith({
     int? revision,
     List<TodoTask>? tasks,
     List<TodoProject>? projects,
     List<TodoHabit>? habits,
+    List<TodoReward>? rewards,
     WorkspaceSettings? settings,
     Map<String, String>? reviewNotes,
   }) => Workspace(
@@ -347,6 +436,7 @@ class Workspace {
     tasks: tasks ?? this.tasks,
     projects: projects ?? this.projects,
     habits: habits ?? this.habits,
+    rewards: rewards ?? this.rewards,
     reviewNotes: reviewNotes ?? this.reviewNotes,
     settings: settings ?? this.settings,
   );
@@ -356,6 +446,7 @@ class Workspace {
     'projects': projects.map((p) => p.toJson()).toList(),
     'tasks': tasks.map((t) => t.toJson()).toList(),
     if (habits.isNotEmpty) 'habits': habits.map((h) => h.toJson()).toList(),
+    if (rewards.isNotEmpty) 'rewards': rewards.map((r) => r.toJson()).toList(),
     'settings': settings.toJson(),
     if (reviewNotes.isNotEmpty) 'reviewNotes': reviewNotes,
   };
@@ -431,14 +522,65 @@ void validateHabit(TodoHabit habit) {
   }
 }
 
+void validateReward(TodoReward reward, Workspace state) {
+  if (reward.id.isEmpty || reward.title.trim().isEmpty) {
+    throw const FormatException('请填写心愿奖励内容');
+  }
+  if (reward.title.trim().length > 100) {
+    throw const FormatException('奖励内容过长');
+  }
+  if (reward.note.length > 500) {
+    throw const FormatException('奖励备注过长');
+  }
+  if (reward.targetTitle.length > 200) {
+    throw const FormatException('绑定目标名称过长');
+  }
+  if (!['habit', 'project'].contains(reward.targetKind) ||
+      !['active', 'redeemed'].contains(reward.status)) {
+    throw const FormatException('心愿奖励配置无效');
+  }
+  if (reward.targetKind == 'habit') {
+    if (reward.targetDays == null ||
+        reward.targetDays! < 1 ||
+        reward.targetDays! > 3650) {
+      throw const FormatException('目标打卡天数须在 1 到 3650 之间');
+    }
+  } else if (reward.targetDays != null) {
+    throw const FormatException('项目奖励不应设置目标天数');
+  }
+  if (reward.status == 'active') {
+    if (reward.targetId == null || reward.targetId!.isEmpty) {
+      throw const FormatException('请选择心愿奖励绑定的目标');
+    }
+    if (reward.targetKind == 'habit' && state.habit(reward.targetId) == null) {
+      throw const FormatException('奖励关联的习惯不存在');
+    }
+    if (reward.targetKind == 'project' &&
+        state.project(reward.targetId) == null) {
+      throw const FormatException('奖励关联的项目不存在');
+    }
+    if (reward.redeemedOn != null) {
+      throw const FormatException('未兑现的奖励不能包含兑现日期');
+    }
+  } else {
+    if (reward.redeemedOn == null || !validDay(reward.redeemedOn!)) {
+      throw const FormatException('已兑现的奖励缺少有效兑现日期');
+    }
+  }
+}
+
 void validateWorkspace(Workspace state) {
   if (state.revision < 0 ||
       state.tasks.map((t) => t.id).toSet().length != state.tasks.length ||
       state.projects.map((p) => p.id).toSet().length != state.projects.length ||
-      state.habits.map((h) => h.id).toSet().length != state.habits.length)
+      state.habits.map((h) => h.id).toSet().length != state.habits.length ||
+      state.rewards.map((r) => r.id).toSet().length != state.rewards.length)
     throw const FormatException('本地数据存在重复ID或无效版本');
   for (final habit in state.habits) {
     validateHabit(habit);
+  }
+  for (final reward in state.rewards) {
+    validateReward(reward, state);
   }
   for (final project in state.projects) {
     if (project.id.isEmpty ||

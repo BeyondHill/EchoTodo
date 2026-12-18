@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import '../domain/habits.dart';
 import '../domain/models.dart';
+import '../domain/rewards.dart';
 import '../state/workspace_controller.dart';
 import 'journal_theme.dart';
 import 'journal_widgets.dart';
 import 'note_dialog.dart';
+import 'rewards_widgets.dart';
 
 Color habitAccentColor(String colorKey, Brightness brightness) {
   final dark = brightness == Brightness.dark;
@@ -204,6 +206,9 @@ class HabitsPage extends StatefulWidget {
   final String today;
   final double sideInset;
   final ValueChanged<TodoHabit?> onOpenEditor;
+  final void Function({TodoReward? reward, String? targetKind, String? targetId})
+  onOpenReward;
+  final ValueChanged<TodoReward> onRedeemReward;
 
   const HabitsPage({
     super.key,
@@ -211,6 +216,8 @@ class HabitsPage extends StatefulWidget {
     required this.today,
     this.sideInset = 28,
     required this.onOpenEditor,
+    required this.onOpenReward,
+    required this.onRedeemReward,
   });
 
   @override
@@ -218,6 +225,7 @@ class HabitsPage extends StatefulWidget {
 }
 
 class _HabitsPageState extends State<HabitsPage> {
+  String _section = 'habits';
   String _filter = 'active';
 
   bool get _busy =>
@@ -297,6 +305,13 @@ class _HabitsPageState extends State<HabitsPage> {
     }
   }
 
+  Future<void> _deleteReward(TodoReward reward) async {
+    if (_busy) return;
+    await widget.controller.mutate(
+      (state) => RewardRules.deleteReward(state, reward.id),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = widget.controller.state;
@@ -313,6 +328,10 @@ class _HabitsPageState extends State<HabitsPage> {
       0,
       (sum, h) => sum + habitMonthCount(h, widget.today),
     );
+    final unlockedCount = unlockedRewardsCount(state);
+    final redeemedCount = state.rewards
+        .where((r) => r.status == 'redeemed')
+        .length;
     final recentDays = recentCheckinDays(widget.today, count: 14);
 
     return CustomScrollView(
@@ -347,6 +366,13 @@ class _HabitsPageState extends State<HabitsPage> {
                       ),
                       _stat(context, '本月回响', '$monthCheckins', '次'),
                       _stat(context, '累计打卡', '$totalCheckins', '天次'),
+                      if (state.rewards.isNotEmpty)
+                        _stat(
+                          context,
+                          unlockedCount > 0 ? '待兑现奖励' : '已兑现心愿',
+                          unlockedCount > 0 ? '$unlockedCount' : '$redeemedCount',
+                          '份',
+                        ),
                     ],
                   ),
                 ),
@@ -357,23 +383,64 @@ class _HabitsPageState extends State<HabitsPage> {
                   spacing: 12,
                   runSpacing: 8,
                   children: [
-                    ViewSwitch(
-                      options: {
-                        'active': '进行中 (${active.length})',
-                        'inactive': '暂歇与归档 (${inactive.length})',
-                      },
-                      value: _filter,
-                      enabled: !_busy,
-                      onChanged: (v) => setState(() => _filter = v),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        ViewSwitch(
+                          key: const Key('habits-section-switch'),
+                          options: {
+                            'habits': '日常习惯',
+                            'rewards': unlockedCount > 0
+                                ? '心愿奖励 · $unlockedCount 待兑现'
+                                : '心愿奖励 (${state.rewards.length})',
+                          },
+                          value: _section,
+                          enabled: !_busy,
+                          onChanged: (v) => setState(() => _section = v),
+                        ),
+                        if (_section == 'habits')
+                          ViewSwitch(
+                            options: {
+                              'active': '进行中 (${active.length})',
+                              'inactive': '暂歇与归档 (${inactive.length})',
+                            },
+                            value: _filter,
+                            enabled: !_busy,
+                            onChanged: (v) => setState(() => _filter = v),
+                          ),
+                      ],
                     ),
-                    Text(
-                      '不惩罚中断，只记录每次点亮；仅支持当天打卡，打卡后不可取消。',
-                      style: TextStyle(fontSize: 12, color: context.muted),
-                    ),
+                    if (_section == 'rewards')
+                      OutlinedButton.icon(
+                        key: const Key('rewards-add-btn'),
+                        onPressed:
+                            _busy ||
+                                (state.habits.isEmpty && state.projects.isEmpty)
+                            ? null
+                            : () => widget.onOpenReward(),
+                        icon: const Icon(Icons.card_giftcard_rounded, size: 16),
+                        label: const Text('设定心愿奖励'),
+                      )
+                    else
+                      Text(
+                        '不惩罚中断，只记录每次点亮；仅支持当天打卡，打卡后不可取消。',
+                        style: TextStyle(fontSize: 12, color: context.muted),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 16),
-                if (visible.isEmpty)
+                if (_section == 'rewards')
+                  RewardsTabBody(
+                    controller: widget.controller,
+                    busy: _busy,
+                    onAddReward: () => widget.onOpenReward(),
+                    onEditReward: (r) => widget.onOpenReward(reward: r),
+                    onRedeemReward: widget.onRedeemReward,
+                    onDeleteReward: _deleteReward,
+                  )
+                else if (visible.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 34),
                     child: Column(
@@ -417,12 +484,19 @@ class _HabitsPageState extends State<HabitsPage> {
                     children: [
                       for (final habit in visible) ...[
                         _HabitCard(
+                          state: state,
                           habit: habit,
                           today: widget.today,
                           recentDays: recentDays,
                           busy: _busy,
                           onCheckInToday: () => _checkInToday(habit),
                           onEdit: () => widget.onOpenEditor(habit),
+                          onAddReward: () => widget.onOpenReward(
+                            targetKind: 'habit',
+                            targetId: habit.id,
+                          ),
+                          onEditReward: (r) => widget.onOpenReward(reward: r),
+                          onRedeemReward: widget.onRedeemReward,
                           onStatusChange: (status) => _setStatus(habit, status),
                           onDelete: () => _deleteHabit(habit),
                         ),
@@ -483,22 +557,30 @@ class _HabitsPageState extends State<HabitsPage> {
 }
 
 class _HabitCard extends StatelessWidget {
+  final Workspace state;
   final TodoHabit habit;
   final String today;
   final List<String> recentDays;
   final bool busy;
   final VoidCallback onCheckInToday;
   final VoidCallback onEdit;
+  final VoidCallback onAddReward;
+  final ValueChanged<TodoReward> onEditReward;
+  final ValueChanged<TodoReward> onRedeemReward;
   final ValueChanged<String> onStatusChange;
   final VoidCallback onDelete;
 
   const _HabitCard({
+    required this.state,
     required this.habit,
     required this.today,
     required this.recentDays,
     required this.busy,
     required this.onCheckInToday,
     required this.onEdit,
+    required this.onAddReward,
+    required this.onEditReward,
+    required this.onRedeemReward,
     required this.onStatusChange,
     required this.onDelete,
   });
@@ -646,6 +728,11 @@ class _HabitCard extends StatelessWidget {
                                 icon: Icons.edit_outlined,
                                 label: '编辑习惯',
                               ),
+                              const JournalMenuEntry.item(
+                                value: 'reward',
+                                icon: Icons.card_giftcard_outlined,
+                                label: '设定阶段奖励',
+                              ),
                               if (habit.status == 'active')
                                 const JournalMenuEntry.item(
                                   value: 'pause',
@@ -673,6 +760,7 @@ class _HabitCard extends StatelessWidget {
                             ],
                           );
                           if (action == 'edit') onEdit();
+                          if (action == 'reward') onAddReward();
                           if (action == 'pause') onStatusChange('paused');
                           if (action == 'resume') onStatusChange('active');
                           if (action == 'archive') onStatusChange('archived');
@@ -740,6 +828,16 @@ class _HabitCard extends StatelessWidget {
               ),
             ],
           ),
+          if (featuredHabitReward(state, habit.id) case final reward?) ...[
+            const SizedBox(height: 10),
+            RewardBannerStrip(
+              reward: reward,
+              progress: rewardProgress(state, reward),
+              busy: busy,
+              onRedeem: () => onRedeemReward(reward),
+              onEdit: () => onEditReward(reward),
+            ),
+          ],
         ],
       ),
     );

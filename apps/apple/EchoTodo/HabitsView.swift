@@ -83,16 +83,32 @@ struct TodayHabitsStrip: View {
 
 @MainActor
 struct HabitsView: View {
+    private enum HabitsTab: String, CaseIterable {
+        case habits = "日常习惯"
+        case rewards = "心愿奖励"
+    }
+
     private enum HabitFilter: String, CaseIterable {
         case active = "进行中"
         case inactive = "暂歇与归档"
     }
 
+    private struct RewardDraftTarget: Identifiable {
+        let id = UUID()
+        let kind: RewardTargetKind?
+        let targetID: String?
+    }
+
     @EnvironmentObject private var store: WorkspaceStore
+    @State private var tab: HabitsTab = .habits
     @State private var filter: HabitFilter = .active
     @State private var editingHabit: TodoHabit?
     @State private var creatingHabit = false
     @State private var deletingHabit: TodoHabit?
+    @State private var creatingRewardTarget: RewardDraftTarget?
+    @State private var editingReward: TodoReward?
+    @State private var redeemingReward: TodoReward?
+    @State private var deletingReward: TodoReward?
 
     private var today: String { LocalDay.string() }
 
@@ -111,7 +127,8 @@ struct HabitsView: View {
     var body: some View {
         let summary = HabitRules.dailySummary(in: store.workspace, on: today)
         let monthCount = store.workspace.habits.reduce(0) { $0 + HabitRules.monthCount(for: $1, around: today) }
-        let totalCount = store.workspace.habits.reduce(0) { $0 + $1.checkins.count }
+        let unlockedCount = RewardRules.unlockedCount(in: store.workspace)
+        let redeemedCount = store.workspace.rewards.filter { $0.status == .redeemed }.count
         let recentDays = HabitRules.recentDays(endingOn: today, count: 14)
 
         NavigationStack {
@@ -120,53 +137,75 @@ struct HabitsView: View {
                     HStack(spacing: 12) {
                         statTile(title: "今日已打卡", value: "\(summary.checked) / \(summary.total)")
                         statTile(title: "本月回响", value: "\(monthCount) 次")
-                        statTile(title: "累计打卡", value: "\(totalCount) 天")
+                        statTile(
+                            title: "心愿奖励",
+                            value: unlockedCount > 0 ? "\(unlockedCount) 项待兑" : "\(redeemedCount) 项已兑"
+                        )
                     }
                     .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                     .listRowSeparator(.hidden)
                     .listRowBackground(NotebookTheme.page)
 
-                    Picker("习惯筛选", selection: $filter) {
-                        ForEach(HabitFilter.allCases, id: \.self) { item in
-                            Text(item.rawValue).tag(item)
-                        }
+                    Picker("视图切换", selection: $tab) {
+                        Text("日常习惯").tag(HabitsTab.habits)
+                        Text(unlockedCount > 0 ? "🎁 心愿奖励 (\(unlockedCount))" : "🎁 心愿奖励").tag(HabitsTab.rewards)
                     }
                     .pickerStyle(.segmented)
                     .listRowSeparator(.hidden)
                     .listRowBackground(NotebookTheme.page)
+
+                    if tab == .habits {
+                        Picker("习惯筛选", selection: $filter) {
+                            ForEach(HabitFilter.allCases, id: \.self) { item in
+                                Text(item.rawValue).tag(item)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(NotebookTheme.page)
+                    }
                 }
 
-                if visibleHabits.isEmpty {
-                    VStack(spacing: 8) {
-                        Image(systemName: "leaf.circle")
-                            .font(.system(size: 40))
-                            .foregroundStyle(NotebookTheme.accent)
-                        Text(filter == .active ? "还没有进行中的习惯" : "还没有暂歇或归档的习惯")
-                            .font(.system(.title3, design: .serif).weight(.semibold))
-                            .foregroundStyle(NotebookTheme.ink)
-                        Text(filter == .active
-                             ? "建一件想坚持的小事，每天轻轻点一下，让念念不忘留下回响。"
-                             : "需要放慢脚步时，可以把习惯设为暂歇，原有记录会完整保留。")
-                            .font(.subheadline)
-                            .foregroundStyle(NotebookTheme.pencil)
-                            .multilineTextAlignment(.center)
-                        if filter == .active {
-                            Button("新建习惯") { creatingHabit = true }
-                                .buttonStyle(.borderedProminent)
-                                .padding(.top, 6)
+                if tab == .habits {
+                    if visibleHabits.isEmpty {
+                        VStack(spacing: 8) {
+                            Image(systemName: "leaf.circle")
+                                .font(.system(size: 40))
+                                .foregroundStyle(NotebookTheme.accent)
+                            Text(filter == .active ? "还没有进行中的习惯" : "还没有暂歇或归档的习惯")
+                                .font(.system(.title3, design: .serif).weight(.semibold))
+                                .foregroundStyle(NotebookTheme.ink)
+                            Text(filter == .active
+                                 ? "建一件想坚持的小事，每天轻轻点一下，让念念不忘留下回响。"
+                                 : "需要放慢脚步时，可以把习惯设为暂歇，原有记录会完整保留。")
+                                .font(.subheadline)
+                                .foregroundStyle(NotebookTheme.pencil)
+                                .multilineTextAlignment(.center)
+                            if filter == .active {
+                                Button("新建习惯") { creatingHabit = true }
+                                    .buttonStyle(.borderedProminent)
+                                    .padding(.top, 6)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 28)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(NotebookTheme.page)
+                    } else {
+                        ForEach(visibleHabits) { habit in
+                            habitCard(habit, recentDays: recentDays)
+                                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                                .listRowSeparator(.hidden)
+                                .listRowBackground(NotebookTheme.page)
                         }
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 28)
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(NotebookTheme.page)
                 } else {
-                    ForEach(visibleHabits) { habit in
-                        habitCard(habit, recentDays: recentDays)
-                            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(NotebookTheme.page)
-                    }
+                    RewardsTabSection(
+                        onCreate: { creatingRewardTarget = RewardDraftTarget(kind: nil, targetID: nil) },
+                        onEdit: { editingReward = $0 },
+                        onRedeem: { redeemingReward = $0 },
+                        onDelete: { deletingReward = $0 }
+                    )
                 }
             }
             .notebookList()
@@ -174,9 +213,13 @@ struct HabitsView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        creatingHabit = true
+                        if tab == .habits {
+                            creatingHabit = true
+                        } else {
+                            creatingRewardTarget = RewardDraftTarget(kind: nil, targetID: nil)
+                        }
                     } label: {
-                        Label("新建习惯", systemImage: "plus")
+                        Label(tab == .habits ? "新建习惯" : "设定心愿奖励", systemImage: "plus")
                     }
                     .disabled(store.isSaving)
                 }
@@ -186,6 +229,19 @@ struct HabitsView: View {
             }
             .sheet(item: $editingHabit) { habit in
                 HabitEditorView(habit: habit)
+            }
+            .sheet(item: $creatingRewardTarget) { draft in
+                RewardEditorView(
+                    reward: nil,
+                    defaultTargetKind: draft.kind,
+                    defaultTargetID: draft.targetID
+                )
+            }
+            .sheet(item: $editingReward) { reward in
+                RewardEditorView(reward: reward)
+            }
+            .sheet(item: $redeemingReward) { reward in
+                RedeemRewardSheet(reward: reward)
             }
             .confirmationDialog(
                 "删除这条习惯？",
@@ -207,6 +263,28 @@ struct HabitsView: View {
             } message: {
                 if let habit = deletingHabit {
                     Text("「\(habit.title)」及其 \(habit.checkins.count) 天打卡记录会被删除。")
+                }
+            }
+            .confirmationDialog(
+                "删除这项心愿奖励？",
+                isPresented: Binding(
+                    get: { deletingReward != nil },
+                    set: { if !$0 { deletingReward = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("删除", role: .destructive) {
+                    if let reward = deletingReward {
+                        Task {
+                            try? await store.deleteReward(reward.id)
+                            deletingReward = nil
+                        }
+                    }
+                }
+                Button("取消", role: .cancel) { deletingReward = nil }
+            } message: {
+                if let reward = deletingReward {
+                    Text("心愿奖励「\(reward.title)」将被移除。")
                 }
             }
         }
@@ -259,6 +337,9 @@ struct HabitsView: View {
                 }
                 Spacer()
                 Menu {
+                    Button("设定阶段奖励") {
+                        creatingRewardTarget = RewardDraftTarget(kind: .habit, targetID: habit.id)
+                    }
                     Button("编辑") { editingHabit = habit }
                     if habit.status == .active {
                         Button("暂歇") {
@@ -356,6 +437,14 @@ struct HabitsView: View {
                         cell
                     }
                 }
+            }
+
+            if let reward = RewardRules.featuredHabitReward(for: habit.id, in: store.workspace) {
+                RewardBannerStrip(
+                    reward: reward,
+                    onRedeem: { redeemingReward = reward },
+                    onEdit: { editingReward = reward }
+                )
             }
 
             Divider()

@@ -42,6 +42,14 @@ function openMilestone(item:EchoMilestone) {
     void router.push('/habits');
     return;
   }
+  if(item.kind==='reward') {
+    if(item.projectId) {
+      void router.push(`/projects/${encodeURIComponent(item.projectId)}`);
+    } else {
+      void router.push({path:'/habits',query:{tab:'rewards'}});
+    }
+    return;
+  }
   if(item.kind==='project' && item.projectId) {
     void router.push(`/projects/${encodeURIComponent(item.projectId)}`);
     return;
@@ -170,7 +178,7 @@ function saveNote() {
     <section class="echo-panel" aria-labelledby="echo-milestones-heading">
       <header class="echo-panel-head">
         <div>
-          <p class="eyebrow">项目、阶段与习惯成果</p>
+          <p class="eyebrow">项目、阶段、习惯与心愿成果</p>
           <h2 id="echo-milestones-heading">回响纪念册 <small>{{milestones.length}}</small></h2>
         </div>
       </header>
@@ -183,7 +191,7 @@ function saveNote() {
           @click="openMilestone(item)"
         >
           <div class="echo-milestone-top">
-            <span class="echo-badge" :class="item.kind">{{item.kind==='project'?'项目回响':item.kind==='habit'?'习惯回响':'阶段回响'}}</span>
+            <span class="echo-badge" :class="item.kind">{{item.kind==='project'?'项目回响':item.kind==='habit'?'习惯回响':item.kind==='reward'?'心愿回响':'阶段回响'}}</span>
             <small>{{item.achievedOn || '已达成'}}</small>
           </div>
           <strong>{{item.title}}</strong>
@@ -191,6 +199,10 @@ function saveNote() {
             <template v-if="item.kind==='habit'">
               累计打卡 {{item.completedCount}} 天
               <template v-if="item.spanDays"> · 跨越 {{item.spanDays}} 天</template>
+            </template>
+            <template v-else-if="item.kind==='reward'">
+              来自「{{item.projectTitle || '已达成目标'}}」
+              <template v-if="item.note"> · {{item.note}}</template>
             </template>
             <template v-else>
               完成 {{item.completedCount}} 件事项
@@ -200,7 +212,7 @@ function saveNote() {
           </p>
         </button>
       </div>
-      <p v-else class="muted">念念不忘，必有回响。完成一个跨天总任务、项目，或累计打卡达到 7 / 21 / 50 / 100 天后，这里会为你留下温暖的成果纪念。</p>
+      <p v-else class="muted">念念不忘，必有回响。完成一个跨天总任务、项目，累计打卡达到 7 / 21 / 50 / 100 天，或兑现心愿奖励后，这里会为你留下温暖的成果纪念。</p>
     </section>
 
     <TaskForm v-if="adding || editing" :task="editing" :scheduled-on="next" :projects="store.state.projects" @close="close" @saved="close"/>
@@ -241,6 +253,7 @@ function saveNote() {
 .echo-badge{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:600}
 .echo-badge.stage{background:color-mix(in srgb,#ba862d 15%,transparent);color:color-mix(in srgb,#ba862d 75%,var(--ink))}
 .echo-badge.habit{background:color-mix(in srgb,#4d7c60 15%,transparent);color:color-mix(in srgb,#4d7c60 80%,var(--ink))}
+.echo-badge.reward{background:color-mix(in srgb,#c58a24 18%,transparent);color:color-mix(in srgb,#9d6a14 82%,var(--ink))}
 .echo-milestone-card strong{font-size:15px;line-height:1.4}
 .echo-milestone-card p{margin:0;font-size:12px}
 </style>

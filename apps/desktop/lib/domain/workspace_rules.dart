@@ -90,7 +90,17 @@ abstract final class WorkspaceRules {
         .map((p) => p.id == project.id ? project : p)
         .toList();
     if (state.project(project.id) == null) projects.add(project);
-    final next = state.copyWith(projects: projects);
+    final nextRewards = state.rewards
+        .map(
+          (r) =>
+              r.status == 'active' &&
+                  r.targetKind == 'project' &&
+                  r.targetId == project.id
+              ? r.copyWith(targetTitle: project.title)
+              : r,
+        )
+        .toList();
+    final next = state.copyWith(projects: projects, rewards: nextRewards);
     validateWorkspace(next);
     return next;
   }

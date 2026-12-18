@@ -140,11 +140,13 @@ class RecordVersions {
   final Map<String, int> projects;
   final Map<String, int> tasks;
   final Map<String, int> habits;
+  final Map<String, int> rewards;
   final int settings;
   const RecordVersions({
     required this.projects,
     required this.tasks,
     this.habits = const {},
+    this.rewards = const {},
     required this.settings,
   });
 
@@ -172,6 +174,9 @@ class RecordVersions {
     final habits = value.containsKey('habits')
         ? _versionMap(value['habits'], 'habits')
         : const <String, int>{};
+    final rewards = value.containsKey('rewards')
+        ? _versionMap(value['rewards'], 'rewards')
+        : const <String, int>{};
     final settings = value['settings'];
     if (settings is! int || settings < 0) {
       throw const FormatException('云端设置版本无效');
@@ -191,10 +196,16 @@ class RecordVersions {
         throw const FormatException('云端缺少习惯记录版本，请重新读取工作区');
       }
     }
+    for (final r in workspace.rewards) {
+      if (!rewards.containsKey(r.id)) {
+        throw const FormatException('云端缺少奖励记录版本，请重新读取工作区');
+      }
+    }
     return RecordVersions(
       projects: projects,
       tasks: tasks,
       habits: habits,
+      rewards: rewards,
       settings: settings,
     );
   }
@@ -203,6 +214,7 @@ class RecordVersions {
     'projects': projects,
     'tasks': tasks,
     if (habits.isNotEmpty) 'habits': habits,
+    if (rewards.isNotEmpty) 'rewards': rewards,
     'settings': settings,
   };
 }
@@ -236,6 +248,10 @@ class ServerSnapshot {
     if (rawHabits != null && rawHabits is! List) {
       throw const FormatException('服务端习惯格式无效');
     }
+    final rawRewards = wsJson['rewards'];
+    if (rawRewards != null && rawRewards is! List) {
+      throw const FormatException('服务端奖励格式无效');
+    }
     final workspace = Workspace(
       revision: rev,
       projects: (wsJson['projects'] as List).map(TodoProject.fromJson).toList(),
@@ -243,6 +259,9 @@ class ServerSnapshot {
       habits: rawHabits == null
           ? const []
           : (rawHabits as List).map(TodoHabit.fromJson).toList(),
+      rewards: rawRewards == null
+          ? const []
+          : (rawRewards as List).map(TodoReward.fromJson).toList(),
       settings: WorkspaceSettings.fromJson(wsJson['settings']),
     );
     validateWorkspace(workspace);
@@ -266,6 +285,8 @@ Map<String, dynamic> toServerWorkspaceJson(Workspace workspace) {
     'tasks': workspace.tasks.map((t) => t.toJson()).toList(),
     if (workspace.habits.isNotEmpty)
       'habits': workspace.habits.map((h) => h.toJson()).toList(),
+    if (workspace.rewards.isNotEmpty)
+      'rewards': workspace.rewards.map((r) => r.toJson()).toList(),
     'settings': workspace.settings.toJson(),
   };
 }
@@ -302,12 +323,14 @@ class WorkspaceChanges {
   final List<RecordChange> projects;
   final List<RecordChange> tasks;
   final List<RecordChange> habits;
+  final List<RecordChange> rewards;
   final SettingsChange? settings;
   final int? expectedServerRevision;
   const WorkspaceChanges({
     required this.projects,
     required this.tasks,
     this.habits = const [],
+    this.rewards = const [],
     this.settings,
     this.expectedServerRevision,
   });
@@ -316,6 +339,7 @@ class WorkspaceChanges {
       projects.isEmpty &&
       tasks.isEmpty &&
       habits.isEmpty &&
+      rewards.isEmpty &&
       settings == null &&
       expectedServerRevision == null;
 
@@ -323,6 +347,7 @@ class WorkspaceChanges {
     'projects': projects.map((c) => c.toJson()).toList(),
     'tasks': tasks.map((c) => c.toJson()).toList(),
     if (habits.isNotEmpty) 'habits': habits.map((c) => c.toJson()).toList(),
+    if (rewards.isNotEmpty) 'rewards': rewards.map((c) => c.toJson()).toList(),
     if (settings != null) 'settings': settings!.toJson(),
     if (expectedServerRevision != null)
       'expectedServerRevision': expectedServerRevision,
@@ -405,6 +430,13 @@ WorkspaceChanges buildWorkspaceChanges(
     jsonOf: (h) => h.toJson(),
     versions: recordVersions.habits,
   );
+  final rewards = _diffEntities<TodoReward>(
+    current: current.rewards,
+    candidate: candidate.rewards,
+    idOf: (r) => r.id,
+    jsonOf: (r) => r.toJson(),
+    versions: recordVersions.rewards,
+  );
   SettingsChange? settings;
   if (jsonEncode(current.settings.toJson()) !=
       jsonEncode(candidate.settings.toJson())) {
@@ -417,6 +449,7 @@ WorkspaceChanges buildWorkspaceChanges(
     projects: projects,
     tasks: tasks,
     habits: habits,
+    rewards: rewards,
     settings: settings,
     expectedServerRevision: expectedServerRevision == null
         ? null
@@ -434,6 +467,7 @@ WorkspaceSyncMode resolveWorkspaceSyncMode(
       local.projects.isNotEmpty ||
       local.tasks.isNotEmpty ||
       local.habits.isNotEmpty ||
+      local.rewards.isNotEmpty ||
       local.settings.reduceMotion ||
       local.settings.dailyEntertainmentMinutes != 90;
   if (remote.serverRevision == 0 && hasLocalData) {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import type { Habit, HabitColor, HabitFrequency, HabitStatus } from '../domain/model.ts';
+import { computed, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import type { Habit, HabitColor, HabitFrequency, HabitStatus, Reward, RewardTargetKind } from '../domain/model.ts';
 import {
   HABIT_COLORS,
   HABIT_COLOR_HEX,
@@ -20,18 +21,60 @@ import {
   recentCheckinDays,
   upsertHabit,
 } from '../domain/habits.ts';
+import {
+  deleteReward,
+  featuredHabitReward,
+  rewardProgress,
+  unlockedRewardsCount,
+} from '../domain/rewards.ts';
 import { localDate } from '../domain/views.ts';
 import { useWorkspace } from '../state/useWorkspace.ts';
 import UiIcon from '../components/UiIcon.vue';
+import RewardBanner from '../components/RewardBanner.vue';
+import RewardDialog from '../components/RewardDialog.vue';
+import RedeemRewardDialog from '../components/RedeemRewardDialog.vue';
 
+const route = useRoute();
+const router = useRouter();
 const store = useWorkspace();
 const today = computed(() => localDate());
+const activeTab = ref<'habits' | 'rewards'>(route.query.tab === 'rewards' ? 'rewards' : 'habits');
 const filter = ref<'active' | 'inactive'>('active');
+
+watch(
+  () => route.query.tab,
+  (tab) => {
+    if (tab === 'rewards') activeTab.value = 'rewards';
+    else if (tab === 'habits') activeTab.value = 'habits';
+  },
+);
+
+function selectTab(tab: 'habits' | 'rewards') {
+  activeTab.value = tab;
+  void router.replace({
+    path: route.path,
+    query: tab === 'rewards' ? { tab: 'rewards' } : {},
+  });
+}
 
 const allHabits = computed(() => store.state.habits ?? []);
 const activeHabits = computed(() => allHabits.value.filter((h) => h.status === 'active'));
 const inactiveHabits = computed(() => allHabits.value.filter((h) => h.status !== 'active'));
 const visibleHabits = computed(() => (filter.value === 'active' ? activeHabits.value : inactiveHabits.value));
+
+const allRewards = computed(() => store.state.rewards ?? []);
+const unlockedRewards = computed(() =>
+  allRewards.value.filter((r) => r.status === 'active' && rewardProgress(store.state, r).unlocked),
+);
+const pendingRewards = computed(() =>
+  allRewards.value.filter((r) => r.status === 'active' && !rewardProgress(store.state, r).unlocked),
+);
+const redeemedRewards = computed(() =>
+  allRewards.value
+    .filter((r) => r.status === 'redeemed')
+    .sort((a, b) => (b.redeemedOn ?? '').localeCompare(a.redeemedOn ?? '')),
+);
+const unlockedCount = computed(() => unlockedRewardsCount(store.state));
 
 const summary = computed(() => dailyHabitSummary(store.state, today.value));
 const totalCheckins = computed(() => allHabits.value.reduce((sum, h) => sum + h.checkins.length, 0));
@@ -49,6 +92,29 @@ const draftFrequency = ref<HabitFrequency>('daily');
 const draftWeeklyTarget = ref(3);
 const draftStatus = ref<HabitStatus>('active');
 const formError = ref('');
+
+const rewardDialogOpen = ref(false);
+const editingReward = ref<Reward | null>(null);
+const defaultRewardKind = ref<RewardTargetKind>('habit');
+const defaultRewardTargetId = ref<string | null>(null);
+const redeemingReward = ref<Reward | null>(null);
+
+function openRewardDialog(options?: { reward?: Reward | null; kind?: RewardTargetKind; targetId?: string | null }) {
+  editingReward.value = options?.reward ?? null;
+  defaultRewardKind.value = options?.kind ?? (allHabits.value.length ? 'habit' : 'project');
+  defaultRewardTargetId.value = options?.targetId ?? null;
+  rewardDialogOpen.value = true;
+}
+
+async function removeRewardItem(reward: Reward) {
+  if (store.saving) return;
+  if (!window.confirm(`确认删除心愿奖励「${reward.title}」？`)) return;
+  try {
+    await store.mutate((state) => deleteReward(state, reward.id));
+  } catch {
+    /* store keeps visible error */
+  }
+}
 
 function openEditor(habit?: Habit) {
   editingHabit.value = habit ?? null;
@@ -137,8 +203,21 @@ async function removeHabit(habit: Habit) {
         <h1>打卡</h1>
       </div>
       <div class="heading-actions">
-        <button class="button" :disabled="store.saving" @click="openEditor()">
+        <button
+          v-if="activeTab === 'habits'"
+          class="button"
+          :disabled="store.saving"
+          @click="openEditor()"
+        >
           <UiIcon name="plus" /><span>新建习惯</span>
+        </button>
+        <button
+          v-else
+          class="button"
+          :disabled="store.saving"
+          @click="openRewardDialog()"
+        >
+          <UiIcon name="plus" /><span>设定心愿奖励</span>
         </button>
       </div>
     </header>
@@ -147,8 +226,36 @@ async function removeHabit(habit: Habit) {
       <div><small>今日已打卡</small><span><b>{{ summary.checked }}</b> / {{ summary.total }} 项</span></div>
       <div><small>本月回响</small><span><b>{{ monthCheckins }}</b> 次</span></div>
       <div><small>累计打卡</small><span><b>{{ totalCheckins }}</b> 天次</span></div>
+      <div>
+        <small>心愿奖励</small>
+        <span v-if="unlockedCount"><b>{{ unlockedCount }}</b> 项待兑现</span>
+        <span v-else><b>{{ redeemedRewards.length }}</b> 项已兑现</span>
+      </div>
     </div>
 
+    <div class="habits-main-tabs" role="tablist" aria-label="打卡与心愿奖励切换">
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="activeTab === 'habits'"
+        :class="{ active: activeTab === 'habits' }"
+        @click="selectTab('habits')"
+      >
+        日常习惯（{{ allHabits.length }}）
+      </button>
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="activeTab === 'rewards'"
+        :class="{ active: activeTab === 'rewards' }"
+        @click="selectTab('rewards')"
+      >
+        🎁 心愿奖励（{{ allRewards.length }}）
+        <span v-if="unlockedCount" class="tab-badge">{{ unlockedCount }}</span>
+      </button>
+    </div>
+
+    <template v-if="activeTab === 'habits'">
     <div class="habits-toolbar">
       <div class="switch-row" role="group" aria-label="习惯筛选">
         <button type="button" :aria-pressed="filter === 'active'" @click="filter = 'active'">
@@ -211,6 +318,14 @@ async function removeHabit(habit: Habit) {
             >
               <span>一键打卡</span>
             </button>
+            <button
+              type="button"
+              class="text-button"
+              :disabled="store.saving"
+              @click="openRewardDialog({ kind: 'habit', targetId: habit.id })"
+            >
+              设奖励
+            </button>
             <button type="button" class="text-button" :disabled="store.saving" @click="openEditor(habit)">编辑</button>
             <button
               v-if="habit.status === 'active'"
@@ -261,6 +376,16 @@ async function removeHabit(habit: Habit) {
           </template>
         </div>
 
+        <RewardBanner
+          v-if="featuredHabitReward(store.state, habit.id)"
+          :reward="featuredHabitReward(store.state, habit.id)!"
+          :state="store.state"
+          :saving="store.saving"
+          editable
+          @redeem="redeemingReward = $event"
+          @edit="openRewardDialog({ reward: $event })"
+        />
+
         <footer class="habit-metrics">
           <strong class="metric-accent">累计回响 {{ habit.checkins.length }} 天</strong>
           <span>本周 {{ habitWeekCount(habit, today) }} / {{ habitWeekGoal(habit) }} 天</span>
@@ -269,6 +394,137 @@ async function removeHabit(habit: Habit) {
         </footer>
       </article>
     </div>
+    </template>
+
+    <template v-else>
+      <section v-if="!allRewards.length" class="surface habits-empty">
+        <img src="../assets/sprout.svg" width="52" height="52" alt="" aria-hidden="true" />
+        <h2>还没有设定心愿奖励</h2>
+        <p class="muted">
+          给坚持打卡的习惯或正在推进的项目，留一份达成后的小犒劳。进度会随真实打卡和项目完成自动解锁，兑现后收入回响纪念册。
+        </p>
+        <button class="button mt-4" :disabled="store.saving" @click="openRewardDialog()">
+          <UiIcon name="plus" /><span>设定第一个心愿奖励</span>
+        </button>
+      </section>
+
+      <div v-else class="rewards-sections">
+        <section v-if="unlockedRewards.length" class="reward-group">
+          <header class="reward-group-head">
+            <h2>✨ 待兑现 <small>{{ unlockedRewards.length }}</small></h2>
+            <p class="muted">目标已真实达成，好好犒劳一下自己吧。</p>
+          </header>
+          <div class="rewards-list">
+            <article v-for="reward in unlockedRewards" :key="reward.id" class="surface reward-card unlocked">
+              <div class="reward-card-main">
+                <div class="reward-card-title-row">
+                  <span class="reward-kind-tag">{{ reward.targetKind === 'habit' ? '习惯打卡' : '项目完成' }}</span>
+                  <h3>{{ reward.title }}</h3>
+                </div>
+                <p class="muted reward-card-meta">
+                  关联「{{ rewardProgress(store.state, reward).targetName }}」 · {{ rewardProgress(store.state, reward).label }}
+                </p>
+                <p v-if="reward.note" class="muted reward-card-note">{{ reward.note }}</p>
+              </div>
+              <div class="reward-card-actions">
+                <button
+                  type="button"
+                  class="reward-redeem-pill"
+                  :disabled="store.saving"
+                  @click="redeemingReward = reward"
+                >
+                  ✨ 兑现奖励
+                </button>
+                <button
+                  type="button"
+                  class="text-button"
+                  :disabled="store.saving"
+                  @click="openRewardDialog({ reward })"
+                >
+                  编辑
+                </button>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section v-if="pendingRewards.length" class="reward-group">
+          <header class="reward-group-head">
+            <h2>🌱 正在蓄力 <small>{{ pendingRewards.length }}</small></h2>
+            <p class="muted">每一次真实打卡和项目推进，都在靠近这份回响。</p>
+          </header>
+          <div class="rewards-list">
+            <article v-for="reward in pendingRewards" :key="reward.id" class="surface reward-card">
+              <div class="reward-card-main">
+                <div class="reward-card-title-row">
+                  <span class="reward-kind-tag">{{ reward.targetKind === 'habit' ? '习惯打卡' : '项目完成' }}</span>
+                  <h3>{{ reward.title }}</h3>
+                </div>
+                <p class="muted reward-card-meta">
+                  关联「{{ rewardProgress(store.state, reward).targetName }}」 · {{ rewardProgress(store.state, reward).label }}
+                </p>
+                <div class="reward-progress-bar" aria-hidden="true">
+                  <div
+                    class="reward-progress-fill"
+                    :style="{ width: `${Math.round(rewardProgress(store.state, reward).ratio * 100)}%` }"
+                  ></div>
+                </div>
+                <p v-if="reward.note" class="muted reward-card-note">{{ reward.note }}</p>
+              </div>
+              <div class="reward-card-actions">
+                <button
+                  type="button"
+                  class="text-button"
+                  :disabled="store.saving"
+                  @click="openRewardDialog({ reward })"
+                >
+                  编辑
+                </button>
+                <button
+                  type="button"
+                  class="text-button danger-text"
+                  :disabled="store.saving"
+                  @click="removeRewardItem(reward)"
+                >
+                  删除
+                </button>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section v-if="redeemedRewards.length" class="reward-group">
+          <header class="reward-group-head">
+            <h2>🏅 已兑现的回响 <small>{{ redeemedRewards.length }}</small></h2>
+            <p class="muted">已自动收入每日回顾的「回响纪念册」。</p>
+          </header>
+          <div class="rewards-list">
+            <article v-for="reward in redeemedRewards" :key="reward.id" class="surface reward-card redeemed">
+              <div class="reward-card-main">
+                <div class="reward-card-title-row">
+                  <span class="reward-kind-tag redeemed-tag">已兑现 · {{ reward.redeemedOn }}</span>
+                  <h3>{{ reward.title }}</h3>
+                </div>
+                <p class="muted reward-card-meta">
+                  来自「{{ rewardProgress(store.state, reward).targetName }}」 · {{ rewardProgress(store.state, reward).label }}
+                </p>
+                <p v-if="reward.note" class="muted reward-card-note">“{{ reward.note }}”</p>
+              </div>
+              <div class="reward-card-actions">
+                <button
+                  type="button"
+                  class="text-button danger-text"
+                  :disabled="store.saving"
+                  @click="removeRewardItem(reward)"
+                >
+                  删除
+                </button>
+              </div>
+            </article>
+          </div>
+        </section>
+      </div>
+    </template>
 
     <div v-if="editorOpen" class="dialog-backdrop" @click.self="closeEditor">
       <div class="surface habit-dialog" role="dialog" aria-modal="true" :aria-label="editingHabit ? '编辑习惯' : '新建习惯'">
@@ -381,10 +637,173 @@ async function removeHabit(habit: Habit) {
         </form>
       </div>
     </div>
+
+    <RewardDialog
+      v-if="rewardDialogOpen"
+      :reward="editingReward"
+      :default-target-kind="defaultRewardKind"
+      :default-target-id="defaultRewardTargetId"
+      @close="rewardDialogOpen = false"
+      @saved="rewardDialogOpen = false"
+    />
+
+    <RedeemRewardDialog
+      v-if="redeemingReward"
+      :reward="redeemingReward"
+      @close="redeemingReward = null"
+      @redeemed="redeemingReward = null"
+    />
   </div>
 </template>
 
 <style scoped>
+.habits-main-tabs {
+  display: inline-flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  margin: 18px 0 4px;
+}
+.habits-main-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.habits-main-tabs button.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #b57f24;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.rewards-sections {
+  display: grid;
+  gap: 22px;
+  margin-top: 16px;
+}
+.reward-group {
+  display: grid;
+  gap: 12px;
+}
+.reward-group-head h2 {
+  margin: 0;
+  font-family: var(--font-journal);
+  font-size: 18px;
+}
+.reward-group-head h2 small {
+  margin-left: 4px;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.reward-group-head p {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+.rewards-list {
+  display: grid;
+  gap: 12px;
+}
+.reward-card {
+  padding: 16px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.reward-card.unlocked {
+  border-color: color-mix(in srgb, #b57f24 52%, var(--line));
+  background: color-mix(in srgb, #f5c96b 12%, var(--surface));
+}
+.reward-card.redeemed {
+  opacity: 0.92;
+}
+.reward-card-main {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.reward-card-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.reward-card-title-row h3 {
+  margin: 0;
+  font-family: var(--font-journal);
+  font-size: 17px;
+}
+.reward-kind-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #b57f24 15%, transparent);
+  color: color-mix(in srgb, #9d6a14 82%, var(--ink));
+}
+.reward-kind-tag.redeemed-tag {
+  background: color-mix(in srgb, #4d7c60 15%, transparent);
+  color: color-mix(in srgb, #4d7c60 85%, var(--ink));
+}
+.reward-card-meta,
+.reward-card-note {
+  margin: 0;
+  font-size: 12px;
+}
+.reward-progress-bar {
+  height: 6px;
+  max-width: 320px;
+  border-radius: 999px;
+  background: var(--page);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.reward-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #c58a24;
+  transition: width 0.2s ease;
+}
+.reward-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.reward-redeem-pill {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid #b57f24;
+  background: #b57f24;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
 .habits-toolbar {
   display: flex;
   align-items: center;

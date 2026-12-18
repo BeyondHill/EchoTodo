@@ -2,7 +2,7 @@ import type { Project, Task, Workspace } from './model.ts';
 import { isTaskCategory } from './activity.ts';
 
 export function emptyWorkspace(): Workspace {
-  return {schemaVersion:1,revision:0,projects:[],tasks:[],habits:[],settings:{reduceMotion:false,dailyEntertainmentMinutes:90}};
+  return {schemaVersion:1,revision:0,projects:[],tasks:[],habits:[],rewards:[],settings:{reduceMotion:false,dailyEntertainmentMinutes:90}};
 }
 function validateTask(task: Task) {
   if (!task.title.trim()) throw new Error('请填写任务标题');
@@ -58,7 +58,11 @@ export function setTaskCompletion(state: Workspace, id: string, done: boolean, n
   return deriveStages({...state,tasks:state.tasks.map(t => t.id === id ? {...t,status:done ? 'done' : 'todo',completedAt:done ? t.completedAt ?? now : null} : t)},now);
 }
 export function updateProject(state: Workspace, project: Project): Workspace {
-  if (!project.title.trim()) throw new Error('请填写项目名称');
+  const title = project.title.trim();
+  if (!title) throw new Error('请填写项目名称');
   if (project.status === 'completed' && state.tasks.some(t => t.projectId === project.id && t.status !== 'done')) throw new Error('项目仍有未完成事项，请先处理后再结束');
-  return {...state,projects:state.projects.some(p => p.id === project.id) ? state.projects.map(p => p.id === project.id ? {...project,title:project.title.trim()} : p) : [...state.projects,{...project,title:project.title.trim()}]};
+  const nextProjects = state.projects.some(p => p.id === project.id) ? state.projects.map(p => p.id === project.id ? {...project,title} : p) : [...state.projects,{...project,title}];
+  if (state.rewards === undefined) return {...state,projects:nextProjects};
+  const nextRewards = state.rewards.map(r => r.status === 'active' && r.targetKind === 'project' && r.targetId === project.id ? {...r,targetTitle:title} : r);
+  return {...state,projects:nextProjects,rewards:nextRewards};
 }

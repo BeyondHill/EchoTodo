@@ -7,12 +7,14 @@ import '../domain/models.dart';
 import '../domain/cloud_sync.dart';
 import '../domain/focus.dart';
 import '../domain/habits.dart';
+import '../domain/rewards.dart';
 import '../domain/workspace_rules.dart';
 import '../domain/planning.dart';
 import '../domain/planner.dart';
 import 'account_dialog.dart';
 import 'habits_page.dart';
 import 'note_dialog.dart';
+import 'rewards_widgets.dart';
 import 'window_chrome.dart';
 import 'workspace_tools.dart';
 import 'review_page.dart';
@@ -248,6 +250,49 @@ class _WorkspacePageState extends State<WorkspacePage>
         reduceMotion: _controller.state.settings.reduceMotion,
         builder: (_) =>
             HabitEditorDialog(controller: _controller, habit: habit),
+      );
+    } finally {
+      _dialogOpen = false;
+    }
+  }
+
+  Future<void> _openReward({
+    TodoReward? reward,
+    String? targetKind,
+    String? targetId,
+  }) async {
+    if (_busy || _dialogOpen) return;
+    _dialogOpen = true;
+    try {
+      await showJournalDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        reduceMotion: _controller.state.settings.reduceMotion,
+        builder: (_) => RewardEditorDialog(
+          controller: _controller,
+          reward: reward,
+          initialTargetKind: targetKind,
+          initialTargetId: targetId,
+        ),
+      );
+    } finally {
+      _dialogOpen = false;
+    }
+  }
+
+  Future<void> _redeemReward(TodoReward reward) async {
+    if (_busy || _dialogOpen) return;
+    _dialogOpen = true;
+    try {
+      await showJournalDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        reduceMotion: _controller.state.settings.reduceMotion,
+        builder: (_) => RedeemRewardDialog(
+          controller: _controller,
+          reward: reward,
+          today: _today,
+        ),
       );
     } finally {
       _dialogOpen = false;
@@ -647,6 +692,8 @@ class _WorkspacePageState extends State<WorkspacePage>
                                           today: _today,
                                           sideInset: sideInset,
                                           onOpenEditor: (h) => _openHabit(h),
+                                          onOpenReward: _openReward,
+                                          onRedeemReward: _redeemReward,
                                         )
                                       : _view == 'focus'
                                       ? FocusPage(
@@ -1118,6 +1165,13 @@ class _WorkspacePageState extends State<WorkspacePage>
                           '$inbox',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
+                      if (view == 'habits' &&
+                          unlockedRewardsCount(_controller.state) > 0)
+                        const Icon(
+                          Icons.circle,
+                          size: 7,
+                          color: Color(0xffd49c2c),
+                        ),
                       if (view == 'focus' && _controller.focus.state.active)
                         Icon(Icons.circle, size: 7, color: colors.primary),
                     ],
@@ -1182,11 +1236,43 @@ class _WorkspacePageState extends State<WorkspacePage>
           spacing: 8,
           runSpacing: 8,
           children: [
-            if (_view == 'project' && _project != null)
+            if (_view == 'project' && _project != null) ...[
+              if (featuredProjectReward(_controller.state, _project!.id)
+                  case final projectReward?)
+                if (rewardProgress(_controller.state, projectReward).unlocked)
+                  FilledButton.icon(
+                    key: Key('project-redeem-${projectReward.id}'),
+                    onPressed: _busy
+                        ? null
+                        : () => _redeemReward(projectReward),
+                    icon: const Icon(Icons.auto_awesome_rounded, size: 15),
+                    label: Text('兑现：${projectReward.title}'),
+                  )
+                else
+                  OutlinedButton.icon(
+                    onPressed: _busy
+                        ? null
+                        : () => _openReward(reward: projectReward),
+                    icon: const Icon(Icons.card_giftcard_rounded, size: 15),
+                    label: Text('完工奖励：${projectReward.title}'),
+                  )
+              else
+                OutlinedButton.icon(
+                  key: const Key('project-add-reward'),
+                  onPressed: _busy
+                      ? null
+                      : () => _openReward(
+                          targetKind: 'project',
+                          targetId: _project!.id,
+                        ),
+                  icon: const Icon(Icons.card_giftcard_outlined, size: 15),
+                  label: const Text('设完工奖励'),
+                ),
               OutlinedButton(
                 onPressed: _busy ? null : () => _openProject(_project),
                 child: const Text('项目设置'),
               ),
+            ],
             if (_view != 'focus')
               FilledButton.icon(
                 onPressed: _busy
@@ -1883,20 +1969,56 @@ class _WorkspacePageState extends State<WorkspacePage>
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Card(
-                  child: ListTile(
-                    title: Text(project.title),
-                    subtitle: Text(
-                      '${const {'active': '进行中', 'paused': '暂歇', 'completed': '已完成', 'archived': '已归档'}[project.status]} · ${project.description}',
-                    ),
-                    onTap: () => setState(() {
-                      _view = 'project';
-                      _projectId = project.id;
-                    }),
-                    trailing: IconButton(
-                      tooltip: '项目设置',
-                      onPressed: _busy ? null : () => _openProject(project),
-                      icon: const Icon(Icons.tune),
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ListTile(
+                        title: Text(project.title),
+                        subtitle: Text(
+                          '${const {'active': '进行中', 'paused': '暂歇', 'completed': '已完成', 'archived': '已归档'}[project.status]} · ${project.description}',
+                        ),
+                        onTap: () => setState(() {
+                          _view = 'project';
+                          _projectId = project.id;
+                        }),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: '设定完工奖励',
+                              onPressed: _busy
+                                  ? null
+                                  : () => _openReward(
+                                      targetKind: 'project',
+                                      targetId: project.id,
+                                    ),
+                              icon: const Icon(
+                                Icons.card_giftcard_outlined,
+                                size: 19,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: '项目设置',
+                              onPressed:
+                                  _busy ? null : () => _openProject(project),
+                              icon: const Icon(Icons.tune),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (featuredProjectReward(_controller.state, project.id)
+                          case final reward?)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                          child: RewardBannerStrip(
+                            reward: reward,
+                            progress: rewardProgress(_controller.state, reward),
+                            busy: _busy,
+                            onRedeem: () => _redeemReward(reward),
+                            onEdit: () => _openReward(reward: reward),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),

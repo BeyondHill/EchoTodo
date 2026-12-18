@@ -103,14 +103,35 @@ class HabitRules {
               .map((h) => h.id == normalized.id ? normalized : h)
               .toList()
         : [...state.habits, normalized];
-    final updated = state.copyWith(habits: next);
+    final nextRewards = state.rewards
+        .map(
+          (r) =>
+              r.status == 'active' &&
+                  r.targetKind == 'habit' &&
+                  r.targetId == normalized.id
+              ? r.copyWith(targetTitle: normalized.title)
+              : r,
+        )
+        .toList();
+    final updated = state.copyWith(habits: next, rewards: nextRewards);
     validateWorkspace(updated);
     return updated;
   }
 
   static Workspace deleteHabit(Workspace state, String id) {
+    final nextRewards = <TodoReward>[];
+    for (final reward in state.rewards) {
+      if (reward.targetKind == 'habit' && reward.targetId == id) {
+        if (reward.status == 'redeemed') {
+          nextRewards.add(reward.copyWith(targetId: null));
+        }
+        continue;
+      }
+      nextRewards.add(reward);
+    }
     final updated = state.copyWith(
       habits: state.habits.where((h) => h.id != id).toList(),
+      rewards: nextRewards,
     );
     validateWorkspace(updated);
     return updated;

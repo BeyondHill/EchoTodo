@@ -11,14 +11,18 @@ import type { InputProps } from 'tdesign-vue-next';
 import { useWorkspace } from '../state/useWorkspace.ts';
 import { localDate, selectTasks, selectTaskOverview, groupDailyTasks, scheduledTaskCounts } from '../domain/views.ts';
 import type { TaskQuadrant, OverviewRange, OverviewStatus } from '../domain/views.ts';
-import type { Task, Project, Habit } from '../domain/model.ts';
+import type { Task, Project, Habit, Reward } from '../domain/model.ts';
 import { createTask, upsertTask, setTaskCompletion, taskProjectIssue } from '../domain/tasks.ts';
 import { checkInHabit } from '../domain/habits.ts';
+import { featuredProjectReward } from '../domain/rewards.ts';
 import { scheduleTask, setTaskActivity, moveTaskToQuadrant } from '../domain/taskActions.ts';
 import { calendarWeek, quickDate, resolveSelectedDay } from '../domain/dates.ts';
 import TaskForm from '../components/TaskForm.vue';
 import TaskList from '../components/TaskList.vue';
 import TodayHabitsStrip from '../components/TodayHabitsStrip.vue';
+import RewardBanner from '../components/RewardBanner.vue';
+import RewardDialog from '../components/RewardDialog.vue';
+import RedeemRewardDialog from '../components/RedeemRewardDialog.vue';
 import ProjectPanel from '../components/ProjectPanel.vue';
 import DailyOverview from '../components/DailyOverview.vue';
 import MonthCalendar from '../components/MonthCalendar.vue';
@@ -77,6 +81,7 @@ function changeTaskLayout(value:unknown) {
   void router.replace({path:route.path,query:{...route.query,layout:value==='list'?undefined:String(value),...(value==='month'?{date:selectedOn.value}:{})}});
 }
 const project = computed(()=>store.state.projects.find(p=>p.id===route.params.id));
+const projectReward = computed(()=>project.value ? featuredProjectReward(store.state,project.value.id) : null);
 const projectIssue = computed(()=>view.value==='project' ? taskProjectIssue(project.value,'todo') : '');
 const titles: Record<string,string> = {today:'今天',all:'全部任务',future:'未来安排',inbox:'待安排',done:'已完成',settings:'设置'};
 const title = computed(()=>view.value==='project' ? project.value?.title ?? '这个项目暂时找不到' : view.value==='today' && !isToday.value ? dayLabel.value : titles[view.value]);
@@ -111,6 +116,9 @@ const editedTask = ref<Task>();
 const parentTask = ref<Task>();
 const projectForm = ref(false);
 const editedProject = ref<Project>();
+const rewardForm = ref(false);
+const editedReward = ref<Reward|null>(null);
+const redeemingReward = ref<Reward|null>(null);
 const quickTitle = ref('');
 const quickError = ref('');
 const entertainmentBudget = ref(90);
@@ -127,6 +135,7 @@ const quickEnter:InputProps['onEnter']=(_, {e})=>{
 };
 function openTask(task?:Task,parent?:Task) { editedTask.value=task; parentTask.value=parent; taskForm.value=true; }
 function openProject(item?:Project) { editedProject.value=item; projectForm.value=true; }
+function openProjectReward(reward?:Reward) { editedReward.value=reward??null; rewardForm.value=true; }
 async function quickAdd() {
   if (store.saving || projectIssue.value) return;
   quickError.value='';
@@ -199,6 +208,7 @@ async function projectSaved(id:string) {projectForm.value=false; await router.pu
       </div>
       <div class="heading-actions">
         <button v-if="view==='today' && !isToday" type="button" class="text-button" @click="selectDay(today)">回到今天</button>
+        <button v-if="view==='project' && project && !projectReward && project.status!=='archived'" class="button secondary" :disabled="store.saving" @click="openProjectReward()">🎁 设完工奖励</button>
         <button v-if="view==='project' && project" class="button secondary" @click="openProject(project)">项目设置</button>
         <button v-if="view!=='settings'" class="button create-task" aria-label="添加任务" :disabled="store.saving || (view==='project' && !project) || !!projectIssue" @click="openTask()">
           <UiIcon name="plus"/><span>添加任务</span>
@@ -235,6 +245,16 @@ async function projectSaved(id:string) {projectForm.value=false; await router.pu
       <span>{{projectProgress.done}} / {{projectProgress.total}} 件完成</span>
       <progress :max="projectProgress.total || 1" :value="projectProgress.done" aria-label="项目任务完成进度"></progress>
     </section>
+    <div v-if="view==='project' && project && projectReward" class="mb-4">
+      <RewardBanner
+        :reward="projectReward"
+        :state="store.state"
+        :saving="store.saving"
+        editable
+        @redeem="redeemingReward=$event"
+        @edit="openProjectReward($event)"
+      />
+    </div>
     <section v-if="view==='today'" class="day-week" aria-label="本周日期"
       @touchstart.passive="weekTouch=$event.touches.length===1?$event.touches[0]:undefined" @touchcancel="weekTouch=undefined" @touchend.passive="finishWeek">
       <button class="plain-icon week-step" aria-label="上一周" @click="shiftWeek(-1)"><UiIcon name="left"/></button>
@@ -328,4 +348,6 @@ async function projectSaved(id:string) {projectForm.value=false; await router.pu
   </div>
   <TaskForm v-if="taskForm" :task="editedTask" :parent="parentTask" :project-id="project?.id" :scheduled-on="view==='today'||isMonth?selectedOn:undefined" :projects="store.state.projects" @close="taskForm=false" @saved="taskForm=false"/>
   <ProjectPanel v-if="projectForm" :project="editedProject" @close="projectForm=false" @saved="projectSaved"/>
+  <RewardDialog v-if="rewardForm && project" :reward="editedReward" default-target-kind="project" :default-target-id="project.id" @close="rewardForm=false" @saved="rewardForm=false"/>
+  <RedeemRewardDialog v-if="redeemingReward" :reward="redeemingReward" @close="redeemingReward=null" @redeemed="redeemingReward=null"/>
 </template>

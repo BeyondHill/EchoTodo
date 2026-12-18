@@ -67,6 +67,11 @@ enum CloudChangesBuilder {
             candidate: candidate.habits,
             versions: validatedVersions.habits
         )
+        let rewardChanges = try diff(
+            current: current.rewards,
+            candidate: candidate.rewards,
+            versions: validatedVersions.rewards
+        )
         let settingsChange: SettingsChange? = current.settings == candidate.settings
             ? nil
             : SettingsChange(
@@ -78,6 +83,7 @@ enum CloudChangesBuilder {
             projects: projectChanges,
             tasks: taskChanges,
             habits: habitChanges,
+            rewards: rewardChanges,
             settings: settingsChange,
             expectedServerRevision: revision
         )

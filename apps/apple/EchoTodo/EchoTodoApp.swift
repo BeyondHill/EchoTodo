@@ -17,6 +17,7 @@ struct EchoTodoApp: App {
                             .tabItem { Label("任务", systemImage: "checklist") }
                         HabitsView()
                             .tabItem { Label("打卡", systemImage: "checkmark.seal") }
+                            .badge(RewardRules.unlockedCount(in: store.workspace))
                         ProjectsView()
                             .tabItem { Label("项目", systemImage: "folder") }
                         EchoesView()

@@ -142,6 +142,9 @@ func importSnapshot(state workspace.Workspace, revision uint64) workspace.Snapsh
 			state.Habits[i].Checkins = []string{}
 		}
 	}
+	if state.Rewards == nil {
+		state.Rewards = []workspace.Reward{}
+	}
 	s.Workspace = state
 	s.ServerRevision = revision
 	s.RecordVersions.Settings = 1
@@ -153,6 +156,9 @@ func importSnapshot(state workspace.Workspace, revision uint64) workspace.Snapsh
 	}
 	for _, h := range state.Habits {
 		s.RecordVersions.Habits[h.ID] = 1
+	}
+	for _, r := range state.Rewards {
+		s.RecordVersions.Rewards[r.ID] = 1
 	}
 	return s
 }
@@ -276,6 +282,40 @@ func readRecords(ctx context.Context, tx *sql.Tx, userID uint64) (workspace.Snap
 			return workspace.Snapshot{}, err
 		}
 	}
+	rows, err = tx.QueryContext(ctx, `SELECT id,title,note,target_kind,target_id,target_title,target_days,status,redeemed_on,version,deleted_at FROM rewards WHERE user_id=? ORDER BY sort_order,id`, userID)
+	if err != nil {
+		return workspace.Snapshot{}, err
+	}
+	for rows.Next() {
+		var r workspace.Reward
+		var targetID sql.NullString
+		var targetDays sql.NullInt64
+		var redeemedOn, deleted sql.NullTime
+		var version uint64
+		if err = rows.Scan(&r.ID, &r.Title, &r.Note, &r.TargetKind, &targetID, &r.TargetTitle, &targetDays, &r.Status, &redeemedOn, &version, &deleted); err != nil {
+			rows.Close()
+			return workspace.Snapshot{}, err
+		}
+		if version == 0 || version > workspace.MaxServerRevision {
+			rows.Close()
+			return workspace.Snapshot{}, errors.New("invalid stored reward version")
+		}
+		r.TargetID = nullableString(targetID)
+		if targetDays.Valid {
+			d := int(targetDays.Int64)
+			r.TargetDays = &d
+		}
+		r.RedeemedOn = nullableDate(redeemedOn)
+		s.RecordVersions.Rewards[r.ID] = version
+		if !deleted.Valid {
+			s.Workspace.Rewards = append(s.Workspace.Rewards, r)
+		}
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return workspace.Snapshot{}, err
+	}
 	if err = workspace.Validate(s.Workspace); err != nil {
 		return workspace.Snapshot{}, fmt.Errorf("invalid stored relational workspace: %v", err)
 	}
@@ -312,7 +352,7 @@ func instantArgument(v *string) any {
 }
 
 func persistRecords(ctx context.Context, tx *sql.Tx, userID uint64, base, candidate workspace.Snapshot, now time.Time, imported bool) error {
-	var projectOrder, taskOrder, habitOrder int64
+	var projectOrder, taskOrder, habitOrder, rewardOrder int64
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(sort_order)+1,0) FROM projects WHERE user_id=?`, userID).Scan(&projectOrder); err != nil {
 		return err
 	}
@@ -320,6 +360,9 @@ func persistRecords(ctx context.Context, tx *sql.Tx, userID uint64, base, candid
 		return err
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(sort_order)+1,0) FROM habits WHERE user_id=?`, userID).Scan(&habitOrder); err != nil {
+		return err
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(sort_order)+1,0) FROM rewards WHERE user_id=?`, userID).Scan(&rewardOrder); err != nil {
 		return err
 	}
 	newProjects := map[string]bool{}
@@ -407,6 +450,25 @@ func persistRecords(ctx context.Context, tx *sql.Tx, userID uint64, base, candid
 	for _, h := range base.Workspace.Habits {
 		if !newHabits[h.ID] {
 			if _, err := tx.ExecContext(ctx, `UPDATE habits SET version=?,deleted_at=?,updated_at=? WHERE user_id=? AND id=?`, candidate.RecordVersions.Habits[h.ID], now, now, userID, h.ID); err != nil {
+				return err
+			}
+		}
+	}
+	newRewards := map[string]bool{}
+	for _, r := range candidate.Workspace.Rewards {
+		newRewards[r.ID] = true
+		if candidate.RecordVersions.Rewards[r.ID] == base.RecordVersions.Rewards[r.ID] {
+			continue
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO rewards (user_id,id,title,note,target_kind,target_id,target_title,target_days,status,redeemed_on,version,sort_order,created_at,updated_at,deleted_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL) ON DUPLICATE KEY UPDATE title=VALUES(title),note=VALUES(note),target_kind=VALUES(target_kind),target_id=VALUES(target_id),target_title=VALUES(target_title),target_days=VALUES(target_days),status=VALUES(status),redeemed_on=VALUES(redeemed_on),version=VALUES(version),updated_at=VALUES(updated_at),deleted_at=NULL`, userID, r.ID, r.Title, r.Note, r.TargetKind, r.TargetID, r.TargetTitle, r.TargetDays, r.Status, r.RedeemedOn, candidate.RecordVersions.Rewards[r.ID], rewardOrder, now, now)
+		if err != nil {
+			return err
+		}
+		rewardOrder++
+	}
+	for _, r := range base.Workspace.Rewards {
+		if !newRewards[r.ID] {
+			if _, err := tx.ExecContext(ctx, `UPDATE rewards SET version=?,deleted_at=?,updated_at=? WHERE user_id=? AND id=?`, candidate.RecordVersions.Rewards[r.ID], now, now, userID, r.ID); err != nil {
 				return err
 			}
 		}

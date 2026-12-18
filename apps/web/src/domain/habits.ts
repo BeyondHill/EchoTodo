@@ -100,11 +100,28 @@ export function upsertHabit(state: Workspace, input: Habit): Workspace {
   const current = state.habits ?? [];
   const exists = current.some((h) => h.id === habit.id);
   const next = exists ? current.map((h) => (h.id === habit.id ? habit : h)) : [...current, habit];
-  return { ...state, habits: next };
+  const rewards = (state.rewards ?? []).map((r) =>
+    r.status === 'active' && r.targetKind === 'habit' && r.targetId === habit.id
+      ? { ...r, targetTitle: habit.title }
+      : r,
+  );
+  return { ...state, habits: next, ...(state.rewards !== undefined ? { rewards } : {}) };
 }
 
 export function deleteHabit(state: Workspace, id: string): Workspace {
-  return { ...state, habits: (state.habits ?? []).filter((h) => h.id !== id) };
+  const habit = (state.habits ?? []).find((h) => h.id === id);
+  const nextHabits = (state.habits ?? []).filter((h) => h.id !== id);
+  if (state.rewards === undefined) {
+    return { ...state, habits: nextHabits };
+  }
+  const nextRewards = state.rewards
+    .filter((r) => !(r.status === 'active' && r.targetKind === 'habit' && r.targetId === id))
+    .map((r) =>
+      r.status === 'redeemed' && r.targetKind === 'habit' && r.targetId === id
+        ? { ...r, targetId: null, targetTitle: r.targetTitle || habit?.title || '' }
+        : r,
+    );
+  return { ...state, habits: nextHabits, rewards: nextRewards };
 }
 
 export function checkInHabit(

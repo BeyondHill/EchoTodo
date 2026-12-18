@@ -404,6 +404,64 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(changes.habits[0].expectedVersion, 2)
         XCTAssertEqual(changes.habits[0].value?.checkins.count, 8)
     }
+
+    func testRewardRulesLifecycleProjectCompletionAndCloudChanges() throws {
+        var ws = Workspace()
+        let habit = TodoHabit(id: "h-read", title: "睡前阅读")
+        ws = try HabitRules.upserting(habit, in: ws)
+
+        let r1 = TodoReward(
+            id: "r-2",
+            title: "买一本新书",
+            targetKind: .habit,
+            targetId: "h-read",
+            targetDays: 2
+        )
+        let r2 = TodoReward(
+            id: "r-7",
+            title: "去书店泡一下午",
+            targetKind: .habit,
+            targetId: "h-read",
+            targetDays: 7
+        )
+        ws = try RewardRules.upserting(r2, in: ws)
+        ws = try RewardRules.upserting(r1, in: ws)
+        XCTAssertEqual(RewardRules.featuredHabitReward(for: "h-read", in: ws)?.id, "r-2")
+        XCTAssertEqual(RewardRules.unlockedCount(in: ws), 0)
+        XCTAssertThrowsError(try RewardRules.redeeming(rewardID: "r-2", on: "2026-12-18", in: ws))
+
+        ws = try HabitRules.checkingIn(habitID: "h-read", on: "2026-12-17", today: "2026-12-17", in: ws)
+        ws = try HabitRules.checkingIn(habitID: "h-read", on: "2026-12-18", today: "2026-12-18", in: ws)
+        XCTAssertEqual(RewardRules.unlockedCount(in: ws), 1)
+
+        let beforeRedeem = ws
+        ws = try RewardRules.redeeming(rewardID: "r-2", on: "2026-12-18", note: "兑现啦", in: ws)
+        XCTAssertEqual(RewardRules.unlockedCount(in: ws), 0)
+        XCTAssertEqual(RewardRules.featuredHabitReward(for: "h-read", in: ws)?.id, "r-7")
+
+        let milestone = EchoAnalytics.milestones(in: ws).first { $0.kind == .reward }
+        XCTAssertEqual(milestone?.title, "买一本新书")
+        XCTAssertEqual(milestone?.note, "兑现啦")
+
+        let versions = RecordVersions(
+            projects: [:],
+            tasks: [:],
+            habits: ["h-read": 2],
+            rewards: ["r-2": 1, "r-7": 1],
+            settings: 1
+        )
+        let changes = try CloudChangesBuilder.build(current: beforeRedeem, candidate: ws, recordVersions: versions)
+        XCTAssertEqual(changes.rewards.count, 1)
+        XCTAssertEqual(changes.rewards[0].id, "r-2")
+        XCTAssertEqual(changes.rewards[0].value?.status, .redeemed)
+
+        // 删除习惯后，清理未兑现奖励并保留已兑现快照
+        ws = try HabitRules.deleting("h-read", in: ws)
+        XCTAssertEqual(ws.rewards.count, 1)
+        XCTAssertEqual(ws.rewards[0].id, "r-2")
+        XCTAssertNil(ws.rewards[0].targetId)
+        XCTAssertEqual(ws.rewards[0].targetTitle, "睡前阅读")
+    }
 }
 
 private struct RefusingWrites: WorkspacePersistence {

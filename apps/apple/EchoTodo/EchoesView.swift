@@ -161,20 +161,20 @@ struct EchoesView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("念念不忘，必有回响")
                                 .font(.subheadline.weight(.semibold))
-                            Text("完成一个跨天总任务、项目，或累计打卡达到 7 / 21 / 50 / 100 天后，这里会为你留下温暖的成果纪念。")
+                            Text("完成一个跨天总任务、项目，累计打卡达到 7 / 21 / 50 / 100 天，或兑现心愿奖励后，这里会为你留下温暖的成果纪念。")
                                 .font(.footnote)
                                 .foregroundStyle(NotebookTheme.pencil)
                         }
                         .padding(.vertical, 6)
                     } else {
                         ForEach(milestones) { item in
-                            if item.kind == .project, let projectID = item.projectId {
+                            if (item.kind == .project || item.kind == .reward), let projectID = item.projectId {
                                 NavigationLink {
                                     ProjectDetailView(projectID: projectID)
                                 } label: {
                                     milestoneRow(item)
                                 }
-                            } else if item.kind == .habit {
+                            } else if item.kind == .habit || item.kind == .reward {
                                 milestoneRow(item)
                             } else {
                                 Button {
@@ -216,6 +216,7 @@ struct EchoesView: View {
             case .project: return NotebookTheme.accent
             case .stage: return .orange
             case .habit: return HabitColor.sage.swiftUIColor
+            case .reward: return HabitColor.amber.swiftUIColor
             }
         }()
         return VStack(alignment: .leading, spacing: 6) {
@@ -245,6 +246,11 @@ struct EchoesView: View {
         if item.kind == .habit {
             var parts = ["累计打卡 \(item.completedCount) 天"]
             if let span = item.spanDays { parts.append("跨越 \(span) 天") }
+            return parts.joined(separator: " · ")
+        }
+        if item.kind == .reward {
+            var parts = ["来自「\(item.projectTitle ?? "已达成目标")」"]
+            if let note = item.note, !note.isEmpty { parts.append(note) }
             return parts.joined(separator: " · ")
         }
         var parts = ["完成 \(item.completedCount) 件事项"]

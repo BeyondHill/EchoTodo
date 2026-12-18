@@ -38,6 +38,12 @@ func (r ChangesRequest) Validate() []response.ValidationDetail {
 			fields []string
 		}{"habits", []string{"id", "title", "note", "color", "frequency", "weeklyTarget", "status", "checkins"}})
 	}
+	if _, hasRewards := r.raw["rewards"]; hasRewards {
+		collections = append(collections, struct {
+			name   string
+			fields []string
+		}{"rewards", []string{"id", "title", "note", "targetKind", "targetTitle", "status"}})
+	}
 	for _, collection := range collections {
 		var records []json.RawMessage
 		_ = json.Unmarshal(r.raw[collection.name], &records)

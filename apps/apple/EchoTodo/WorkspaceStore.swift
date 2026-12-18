@@ -338,6 +338,20 @@ final class WorkspaceStore: ObservableObject {
         try await commit(HabitRules.deleting(id, in: workspace))
     }
 
+    func save(_ reward: TodoReward) async throws {
+        try await commit(RewardRules.upserting(reward, in: workspace))
+    }
+
+    func redeemReward(_ id: String, note: String? = nil) async throws {
+        let today = LocalDay.string()
+        try await commit(RewardRules.redeeming(rewardID: id, on: today, note: note, in: workspace))
+        TaskFeedback.completed()
+    }
+
+    func deleteReward(_ id: String) async throws {
+        try await commit(RewardRules.deleting(id, in: workspace))
+    }
+
     func checkInHabit(_ habit: TodoHabit, on day: String) {
         let today = LocalDay.string()
         guard !HabitRules.isChecked(habit, on: day) else { return }

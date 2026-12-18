@@ -6,13 +6,14 @@ import { localDate } from './views.ts';
 
 export interface EchoMilestone {
   id: string;
-  kind: 'project' | 'stage' | 'habit';
+  kind: 'project' | 'stage' | 'habit' | 'reward';
   title: string;
   projectId: string | null;
   projectTitle: string | null;
   achievedOn: string;
   completedCount: number;
   spanDays: number | null;
+  note?: string;
 }
 
 export interface EchoDayPoint {
@@ -157,10 +158,25 @@ export function echoMilestones(state: Workspace): EchoMilestone[] {
     }
   }
 
+  for (const reward of state.rewards ?? []) {
+    if (reward.status !== 'redeemed') continue;
+    milestones.push({
+      id: `reward:${reward.id}`,
+      kind: 'reward',
+      title: reward.title,
+      projectId: reward.targetKind === 'project' ? reward.targetId : null,
+      projectTitle: reward.targetTitle || null,
+      achievedOn: reward.redeemedOn ?? '',
+      completedCount: reward.targetDays ?? 1,
+      spanDays: null,
+      ...(reward.note ? { note: reward.note } : {}),
+    });
+  }
+
   return milestones.sort((a, b) => {
     if (a.achievedOn !== b.achievedOn) return b.achievedOn.localeCompare(a.achievedOn);
     if (a.kind !== b.kind) {
-      const rank = { project: 0, stage: 1, habit: 2 };
+      const rank = { project: 0, stage: 1, habit: 2, reward: 3 };
       return rank[a.kind] - rank[b.kind];
     }
     return a.title.localeCompare(b.title, 'zh-CN');

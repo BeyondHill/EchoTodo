@@ -86,6 +86,9 @@ func Validate(state Workspace) error {
 	if len(state.Habits) > 200 {
 		return invalid("workspace.habits", "item_limit")
 	}
+	if len(state.Rewards) > 200 {
+		return invalid("workspace.rewards", "item_limit")
+	}
 	if state.Settings.DailyEntertainmentMinutes < 0 || state.Settings.DailyEntertainmentMinutes > 720 {
 		return invalid("workspace.settings.dailyEntertainmentMinutes", "range")
 	}
@@ -261,6 +264,65 @@ func Validate(state Workspace) error {
 			seenDays[day] = true
 		}
 		habits[habit.ID] = habit
+	}
+	rewards := make(map[string]Reward, len(state.Rewards))
+	for index, reward := range state.Rewards {
+		field := fmt.Sprintf("workspace.rewards[%d]", index)
+		if err := validateText(field+".id", reward.ID, 128, true); err != nil {
+			return err
+		}
+		if err := validateText(field+".title", reward.Title, 100, true); err != nil {
+			return err
+		}
+		if err := validateText(field+".note", reward.Note, 500, false); err != nil {
+			return err
+		}
+		if err := validateText(field+".targetTitle", reward.TargetTitle, 200, false); err != nil {
+			return err
+		}
+		if _, exists := rewards[reward.ID]; exists {
+			return invalid(field+".id", "duplicate_id")
+		}
+		if !oneOf(reward.TargetKind, "habit", "project") {
+			return invalid(field+".targetKind", "invalid_enum")
+		}
+		if !oneOf(reward.Status, "active", "redeemed") {
+			return invalid(field+".status", "invalid_enum")
+		}
+		if reward.TargetKind == "habit" {
+			if reward.TargetDays == nil || *reward.TargetDays < 1 || *reward.TargetDays > 3650 {
+				return invalid(field+".targetDays", "range")
+			}
+		} else if reward.TargetDays != nil {
+			return invalid(field+".targetDays", "unexpected_value")
+		}
+		if reward.TargetID != nil {
+			if err := validateText(field+".targetId", *reward.TargetID, 128, true); err != nil {
+				return err
+			}
+		}
+		if reward.Status == "active" {
+			if reward.TargetID == nil {
+				return invalid(field+".targetId", "required")
+			}
+			if reward.TargetKind == "habit" {
+				if _, exists := habits[*reward.TargetID]; !exists {
+					return invalid(field+".targetId", "missing_habit")
+				}
+			} else {
+				if _, exists := projects[*reward.TargetID]; !exists {
+					return invalid(field+".targetId", "missing_project")
+				}
+			}
+			if reward.RedeemedOn != nil {
+				return invalid(field+".redeemedOn", "unexpected_value")
+			}
+		} else {
+			if reward.RedeemedOn == nil || !validDay(reward.RedeemedOn) {
+				return invalid(field+".redeemedOn", "invalid_date")
+			}
+		}
+		rewards[reward.ID] = reward
 	}
 	return nil
 }

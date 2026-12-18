@@ -7,6 +7,7 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useWorkspace } from './state/useWorkspace.ts';
 import { selectTasks, localDate } from './domain/views.ts';
+import { unlockedRewardsCount } from './domain/rewards.ts';
 import UiIcon from './components/UiIcon.vue';
 import type { IconName } from './components/UiIcon.vue';
 import { startTheme, useTheme } from './state/useTheme.ts';
@@ -38,6 +39,7 @@ let stopFocus: (()=>void)|undefined;
 let stopAccount:(()=>void)|undefined;
 let stopWorkspace:(()=>void)|undefined;
 const inbox = computed(() => selectTasks(store.state.tasks,'inbox',localDate()).length);
+const unlockedRewards = computed(() => unlockedRewardsCount(store.state));
 const projects = computed(() => store.state.projects.filter(p => p.status !== 'archived'));
 const stopTheme=startTheme();
 onUnmounted(stopTheme);
@@ -81,6 +83,7 @@ onUnmounted(() => {stopFocus?.();stopAccount?.();stopWorkspace?.();});
         <RouterLink v-for="item in items" :key="item.path" :to="item.path" class="side-item">
           <UiIcon :name="item.icon"/>{{item.label}}
           <span v-if="item.path==='/inbox' && inbox" class="nav-count">{{inbox}}</span>
+          <span v-if="item.path==='/habits' && unlockedRewards" class="nav-count">{{unlockedRewards}}</span>
           <span v-if="item.path==='/focus' && focus.state.session?.status==='running'" class="nav-count">{{focus.timeLabel}}</span>
         </RouterLink>
       </nav>

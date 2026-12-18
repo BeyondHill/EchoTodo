@@ -9,12 +9,12 @@
 ```json
 {
   "serverRevision": 3,
-  "workspace": {"schemaVersion":1,"projects":[],"tasks":[],"habits":[],"settings":{"reduceMotion":false,"dailyEntertainmentMinutes":90}},
-  "recordVersions": {"projects":{},"tasks":{},"habits":{},"settings":1}
+  "workspace": {"schemaVersion":1,"projects":[],"tasks":[],"habits":[],"rewards":[],"settings":{"reduceMotion":false,"dailyEntertainmentMinutes":90}},
+  "recordVersions": {"projects":{},"tasks":{},"habits":{},"rewards":{},"settings":1}
 }
 ```
 
-- workspace 是从 projects/tasks/habits/habit_checkins/user_settings 在一致事务内读取并组装的 DTO；不代表数据库整份 JSON 保存。
+- workspace 是从 projects/tasks/habits/habit_checkins/rewards/user_settings 在一致事务内读取并组装的 DTO；不代表数据库整份 JSON 保存。
 - 未初始化账号返回 serverRevision=0，空项目任务、默认设置和 `{projects:{},tasks:{},settings:0}`。
 - recordVersions 含所有当前及软删除记录版本。空列表不一定表示从未初始化，应以 serverRevision 判断。
 - ID 保留客户端稳定字符串，以 utf8mb4_0900_bin 精确区分大小写及末尾空格。日期与父子语义继续遵循 desktop-workspace-v1.md。
@@ -30,7 +30,7 @@
 }
 ```
 
-- projects/tasks 是必填数组，habits 为可选数组（支持一键打卡习惯及 checkins 日期集合同步），每条变化包含 id、expectedVersion、value。value 为完整实体或 null（删除）；实体 ID 必须与变化 ID 相同。
+- projects/tasks 是必填数组，habits 和 rewards 为可选数组（分别支持一键打卡习惯与目标心愿奖励同步），每条变化包含 id、expectedVersion、value。value 为完整实体或 null（删除）；实体 ID 必须与变化 ID 相同。
 - 创建 expectedVersion=0；修改、删除和恢复用 GET 返回的该记录版本。恢复已删除 ID 也必须匹配删除版本，不能当新 ID 盲写。
 - 可选 settings 为 `{expectedVersion,value:{reduceMotion,dailyEntertainmentMinutes}}`；不改变设置时省略。
 - 普通保存只提交差异，不传整份 workspace，也不比较全局 serverRevision；两端改不同任务可分别成功。同一记录旧版本返回409，全批次及历史事件全部回滚。

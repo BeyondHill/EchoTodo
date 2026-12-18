@@ -9,14 +9,14 @@ import (
 )
 
 func EmptySnapshot() Snapshot {
-	return Snapshot{Workspace: EmptyWorkspace(), RecordVersions: RecordVersions{Projects: map[string]uint64{}, Tasks: map[string]uint64{}, Habits: map[string]uint64{}}}
+	return Snapshot{Workspace: EmptyWorkspace(), RecordVersions: RecordVersions{Projects: map[string]uint64{}, Tasks: map[string]uint64{}, Habits: map[string]uint64{}, Rewards: map[string]uint64{}}}
 }
 
 func ValidateChanges(changes ChangeSet) error {
 	if changes.Projects == nil || changes.Tasks == nil {
 		return invalid("changes", "required_array")
 	}
-	if len(changes.Projects) > 1000 || len(changes.Tasks) > 5000 || len(changes.Habits) > 200 {
+	if len(changes.Projects) > 1000 || len(changes.Tasks) > 5000 || len(changes.Habits) > 200 || len(changes.Rewards) > 200 {
 		return invalid("changes", "item_limit")
 	}
 	if changes.ExpectedServerRevision != nil && *changes.ExpectedServerRevision >= MaxServerRevision {
@@ -28,7 +28,7 @@ func ValidateChanges(changes ChangeSet) error {
 		versions []uint64
 		valueIDs []*string
 	}{
-		projectChangeFields(changes.Projects), taskChangeFields(changes.Tasks), habitChangeFields(changes.Habits),
+		projectChangeFields(changes.Projects), taskChangeFields(changes.Tasks), habitChangeFields(changes.Habits), rewardChangeFields(changes.Rewards),
 	} {
 		seen := map[string]bool{}
 		for i, id := range records.ids {
@@ -100,6 +100,19 @@ func habitChangeFields(changes []HabitChange) changeFields {
 	}
 	return f
 }
+func rewardChangeFields(changes []RewardChange) changeFields {
+	f := changeFields{name: "rewards"}
+	for _, c := range changes {
+		f.ids = append(f.ids, c.ID)
+		f.versions = append(f.versions, c.ExpectedVersion)
+		var id *string
+		if c.Value != nil {
+			id = &c.Value.ID
+		}
+		f.valueIDs = append(f.valueIDs, id)
+	}
+	return f
+}
 
 func normalizeHabit(h Habit) Habit {
 	if h.Checkins == nil {
@@ -139,6 +152,11 @@ func MergeChanges(base Snapshot, changes ChangeSet, now time.Time) (Snapshot, er
 			return Snapshot{}, ErrConflict
 		}
 	}
+	for _, c := range changes.Rewards {
+		if base.RecordVersions.Rewards[c.ID] != c.ExpectedVersion {
+			return Snapshot{}, ErrConflict
+		}
+	}
 	if changes.Settings != nil && changes.Settings.ExpectedVersion != base.RecordVersions.Settings {
 		return Snapshot{}, ErrConflict
 	}
@@ -159,8 +177,14 @@ func MergeChanges(base Snapshot, changes ChangeSet, now time.Time) (Snapshot, er
 	if result.RecordVersions.Habits == nil {
 		result.RecordVersions.Habits = map[string]uint64{}
 	}
+	if result.RecordVersions.Rewards == nil {
+		result.RecordVersions.Rewards = map[string]uint64{}
+	}
 	if result.Workspace.Habits == nil {
 		result.Workspace.Habits = []Habit{}
+	}
+	if result.Workspace.Rewards == nil {
+		result.Workspace.Rewards = []Reward{}
 	}
 	for _, c := range changes.Projects {
 		index := -1
@@ -228,6 +252,27 @@ func MergeChanges(base Snapshot, changes ChangeSet, now time.Time) (Snapshot, er
 			}
 		}
 	}
+	for _, c := range changes.Rewards {
+		index := -1
+		for i, reward := range result.Workspace.Rewards {
+			if reward.ID == c.ID {
+				index = i
+				break
+			}
+		}
+		if c.Value == nil {
+			if c.ExpectedVersion == 0 {
+				return Snapshot{}, invalid("rewards", "missing_record")
+			}
+			if index >= 0 {
+				result.Workspace.Rewards = append(result.Workspace.Rewards[:index], result.Workspace.Rewards[index+1:]...)
+			}
+		} else if index >= 0 {
+			result.Workspace.Rewards[index] = *c.Value
+		} else {
+			result.Workspace.Rewards = append(result.Workspace.Rewards, *c.Value)
+		}
+	}
 	if changes.Settings != nil {
 		result.Workspace.Settings = changes.Settings.Value
 	}
@@ -292,6 +337,25 @@ func MergeChanges(base Snapshot, changes ChangeSet, now time.Time) (Snapshot, er
 			result.RecordVersions.Habits[id]++
 		}
 	}
+	oldRewards := map[string]Reward{}
+	newRewards := map[string]Reward{}
+	for _, r := range base.Workspace.Rewards {
+		oldRewards[r.ID] = r
+	}
+	for _, r := range result.Workspace.Rewards {
+		newRewards[r.ID] = r
+	}
+	for id, value := range newRewards {
+		old, exists := oldRewards[id]
+		if !exists || !reflect.DeepEqual(old, value) {
+			result.RecordVersions.Rewards[id]++
+		}
+	}
+	for id := range oldRewards {
+		if _, exists := newRewards[id]; !exists {
+			result.RecordVersions.Rewards[id]++
+		}
+	}
 	for _, v := range result.RecordVersions.Tasks {
 		if v > MaxServerRevision {
 			return Snapshot{}, invalid("tasks", "version_limit")
@@ -305,6 +369,11 @@ func MergeChanges(base Snapshot, changes ChangeSet, now time.Time) (Snapshot, er
 	for _, v := range result.RecordVersions.Habits {
 		if v > MaxServerRevision {
 			return Snapshot{}, invalid("habits", "version_limit")
+		}
+	}
+	for _, v := range result.RecordVersions.Rewards {
+		if v > MaxServerRevision {
+			return Snapshot{}, invalid("rewards", "version_limit")
 		}
 	}
 	if result.RecordVersions.Settings == 0 || base.Workspace.Settings != result.Workspace.Settings {
