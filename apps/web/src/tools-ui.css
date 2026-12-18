@@ -157,7 +157,7 @@ html[data-theme=dark] .month-schedule {--calendar-pending:#e4b55d;}
 
 /* Focus timer */
 .sketch-workspace.focus-page {max-width:none;}
-.focus-page .focus-layout,.focus-page .focus-records {max-width:1180px;width:100%;}
+.focus-page .page-heading,.focus-page .focus-layout,.focus-page .focus-records {max-width:1180px;width:100%;margin-inline:auto;}
 .focus-page .focus-return {display:inline-flex;align-items:center;gap:6px;font-size:13px;}
 .focus-page .focus-layout {gap:18px;grid-template-columns:minmax(0,1fr) minmax(280px,30%);align-items:stretch;}
 .focus-page .focus-paper,.focus-page .focus-side section,.focus-page .focus-records {
