@@ -204,9 +204,19 @@ Win32Window::MessageHandler(HWND hwnd,
         auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
         const LONG original_top = params->rgrc[0].top;
         // Let Windows compute standard resize borders on left/right/bottom and
-        // maximized screen clamping, then extend the client area cleanly to the top.
+        // maximized screen clamping, then extend the client area cleanly to the
+        // top so the native title bar never reappears in normal or maximized mode.
         DefWindowProc(hwnd, message, wparam, lparam);
-        if (!IsZoomed(hwnd)) {
+        if (IsZoomed(hwnd)) {
+          MONITORINFO monitor_info{};
+          monitor_info.cbSize = sizeof(monitor_info);
+          if (GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST),
+                             &monitor_info)) {
+            params->rgrc[0].top = monitor_info.rcWork.top;
+          } else {
+            params->rgrc[0].top = original_top;
+          }
+        } else {
           params->rgrc[0].top = original_top;
         }
         return 0;
