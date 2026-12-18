@@ -24,11 +24,9 @@ class _AccountDialogState extends State<AccountDialog> {
   final _currentPassword = TextEditingController();
   final _newPassword = TextEditingController();
   final _confirmPassword = TextEditingController();
-  late final TextEditingController _serverUrl;
   final _importInput = TextEditingController();
   bool _registerMode = false;
   bool _showPasswordForm = false;
-  bool _editingServer = false;
   bool _importing = false;
   String? _localMessage;
   String? _syncedUserId;
@@ -45,7 +43,6 @@ class _AccountDialogState extends State<AccountDialog> {
   @override
   void initState() {
     super.initState();
-    _serverUrl = TextEditingController(text: _c.apiBaseUrl);
     _editNickname.text = _c.user?.nickname ?? '';
     _syncedUserId = _c.user?.id;
   }
@@ -59,7 +56,6 @@ class _AccountDialogState extends State<AccountDialog> {
     _currentPassword.dispose();
     _newPassword.dispose();
     _confirmPassword.dispose();
-    _serverUrl.dispose();
     _importInput.dispose();
     super.dispose();
   }
@@ -121,19 +117,6 @@ class _AccountDialogState extends State<AccountDialog> {
     if (!mounted) return;
     if (ok) {
       _password.clear();
-    }
-  }
-
-  Future<void> _saveServerUrl() async {
-    setState(() => _localMessage = null);
-    final ok = await _c.updateApiBaseUrl(_serverUrl.text);
-    if (!mounted) return;
-    if (ok) {
-      setState(() {
-        _editingServer = false;
-        _serverUrl.text = _c.apiBaseUrl;
-        _pendingImport = null;
-      });
     }
   }
 
@@ -312,10 +295,10 @@ class _AccountDialogState extends State<AccountDialog> {
                 const JournalRule(),
                 const SizedBox(height: 12),
                 _backupSection(context, busy),
-                const SizedBox(height: 12),
-                const JournalRule(),
-                const SizedBox(height: 12),
                 if (NativeWindowBridge.isWindows) ...[
+                  const SizedBox(height: 12),
+                  const JournalRule(),
+                  const SizedBox(height: 8),
                   ValueListenableBuilder<bool>(
                     valueListenable: NativeWindowBridge.minimizeToTray,
                     builder: (context, enabled, _) => SwitchListTile(
@@ -332,10 +315,7 @@ class _AccountDialogState extends State<AccountDialog> {
                       onChanged: (v) => NativeWindowBridge.setMinimizeToTray(v),
                     ),
                   ),
-                  const JournalRule(),
-                  const SizedBox(height: 12),
                 ],
-                _serverSection(context, busy),
               ],
             ),
           ),
@@ -694,64 +674,6 @@ class _AccountDialogState extends State<AccountDialog> {
       ],
     );
   }
-
-  Widget _serverSection(BuildContext context, bool busy) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Row(
-        children: [
-          Expanded(
-            child: Text(
-              '服务端地址：${_c.apiBaseUrl}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-          TextButton(
-            key: const Key('toggle-server-url'),
-            onPressed: busy
-                ? null
-                : () => setState(() {
-                    _editingServer = !_editingServer;
-                    _serverUrl.text = _c.apiBaseUrl;
-                  }),
-            child: Text(_editingServer ? '收起' : '修改'),
-          ),
-        ],
-      ),
-      if (_editingServer) ...[
-        const SizedBox(height: 8),
-        TextField(
-          key: const Key('cloud-server-url'),
-          controller: _serverUrl,
-          enabled: !busy,
-          decoration: const InputDecoration(
-            labelText: 'API 基础地址',
-            hintText: defaultApiBaseUrl,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            TextButton(
-              onPressed: busy
-                  ? null
-                  : () => _serverUrl.text = defaultApiBaseUrl,
-              child: const Text('恢复默认'),
-            ),
-            const SizedBox(width: 8),
-            FilledButton(
-              key: const Key('save-server-url'),
-              onPressed: busy ? null : _saveServerUrl,
-              child: const Text('应用地址'),
-            ),
-          ],
-        ),
-      ],
-    ],
-  );
 
   String _statusLabel() {
     if (_c.hasConflict) return '云端有新版本，请刷新核对';

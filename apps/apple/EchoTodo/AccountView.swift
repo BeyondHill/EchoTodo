@@ -12,8 +12,6 @@ struct AccountSettingsSection: View {
     @State private var currentPassword = ""
     @State private var newPassword = ""
     @State private var confirmPassword = ""
-    @State private var editingServer = false
-    @State private var serverInput = ""
     @State private var localMessage: String?
 
     private var busy: Bool { store.authBusy || store.isLoading || store.isSaving }
@@ -133,48 +131,6 @@ struct AccountSettingsSection: View {
                 } footer: {
                     statusFooter
                 }
-            }
-
-            Section {
-                HStack {
-                    Text(store.apiBaseURL)
-                        .font(.footnote)
-                        .foregroundStyle(NotebookTheme.pencil)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer()
-                    Button(editingServer ? "收起" : "修改") {
-                        editingServer.toggle()
-                        serverInput = store.apiBaseURL
-                    }
-                    .disabled(busy)
-                }
-                if editingServer {
-                    TextField(defaultCloudAPIBaseURL, text: $serverInput)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .disabled(busy)
-                    HStack {
-                        Button("恢复默认") { serverInput = defaultCloudAPIBaseURL }
-                            .disabled(busy)
-                        Spacer()
-                        Button("应用地址") {
-                            Task {
-                                if await store.updateAPIBaseURL(serverInput) {
-                                    editingServer = false
-                                    localMessage = nil
-                                }
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(busy)
-                    }
-                }
-            } header: {
-                NotebookHeading(title: "服务端地址")
-            } footer: {
-                Text("未登录保存在本机；登录后任务、项目与设置自动同步云端，反馈偏好保存在本机。")
             }
         }
     }
