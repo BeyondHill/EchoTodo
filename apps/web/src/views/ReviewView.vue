@@ -11,6 +11,7 @@ import { useWorkspace } from '../state/useWorkspace.ts';
 import { useAccount } from '../state/useAccount.ts';
 import { usePomodoro } from '../state/usePomodoro.ts';
 import TaskForm from '../components/TaskForm.vue';
+import BottomHorizonScene from '../components/BottomHorizonScene.vue';
 
 const router=useRouter();
 const store=useWorkspace();
@@ -216,6 +217,7 @@ function saveNote() {
     </section>
 
     <TaskForm v-if="adding || editing" :task="editing" :scheduled-on="next" :projects="store.state.projects" @close="close" @saved="close"/>
+    <BottomHorizonScene scene="review" position="center 46%" :height="220"/>
   </div>
 </template>
 

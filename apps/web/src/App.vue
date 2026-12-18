@@ -77,8 +77,11 @@ onUnmounted(() => {stopFocus?.();stopAccount?.();stopWorkspace?.();});
   <div class="app-shell sketch-shell" :class="{'reduce-motion':store.state.settings.reduceMotion}">
     <aside class="desktop-nav">
       <RouterLink to="/today" class="wordmark" title="回响 · 记下事情，逐件完成">
-        <img src="./assets/sprout.svg" width="35" height="35" alt="">
-        回响
+        <img src="./assets/sprout.svg" width="38" height="38" alt="">
+        <span class="wordmark-copy">
+          <strong>回响</strong>
+          <small>记下事情，逐件完成</small>
+        </span>
       </RouterLink>
       <button class="sidebar-search" :disabled="!store.ready" aria-label="全局搜索" @click="searching=true"><UiIcon name="search"/>搜索<kbd>{{shortcut}}</kbd></button>
       <nav v-for="(items,index) in [navigation,tools]" :key="index" :aria-label="index?'效率工具':'任务导航'">

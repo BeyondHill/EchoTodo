@@ -8,6 +8,7 @@ import type { FocusMode } from '../domain/pomodoro.ts';
 import { categoryLabels } from '../domain/activity.ts';
 import { activeFocusSelection } from '../domain/pomodoro.ts';
 import SelectField from '../components/SelectField.vue';
+import BottomHorizonScene from '../components/BottomHorizonScene.vue';
 const workspace=useWorkspace();
 const focus=usePomodoro();
 const route=useRoute();
@@ -182,5 +183,6 @@ function durationLabel(value:number) {
     </div>
     <section class="focus-records" aria-label="今日专注记录"><div class="section-heading"><h2>今日记录</h2><span class="muted">{{focus.today}}</span></div><p v-if="!focus.todayRecords.length" class="muted">还没有完成的专注轮次，先从一件小事开始。</p><ol v-else><li v-for="record in focus.todayRecords" :key="record.id"><span class="focus-record-check" aria-hidden="true">✓</span><span class="focus-record-title">{{record.taskTitle}}</span><span>{{durationLabel(record.durationMs)}}</span><time :datetime="new Date(record.completedAt).toISOString()">{{clockTime(record.completedAt)}}</time></li></ol><p class="focus-footnote">倒计时到时、正计时结束时记录时长，娱乐提前结束也记入实际时长。暂停不计时，任务需手动勾选完成。</p></section>
     <Dialog v-model:visible="ending" header="结束这一轮？" :confirm-btn="{content:recordsOnStop?'结束并记录':'结束计时',loading:focus.saving,disabled:focus.loading}" cancel-btn="继续这一轮" :close-on-overlay-click="false" @confirm="finish"><p>{{recordsOnStop?'这次会记录实际计时时长，任务状态保持不变。':'中途结束不会计入完成轮数，任务状态保持不变。'}}</p></Dialog>
+    <BottomHorizonScene scene="focus" position="center 50%" :height="220"/>
   </div>
 </template>

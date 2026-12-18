@@ -31,6 +31,9 @@ import DailyOverview from '../components/DailyOverview.vue';
 import MonthCalendar from '../components/MonthCalendar.vue';
 import TaskQuadrants from '../components/TaskQuadrants.vue';
 import SelectField from '../components/SelectField.vue';
+import BottomHorizonScene from '../components/BottomHorizonScene.vue';
+import type { HorizonSceneName } from '../components/BottomHorizonScene.vue';
+import AnimatedSprout from '../components/AnimatedSprout.vue';
 import { updateEntertainmentBudget } from '../domain/activity.ts';
 import AccountPanel from '../components/AccountPanel.vue';
 
@@ -193,6 +196,20 @@ async function saveEntertainmentBudget() {
   catch { /* Store keeps the visible error and preserves the previous setting. */ }
 }
 async function projectSaved(id:string) {projectForm.value=false; await router.push(`/projects/${id}`);}
+const viewScene = computed<HorizonSceneName>(() => {
+  if (view.value === 'future') return 'lists';
+  if (view.value === 'inbox') return 'inbox';
+  if (view.value === 'done') return 'done';
+  if (view.value === 'project') return 'projects';
+  return 'all';
+});
+const viewScenePosition = computed(() => {
+  if (view.value === 'future') return 'center 42%';
+  if (view.value === 'inbox') return 'center 38%';
+  if (view.value === 'done') return 'center 32%';
+  if (view.value === 'project') return 'center 34%';
+  return 'center 35%';
+});
 </script>
 
 <template>
@@ -349,7 +366,7 @@ async function projectSaved(id:string) {projectForm.value=false; await router.pu
               @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @priority="togglePriority" @child="task=>openTask(undefined,task)"/>
           </details>
         </div>
-        <div v-else class="surface task-surface"><TaskList v-if="tasks.length" :tasks="tasks" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow" @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @child="task=>openTask(undefined,task)"/><div v-else class="empty-state"><span class="empty-illustration" aria-hidden="true">{{view==='done'?'✓':'＋'}}</span><h3>{{view==='done'?'暂无完成记录':'暂无任务'}}</h3><p>添加任务后，会显示在对应清单中。</p><button v-if="view!=='done'" class="button secondary mt-4" :disabled="store.saving || !!projectIssue || (view==='project'&&!project)" @click="openTask()">添加任务</button></div></div>
+        <div v-else class="surface task-surface"><TaskList v-if="tasks.length" :tasks="tasks" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow" @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @child="task=>openTask(undefined,task)"/><div v-else class="empty-state sprout-empty"><AnimatedSprout :size="96"/><h3>{{view==='done'?'这里还没有完成记录':'这里还没有任务'}}</h3><p>一件一件记下，逐件完成。</p><button v-if="view!=='done'" class="button secondary mt-3" :disabled="store.saving || !!projectIssue || (view==='project'&&!project)" @click="openTask()">添加任务</button></div></div>
         <div v-if="view!=='today'" class="below-list"><span>快速记录的任务默认进入待安排。</span><button class="text-button" @click="openProject()">＋ 新建项目</button></div>
       </section>
     </div>
@@ -359,6 +376,7 @@ async function projectSaved(id:string) {projectForm.value=false; await router.pu
     :inbox-count="inboxCount" :projects="activeProjects" :tasks="store.state.tasks" :saving="store.saving"
     @select="selectDay" @new-project="openProject()"/>
   </div>
+  <BottomHorizonScene v-if="view!=='today' && view!=='settings'" :scene="viewScene" :position="viewScenePosition" :height="225"/>
   </div>
   <TaskForm v-if="taskForm" :task="editedTask" :parent="parentTask" :project-id="project?.id" :scheduled-on="view==='today'||isMonth?selectedOn:undefined" :projects="store.state.projects" @close="taskForm=false" @saved="taskForm=false"/>
   <ProjectPanel v-if="projectForm" :project="editedProject" @close="projectForm=false" @saved="projectSaved"/>

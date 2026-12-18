@@ -8,6 +8,8 @@ import { localDate } from '../domain/views.ts';
 import { useAccount } from '../state/useAccount.ts';
 import { useTeams } from '../state/useTeams.ts';
 import UiIcon from '../components/UiIcon.vue';
+import BottomHorizonScene from '../components/BottomHorizonScene.vue';
+import AnimatedSprout from '../components/AnimatedSprout.vue';
 
 const account = useAccount();
 const teams = useTeams();
@@ -181,7 +183,7 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
     </header>
 
     <section v-if="!account.user" class="surface teams-guest">
-      <UiIcon name="team" />
+      <AnimatedSprout :size="90" />
       <h2>小队回响 · 结伴同行</h2>
       <p class="muted">
         登录后即可用 6 位邀请码创建或加入 2～12 人小队，和朋友一起一键打卡、认领共享任务、攒齐共同心愿。游客模式的本机记录不受影响。
@@ -196,7 +198,7 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
       <div v-if="teams.loading && !teams.teams.length" class="loading-state">正在读取小队…</div>
 
       <section v-else-if="!teams.teams.length" class="surface teams-guest">
-        <UiIcon name="team" />
+        <AnimatedSprout :size="90" />
         <h2>还没有加入任何小队</h2>
         <p class="muted">新建一个打卡或协作小队并分享 6 位邀请码，或输入朋友发来的邀请码立即入队。</p>
         <div class="teams-empty-actions">
@@ -635,6 +637,7 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
         </form>
       </div>
     </div>
+    <BottomHorizonScene scene="habits" position="center 55%" :height="220" />
   </div>
 </template>
 

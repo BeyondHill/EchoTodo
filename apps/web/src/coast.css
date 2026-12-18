@@ -23,7 +23,8 @@ html:root[data-scene=coast][data-theme=dark] {
 [data-scene=coast] .mobile-tabs .selected::before {background:var(--marker);}
 [data-scene=coast] .sketch-shell .main-area:has(.daily-page) {
   --gutter:clamp(28px,3vw,52px);
-  --vista:clamp(226px,calc((100vw - 224px)*.254),365px);
+  --main-pad-x:var(--gutter);
+  --vista:clamp(215px,min(calc((100vw - 224px)*.254),34dvh),365px);
   --overlap:23px;
   padding-inline:var(--gutter);padding-top:0;
 }

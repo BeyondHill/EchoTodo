@@ -33,6 +33,8 @@ import UiIcon from '../components/UiIcon.vue';
 import RewardBanner from '../components/RewardBanner.vue';
 import RewardDialog from '../components/RewardDialog.vue';
 import RedeemRewardDialog from '../components/RedeemRewardDialog.vue';
+import BottomHorizonScene from '../components/BottomHorizonScene.vue';
+import AnimatedSprout from '../components/AnimatedSprout.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -269,7 +271,7 @@ async function removeHabit(habit: Habit) {
     </div>
 
     <section v-if="!visibleHabits.length" class="surface habits-empty">
-      <img src="../assets/sprout.svg" width="52" height="52" alt="" aria-hidden="true" />
+      <AnimatedSprout :size="92" />
       <h2>{{ filter === 'active' ? '还没有进行中的习惯' : '还没有暂歇或归档的习惯' }}</h2>
       <p class="muted">
         {{
@@ -653,6 +655,7 @@ async function removeHabit(habit: Habit) {
       @close="redeemingReward = null"
       @redeemed="redeemingReward = null"
     />
+    <BottomHorizonScene scene="habits" position="center 55%" :height="225" />
   </div>
 </template>
 

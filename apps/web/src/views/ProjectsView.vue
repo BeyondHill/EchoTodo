@@ -9,6 +9,8 @@ import ProjectPanel from '../components/ProjectPanel.vue';
 import RewardBanner from '../components/RewardBanner.vue';
 import RewardDialog from '../components/RewardDialog.vue';
 import RedeemRewardDialog from '../components/RedeemRewardDialog.vue';
+import BottomHorizonScene from '../components/BottomHorizonScene.vue';
+import AnimatedSprout from '../components/AnimatedSprout.vue';
 
 const store=useWorkspace();
 const route=useRoute(), router=useRouter();
@@ -86,7 +88,7 @@ function saved(id:string) {form.value=false;void router.push('/projects/'+encode
         <button class="plain-icon" :aria-label="'编辑项目 '+project.title" @click="open(project)"><UiIcon name="edit"/></button>
       </article>
     </div>
-    <div v-else class="quiet-empty"><UiIcon name="projects"/><h2>还没有项目</h2><p>把同一个目标下的任务放在一起。</p><button class="text-button" @click="open()">创建第一个项目</button></div>
+    <div v-else class="quiet-empty"><AnimatedSprout :size="96"/><h2>还没有项目</h2><p>把同一个目标下的任务放在一起。</p><button class="text-button" @click="open()">创建第一个项目</button></div>
     <ProjectPanel v-if="form" :project="current" @close="form=false" @saved="saved"/>
     <RewardDialog
       v-if="rewardForm"
@@ -102,6 +104,7 @@ function saved(id:string) {form.value=false;void router.push('/projects/'+encode
       @close="redeemingReward=null"
       @redeemed="redeemingReward=null"
     />
+    <BottomHorizonScene scene="projects" position="center 34%" :height="230"/>
   </div>
 </template>
 <style scoped>
