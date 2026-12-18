@@ -31,6 +31,12 @@ struct TodayView: View {
                                 .listRowSeparator(.hidden)
                                 .listRowBackground(NotebookTheme.page)
                         }
+                        if day == today && store.isLoggedIn && !store.myTeamTasks.isEmpty {
+                            TodayTeamTasksStrip()
+                                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 8, trailing: 16))
+                                .listRowSeparator(.hidden)
+                                .listRowBackground(NotebookTheme.page)
+                        }
                         QuickCaptureView(scheduledOn: day)
                             .listRowSeparator(.hidden)
                             .listRowBackground(NotebookTheme.page)

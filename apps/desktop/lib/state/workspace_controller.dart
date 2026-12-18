@@ -5,6 +5,7 @@ import '../storage/cloud_client.dart';
 import '../storage/session_storage.dart';
 import '../storage/workspace_repository.dart';
 import 'focus_controller.dart';
+import 'team_controller.dart';
 
 class PendingMigration {
   final Workspace local;
@@ -21,6 +22,7 @@ class _CloudContext {
 class WorkspaceController extends ChangeNotifier {
   final WorkspaceRepository repository;
   late final FocusController focus;
+  late final TeamController teams;
   late final CloudClient _cloud;
   late final LocalReviewNotesStorage _reviewNotes;
   Workspace state = Workspace.empty();
@@ -57,6 +59,7 @@ class WorkspaceController extends ChangeNotifier {
       _cloud = CloudClient(storage: storage, onSession: _onSessionUpdated);
     }
     _session = _cloud.session;
+    teams = TeamController(_cloud, () => _session?.id);
   }
 
   CloudUser? get user => _session?.user;
@@ -66,7 +69,11 @@ class WorkspaceController extends ChangeNotifier {
   bool get isCloudMode => syncMode == WorkspaceSyncMode.cloud;
 
   void _onSessionUpdated(CloudSession? next) {
+    final changed = _session?.id != next?.id;
     _session = next;
+    if (changed && next == null) {
+      teams.clear();
+    }
     _publish();
   }
 
@@ -714,6 +721,7 @@ class WorkspaceController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     focus.dispose();
+    teams.dispose();
     super.dispose();
   }
 }

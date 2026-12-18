@@ -15,8 +15,10 @@ import FocusBar from './components/FocusBar.vue';
 import EntertainmentNotice from './components/EntertainmentNotice.vue';
 import { usePomodoro } from './state/usePomodoro.ts';
 import { useAccount } from './state/useAccount.ts';
+import { useTeams } from './state/useTeams.ts';
 const store = useWorkspace();
 const account=useAccount();
+const teams=useTeams();
 const route=useRoute();
 const focus=usePomodoro();
 const searching=ref(false);
@@ -54,6 +56,7 @@ const navigation:Link[]=[
 ];
 const tools:Link[]=[
   {path:'/habits',icon:'done',label:'打卡'},
+  {path:'/teams',icon:'team',label:'小队'},
   {path:'/focus',icon:'focus',label:'番茄钟'},
   {path:'/review',icon:'review',label:'每日回顾'},
 ];
@@ -66,7 +69,7 @@ const mobile:Link[]=[
 const mobileActive=computed(()=>['/today','/future','/focus'].includes(route.path)?route.path:route.path.startsWith('/projects')?'/projects':'/settings');
 const saveLabel=computed(()=>store.loading?'读取中…':store.saving?'保存中…':store.error?'尚未同步':store.mode==='migration'?'等待迁移':store.notice || (store.mode==='cloud'?'已保存到云端':'已保存在本机'));
 watch(()=>route.path,()=>{searching.value=false;window.scrollTo(0,0);});
-onMounted(() => { stopFocus=focus.startRuntime(); stopWorkspace=store.startRuntime(); stopAccount=account.startRuntime(); void store.reload(); });
+onMounted(() => { stopFocus=focus.startRuntime(); stopWorkspace=store.startRuntime(); stopAccount=account.startRuntime(); void store.reload(); if(account.user) void teams.refreshMyTasks(localDate()); });
 onUnmounted(() => {stopFocus?.();stopAccount?.();stopWorkspace?.();});
 </script>
 

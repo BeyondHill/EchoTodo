@@ -22,6 +22,7 @@ const paths={
   check:'M5 12l4 4 10-10',next:'M4 12h15m-6-6 6 6-6 6',
   edit:'M4 16 16.5 3.5a1.5 1.5 0 0 1 2 0l2 2a1.5 1.5 0 0 1 0 2L8 20l-5 1zM14 6l4 4',
   bell:'M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3ZM10 20q2 2 4 0',
+  team:'M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 19.5c.8-2.8 3-4.5 5.5-4.5s4.7 1.7 5.5 4.5M14.5 15c2.2.2 4.2 1.7 5 4.5',
 };
 export type IconName=keyof typeof paths;
 </script>

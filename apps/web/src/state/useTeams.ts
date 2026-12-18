@@ -1,0 +1,346 @@
+import { defineStore } from 'pinia';
+import { ref, shallowRef, watch } from 'vue';
+import type { MyTeamTaskItem, TeamDetail, TeamSummary } from '../domain/teams.ts';
+import { localDate } from '../domain/views.ts';
+import { useAccount } from './useAccount.ts';
+
+export const useTeams = defineStore('teams', () => {
+  const account = useAccount();
+  const teams = shallowRef<TeamSummary[]>([]);
+  const activeTeam = shallowRef<TeamDetail | null>(null);
+  const myTasks = shallowRef<MyTeamTaskItem[]>([]);
+  const loading = ref(false);
+  const busy = ref(false);
+  const error = ref('');
+  const notice = ref('');
+
+  function clear() {
+    teams.value = [];
+    activeTeam.value = null;
+    myTasks.value = [];
+    loading.value = false;
+    busy.value = false;
+    error.value = '';
+    notice.value = '';
+  }
+
+  watch(
+    () => account.sessionId,
+    (sid) => {
+      clear();
+      if (sid && account.user) {
+        void refreshMyTasks(localDate());
+      }
+    },
+  );
+
+  function syncSummary(summary: TeamSummary) {
+    const exists = teams.value.some((t) => t.id === summary.id);
+    teams.value = exists
+      ? teams.value.map((t) => (t.id === summary.id ? summary : t))
+      : [...teams.value, summary];
+  }
+
+  function msg(err: unknown, fallback: string): string {
+    return err instanceof Error ? err.message : fallback;
+  }
+
+  async function refreshMyTasks(day = localDate()) {
+    const sid = account.sessionId;
+    if (!sid || !account.user) {
+      myTasks.value = [];
+      return;
+    }
+    try {
+      const items = await account.client.listMyTeamTasks(day, sid);
+      if (account.sessionId !== sid) return;
+      myTasks.value = items;
+    } catch {
+      /* keep Today view smooth */
+    }
+  }
+
+  async function refreshAll(day = localDate(), selectTeamId?: string) {
+    const sid = account.sessionId;
+    if (!sid || !account.user) {
+      clear();
+      return;
+    }
+    loading.value = true;
+    error.value = '';
+    try {
+      const list = await account.client.listTeams(day, sid);
+      if (account.sessionId !== sid) return;
+      teams.value = list;
+      const targetId =
+        selectTeamId ??
+        (activeTeam.value && list.some((t) => t.id === activeTeam.value!.team.id)
+          ? activeTeam.value.team.id
+          : (list[0]?.id ?? null));
+      if (targetId) {
+        const detail = await account.client.getTeamDetail(targetId, day, sid);
+        if (account.sessionId !== sid) return;
+        activeTeam.value = detail;
+      } else {
+        activeTeam.value = null;
+      }
+      myTasks.value = await account.client.listMyTeamTasks(day, sid);
+    } catch (e) {
+      if (account.sessionId === sid) error.value = msg(e, '读取小队失败');
+    } finally {
+      if (account.sessionId === sid) loading.value = false;
+    }
+  }
+
+  async function selectTeam(teamId: string, day = localDate()) {
+    const sid = account.sessionId;
+    if (!sid) return;
+    loading.value = true;
+    error.value = '';
+    try {
+      const detail = await account.client.getTeamDetail(teamId, day, sid);
+      if (account.sessionId !== sid) return;
+      activeTeam.value = detail;
+      syncSummary(detail.team);
+    } catch (e) {
+      if (account.sessionId === sid) error.value = msg(e, '读取小队详情失败');
+    } finally {
+      if (account.sessionId === sid) loading.value = false;
+    }
+  }
+
+  async function runDetailMutation(
+    day: string,
+    work: (sid: string) => Promise<TeamDetail>,
+    options: { successNotice?: string; reloadMyTasks?: boolean } = {},
+  ): Promise<boolean> {
+    const sid = account.sessionId;
+    if (!sid || busy.value) return false;
+    busy.value = true;
+    error.value = '';
+    notice.value = '';
+    try {
+      const detail = await work(sid);
+      if (account.sessionId !== sid) return false;
+      activeTeam.value = detail;
+      syncSummary(detail.team);
+      if (options.reloadMyTasks) {
+        myTasks.value = await account.client.listMyTeamTasks(day, sid);
+      }
+      if (options.successNotice) notice.value = options.successNotice;
+      return true;
+    } catch (e) {
+      if (account.sessionId === sid) error.value = msg(e, '小队操作失败');
+      return false;
+    } finally {
+      if (account.sessionId === sid) busy.value = false;
+    }
+  }
+
+  async function createTeam(name: string, motto: string, day = localDate()) {
+    return runDetailMutation(
+      day,
+      (sid) => account.client.createTeam({ name, motto, day }, sid),
+      { successNotice: '小队已创建，快把邀请码发给搭子吧' },
+    );
+  }
+
+  async function joinTeam(inviteCode: string, day = localDate()) {
+    return runDetailMutation(
+      day,
+      (sid) => account.client.joinTeam({ inviteCode, day }, sid),
+      { successNotice: '已加入小队', reloadMyTasks: true },
+    );
+  }
+
+  async function updateTeam(teamId: string, name: string, motto: string, day = localDate()) {
+    return runDetailMutation(
+      day,
+      (sid) => account.client.updateTeam(teamId, { name, motto, day }, sid),
+      { successNotice: '小队资料已更新' },
+    );
+  }
+
+  async function rotateInviteCode(teamId: string, day = localDate()) {
+    return runDetailMutation(
+      day,
+      (sid) => account.client.rotateTeamInviteCode(teamId, day, sid),
+      { successNotice: '邀请码已刷新' },
+    );
+  }
+
+  async function leaveOrDeleteTeam(teamId: string, isDelete: boolean, day = localDate()) {
+    const sid = account.sessionId;
+    if (!sid || busy.value) return false;
+    busy.value = true;
+    error.value = '';
+    notice.value = '';
+    try {
+      if (isDelete) await account.client.deleteTeam(teamId, sid);
+      else await account.client.leaveTeam(teamId, sid);
+      if (account.sessionId !== sid) return false;
+      teams.value = teams.value.filter((t) => t.id !== teamId);
+      activeTeam.value = null;
+      if (teams.value.length) {
+        activeTeam.value = await account.client.getTeamDetail(teams.value[0]!.id, day, sid);
+      }
+      myTasks.value = await account.client.listMyTeamTasks(day, sid);
+      notice.value = isDelete ? '小队已解散' : '已退出小队';
+      return true;
+    } catch (e) {
+      if (account.sessionId === sid) error.value = msg(e, '操作失败');
+      return false;
+    } finally {
+      if (account.sessionId === sid) busy.value = false;
+    }
+  }
+
+  async function removeMember(teamId: string, userId: string, day = localDate()) {
+    return runDetailMutation(
+      day,
+      (sid) => account.client.removeTeamMember(teamId, userId, day, sid),
+      { successNotice: '已移除成员' },
+    );
+  }
+
+  async function createHabit(
+    teamId: string,
+    input: { title: string; note?: string; color?: string },
+    day = localDate(),
+  ) {
+    return runDetailMutation(
+      day,
+      (sid) => account.client.createTeamHabit(teamId, { ...input, day }, sid),
+      { successNotice: '已添加组队习惯' },
+    );
+  }
+
+  async function deleteHabit(teamId: string, habitId: string, day = localDate()) {
+    return runDetailMutation(
+      day,
+      (sid) => account.client.deleteTeamHabit(teamId, habitId, day, sid),
+    );
+  }
+
+  async function checkInHabit(teamId: string, habitId: string, day = localDate()) {
+    return runDetailMutation(
+      day,
+      (sid) => account.client.checkInTeamHabit(teamId, habitId, day, sid),
+      { successNotice: '今日小队打卡已点亮 ✨' },
+    );
+  }
+
+  async function echoCheckin(
+    teamId: string,
+    habitId: string,
+    targetUserId: string,
+    day = localDate(),
+  ) {
+    return runDetailMutation(
+      day,
+      (sid) => account.client.echoTeamHabitCheckin(teamId, habitId, { targetUserId, day }, sid),
+      { successNotice: '已送出一个温暖回响 ✨' },
+    );
+  }
+
+  async function createTask(
+    teamId: string,
+    input: { title: string; note?: string; scheduledOn?: string | null; assignToMe?: boolean },
+    day = localDate(),
+  ) {
+    return runDetailMutation(
+      day,
+      (sid) => account.client.createTeamTask(teamId, { ...input, day }, sid),
+      { successNotice: '已添加共享任务', reloadMyTasks: !!input.assignToMe },
+    );
+  }
+
+  async function updateTask(
+    teamId: string,
+    taskId: string,
+    input: { claim?: boolean; unclaim?: boolean; status?: 'todo' | 'done' },
+    day = localDate(),
+  ) {
+    return runDetailMutation(
+      day,
+      (sid) => account.client.updateTeamTask(teamId, taskId, { ...input, day }, sid),
+      { reloadMyTasks: true },
+    );
+  }
+
+  async function deleteTask(teamId: string, taskId: string, day = localDate()) {
+    return runDetailMutation(
+      day,
+      (sid) => account.client.deleteTeamTask(teamId, taskId, day, sid),
+      { reloadMyTasks: true },
+    );
+  }
+
+  async function createReward(
+    teamId: string,
+    input: {
+      title: string;
+      note?: string;
+      targetKind: 'habit_checkins' | 'tasks_done';
+      habitId?: string | null;
+      targetCount: number;
+    },
+    day = localDate(),
+  ) {
+    return runDetailMutation(
+      day,
+      (sid) => account.client.createTeamReward(teamId, { ...input, day }, sid),
+      { successNotice: '已设定小队共同心愿' },
+    );
+  }
+
+  async function redeemReward(
+    teamId: string,
+    rewardId: string,
+    note?: string,
+    day = localDate(),
+  ) {
+    return runDetailMutation(
+      day,
+      (sid) => account.client.redeemTeamReward(teamId, rewardId, { day, note }, sid),
+      { successNotice: '全队心愿已兑现 ✨' },
+    );
+  }
+
+  async function deleteReward(teamId: string, rewardId: string, day = localDate()) {
+    return runDetailMutation(
+      day,
+      (sid) => account.client.deleteTeamReward(teamId, rewardId, day, sid),
+    );
+  }
+
+  return {
+    teams,
+    activeTeam,
+    myTasks,
+    loading,
+    busy,
+    error,
+    notice,
+    clear,
+    refreshMyTasks,
+    refreshAll,
+    selectTeam,
+    createTeam,
+    joinTeam,
+    updateTeam,
+    rotateInviteCode,
+    leaveOrDeleteTeam,
+    removeMember,
+    createHabit,
+    deleteHabit,
+    checkInHabit,
+    echoCheckin,
+    createTask,
+    updateTask,
+    deleteTask,
+    createReward,
+    redeemReward,
+    deleteReward,
+  };
+});

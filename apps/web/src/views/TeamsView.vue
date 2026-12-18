@@ -1,0 +1,1062 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue';
+import { HABIT_COLORS, HABIT_COLOR_HEX, HABIT_COLOR_LABELS } from '../domain/habits.ts';
+import type { HabitColor } from '../domain/model.ts';
+import type { TeamReward } from '../domain/teams.ts';
+import { memberDisplayName } from '../domain/teams.ts';
+import { localDate } from '../domain/views.ts';
+import { useAccount } from '../state/useAccount.ts';
+import { useTeams } from '../state/useTeams.ts';
+import UiIcon from '../components/UiIcon.vue';
+
+const account = useAccount();
+const teams = useTeams();
+const today = computed(() => localDate());
+const activeTab = ref<'habits' | 'tasks' | 'rewards' | 'echoes'>('habits');
+const myUserId = computed(() => account.user?.id ?? '');
+
+const createDialogOpen = ref(false);
+const editingTeamId = ref<string | null>(null);
+const teamName = ref('');
+const teamMotto = ref('');
+
+const joinDialogOpen = ref(false);
+const inviteCodeInput = ref('');
+
+const habitDialogOpen = ref(false);
+const habitTitle = ref('');
+const habitNote = ref('');
+const habitColor = ref<HabitColor>('sage');
+
+const quickTaskTitle = ref('');
+const quickAssignToMe = ref(true);
+
+const rewardDialogOpen = ref(false);
+const rewardKind = ref<'habit_checkins' | 'tasks_done'>('habit_checkins');
+const rewardHabitId = ref<string>('');
+const rewardTarget = ref(20);
+const rewardTitle = ref('');
+const rewardNote = ref('');
+
+const redeemingReward = ref<TeamReward | null>(null);
+const redeemNote = ref('');
+const copiedCode = ref(false);
+
+onMounted(() => {
+  if (account.user) {
+    void teams.refreshAll(today.value);
+  }
+});
+
+function openCreateTeam(edit = false) {
+  const current = edit ? teams.activeTeam?.team : null;
+  editingTeamId.value = current?.id ?? null;
+  teamName.value = current?.name ?? '';
+  teamMotto.value = current?.motto ?? '';
+  createDialogOpen.value = true;
+}
+
+async function submitTeam() {
+  const ok = editingTeamId.value
+    ? await teams.updateTeam(editingTeamId.value, teamName.value, teamMotto.value, today.value)
+    : await teams.createTeam(teamName.value, teamMotto.value, today.value);
+  if (ok) createDialogOpen.value = false;
+}
+
+async function submitJoin() {
+  const ok = await teams.joinTeam(inviteCodeInput.value, today.value);
+  if (ok) {
+    inviteCodeInput.value = '';
+    joinDialogOpen.value = false;
+  }
+}
+
+async function copyInviteCode(code: string) {
+  try {
+    await navigator.clipboard.writeText(code);
+    copiedCode.value = true;
+    setTimeout(() => {
+      copiedCode.value = false;
+    }, 2000);
+  } catch {
+    /* ignore clipboard permission issues */
+  }
+}
+
+async function submitHabit() {
+  const teamId = teams.activeTeam?.team.id;
+  if (!teamId) return;
+  const ok = await teams.createHabit(
+    teamId,
+    { title: habitTitle.value, note: habitNote.value, color: habitColor.value },
+    today.value,
+  );
+  if (ok) {
+    habitTitle.value = '';
+    habitNote.value = '';
+    habitDialogOpen.value = false;
+  }
+}
+
+async function submitQuickTask() {
+  const teamId = teams.activeTeam?.team.id;
+  if (!teamId || !quickTaskTitle.value.trim()) return;
+  const ok = await teams.createTask(
+    teamId,
+    {
+      title: quickTaskTitle.value,
+      scheduledOn: today.value,
+      assignToMe: quickAssignToMe.value,
+    },
+    today.value,
+  );
+  if (ok) quickTaskTitle.value = '';
+}
+
+function openRewardDialog() {
+  rewardKind.value = 'habit_checkins';
+  rewardHabitId.value = '';
+  rewardTarget.value = 20;
+  rewardTitle.value = '';
+  rewardNote.value = '';
+  rewardDialogOpen.value = true;
+}
+
+async function submitReward() {
+  const teamId = teams.activeTeam?.team.id;
+  if (!teamId) return;
+  const ok = await teams.createReward(
+    teamId,
+    {
+      title: rewardTitle.value,
+      note: rewardNote.value,
+      targetKind: rewardKind.value,
+      habitId: rewardKind.value === 'habit_checkins' && rewardHabitId.value ? rewardHabitId.value : null,
+      targetCount: Math.trunc(Number(rewardTarget.value)),
+    },
+    today.value,
+  );
+  if (ok) rewardDialogOpen.value = false;
+}
+
+function openRedeem(reward: TeamReward) {
+  redeemingReward.value = reward;
+  redeemNote.value = reward.note;
+}
+
+async function confirmRedeem() {
+  const teamId = teams.activeTeam?.team.id;
+  const reward = redeemingReward.value;
+  if (!teamId || !reward) return;
+  const ok = await teams.redeemReward(teamId, reward.id, redeemNote.value, today.value);
+  if (ok) redeemingReward.value = null;
+}
+
+async function confirmLeaveOrDelete(isDelete: boolean) {
+  const team = teams.activeTeam?.team;
+  if (!team) return;
+  const promptText = isDelete
+    ? `确认解散小队「${team.name}」？小队数据将不再展示。`
+    : `确认退出小队「${team.name}」？`;
+  if (!window.confirm(promptText)) return;
+  await teams.leaveOrDeleteTeam(team.id, isDelete, today.value);
+}
+</script>
+
+<template>
+  <div class="sketch-workspace teams-page">
+    <header class="page-heading">
+      <div>
+        <p class="eyebrow">念念不忘，必有回响</p>
+        <h1>小队</h1>
+      </div>
+      <div v-if="account.user" class="heading-actions">
+        <button class="button secondary" :disabled="teams.busy" @click="joinDialogOpen = true">
+          输入邀请码加入
+        </button>
+        <button class="button" :disabled="teams.busy" @click="openCreateTeam(false)">
+          <UiIcon name="plus" /><span>新建小队</span>
+        </button>
+      </div>
+    </header>
+
+    <section v-if="!account.user" class="surface teams-guest">
+      <UiIcon name="team" />
+      <h2>小队回响 · 结伴同行</h2>
+      <p class="muted">
+        登录后即可用 6 位邀请码创建或加入 2～12 人小队，和朋友一起一键打卡、认领共享任务、攒齐共同心愿。游客模式的本机记录不受影响。
+      </p>
+      <RouterLink to="/settings" class="button mt-4">前往登录云端账号</RouterLink>
+    </section>
+
+    <template v-else>
+      <p v-if="teams.error" class="form-error mb-3" role="alert">{{ teams.error }}</p>
+      <p v-if="teams.notice" class="muted mb-3" role="status">{{ teams.notice }}</p>
+
+      <div v-if="teams.loading && !teams.teams.length" class="loading-state">正在读取小队…</div>
+
+      <section v-else-if="!teams.teams.length" class="surface teams-guest">
+        <UiIcon name="team" />
+        <h2>还没有加入任何小队</h2>
+        <p class="muted">新建一个打卡或协作小队并分享 6 位邀请码，或输入朋友发来的邀请码立即入队。</p>
+        <div class="teams-empty-actions">
+          <button class="button" :disabled="teams.busy" @click="openCreateTeam(false)">新建小队</button>
+          <button class="button secondary" :disabled="teams.busy" @click="joinDialogOpen = true">输入邀请码加入</button>
+        </div>
+      </section>
+
+      <template v-else>
+        <div class="team-selector">
+          <button
+            v-for="item in teams.teams"
+            :key="item.id"
+            type="button"
+            class="team-pill"
+            :class="{ active: teams.activeTeam?.team.id === item.id }"
+            @click="teams.selectTeam(item.id, today)"
+          >
+            <span>{{ item.name }}</span>
+            <small>{{ item.memberCount }}人</small>
+            <i v-if="item.unlockedRewardCount" class="reward-dot" aria-label="有待兑现心愿"></i>
+          </button>
+          <button type="button" class="text-button" :disabled="teams.loading" @click="teams.refreshAll(today)">
+            刷新
+          </button>
+        </div>
+
+        <template v-if="teams.activeTeam">
+          <section class="surface team-header-card">
+            <div class="team-header-top">
+              <div>
+                <div class="team-title-row">
+                  <h2>{{ teams.activeTeam.team.name }}</h2>
+                  <span class="role-badge">{{ teams.activeTeam.team.myRole === 'owner' ? '队长' : '队员' }}</span>
+                </div>
+                <p v-if="teams.activeTeam.team.motto" class="muted team-motto">
+                  {{ teams.activeTeam.team.motto }}
+                </p>
+              </div>
+              <div class="team-header-actions">
+                <button
+                  type="button"
+                  class="invite-chip"
+                  @click="copyInviteCode(teams.activeTeam.team.inviteCode)"
+                >
+                  邀请码 <b>{{ teams.activeTeam.team.inviteCode }}</b> · {{ copiedCode ? '已复制' : '复制' }}
+                </button>
+                <template v-if="teams.activeTeam.team.myRole === 'owner'">
+                  <button type="button" class="text-button" @click="openCreateTeam(true)">编辑</button>
+                  <button
+                    type="button"
+                    class="text-button"
+                    :disabled="teams.busy"
+                    @click="teams.rotateInviteCode(teams.activeTeam.team.id, today)"
+                  >
+                    刷新码
+                  </button>
+                  <button type="button" class="text-button danger-text" @click="confirmLeaveOrDelete(true)">
+                    解散
+                  </button>
+                </template>
+                <button v-else type="button" class="text-button danger-text" @click="confirmLeaveOrDelete(false)">
+                  退出小队
+                </button>
+              </div>
+            </div>
+            <div class="team-members-row">
+              <span v-for="m in teams.activeTeam.members" :key="m.userId" class="member-chip">
+                {{ m.role === 'owner' ? '★' : '•' }} {{ memberDisplayName(m) }}
+                <button
+                  v-if="teams.activeTeam.team.myRole === 'owner' && m.role !== 'owner'"
+                  type="button"
+                  class="member-kick"
+                  :aria-label="`移除 ${memberDisplayName(m)}`"
+                  @click="teams.removeMember(teams.activeTeam.team.id, m.userId, today)"
+                >
+                  ×
+                </button>
+              </span>
+            </div>
+          </section>
+
+          <div class="team-subtabs" role="tablist">
+            <button type="button" role="tab" :class="{ active: activeTab === 'habits' }" @click="activeTab = 'habits'">
+              结伴打卡（{{ teams.activeTeam.habits.length }}）
+            </button>
+            <button type="button" role="tab" :class="{ active: activeTab === 'tasks' }" @click="activeTab = 'tasks'">
+              一起做（{{ teams.activeTeam.team.pendingTaskCount }} 待办）
+            </button>
+            <button type="button" role="tab" :class="{ active: activeTab === 'rewards' }" @click="activeTab = 'rewards'">
+              🎁 共同心愿（{{ teams.activeTeam.rewards.length }}）
+              <span v-if="teams.activeTeam.team.unlockedRewardCount" class="tab-badge">
+                {{ teams.activeTeam.team.unlockedRewardCount }}
+              </span>
+            </button>
+            <button type="button" role="tab" :class="{ active: activeTab === 'echoes' }" @click="activeTab = 'echoes'">
+              回响动态（{{ teams.activeTeam.echoes.length }}）
+            </button>
+          </div>
+
+          <section v-if="activeTab === 'habits'" class="team-section">
+            <div class="section-bar">
+              <span class="muted">
+                今日 {{ teams.activeTeam.team.checkedInTodayCount }} / {{ teams.activeTeam.team.memberCount }} 人已点亮 · 仅支持当天打卡，不可取消
+              </span>
+              <button class="button secondary" :disabled="teams.busy" @click="habitDialogOpen = true">
+                ＋ 新建组队习惯
+              </button>
+            </div>
+            <p v-if="!teams.activeTeam.habits.length" class="surface empty-card muted">
+              还没有组队习惯，新建一个和搭子每天一起点亮吧。
+            </p>
+            <article
+              v-for="habit in teams.activeTeam.habits"
+              :key="habit.id"
+              class="surface team-habit-card"
+              :style="{ '--habit-accent': HABIT_COLOR_HEX[habit.color] }"
+            >
+              <div class="team-habit-top">
+                <div>
+                  <div class="team-habit-title">
+                    <i class="habit-dot"></i>
+                    <h3>{{ habit.title }}</h3>
+                  </div>
+                  <p v-if="habit.note" class="muted habit-note">{{ habit.note }}</p>
+                </div>
+                <div class="team-habit-actions">
+                  <span v-if="habit.myCheckedToday" class="checkin-pill done">✓ 今日已打卡</span>
+                  <button
+                    v-else
+                    type="button"
+                    class="checkin-pill"
+                    :disabled="teams.busy"
+                    @click="teams.checkInHabit(teams.activeTeam.team.id, habit.id, today)"
+                  >
+                    一键打卡
+                  </button>
+                  <button
+                    v-if="teams.activeTeam.team.myRole === 'owner' || habit.createdBy === myUserId"
+                    type="button"
+                    class="text-button danger-text"
+                    :disabled="teams.busy"
+                    @click="teams.deleteHabit(teams.activeTeam.team.id, habit.id, today)"
+                  >
+                    删除
+                  </button>
+                </div>
+              </div>
+              <p class="muted habit-meta">
+                今日点亮 {{ habit.todayCheckins.length }} / {{ teams.activeTeam.team.memberCount }} 人 · 小队累计 {{ habit.totalCheckins }} 人次 · 我累计 {{ habit.myTotalDays }} 天
+              </p>
+              <div v-if="habit.todayCheckins.length" class="checkin-wall">
+                <span v-for="c in habit.todayCheckins" :key="c.userId" class="checkin-member-chip">
+                  ✓ {{ memberDisplayName(c) }}
+                  <span v-if="c.userId === myUserId" class="muted">
+                    {{ c.echoCount ? `✨ ${c.echoCount}` : '' }}
+                  </span>
+                  <button
+                    v-else
+                    type="button"
+                    class="echo-btn"
+                    :class="{ echoed: c.echoedByMe }"
+                    :disabled="c.echoedByMe || teams.busy"
+                    @click="teams.echoCheckin(teams.activeTeam.team.id, habit.id, c.userId, today)"
+                  >
+                    {{ c.echoedByMe ? `✨ 已回响 (${c.echoCount})` : `✨ 给个回响${c.echoCount ? ` (${c.echoCount})` : ''}` }}
+                  </button>
+                </span>
+              </div>
+            </article>
+          </section>
+
+          <section v-else-if="activeTab === 'tasks'" class="team-section">
+            <form class="surface quick-team-task" @submit.prevent="submitQuickTask">
+              <input
+                v-model="quickTaskTitle"
+                type="text"
+                maxlength="200"
+                placeholder="添加一件小队共同任务，回车保存…"
+                :disabled="teams.busy"
+              />
+              <label class="claim-toggle">
+                <input v-model="quickAssignToMe" type="checkbox" />
+                <span>我来认领</span>
+              </label>
+              <button type="submit" class="button" :disabled="teams.busy || !quickTaskTitle.trim()">添加</button>
+            </form>
+            <p v-if="!teams.activeTeam.tasks.length" class="surface empty-card muted">
+              还没有共享任务。认领后的任务会自动显示在「今天」页的小队待办条里。
+            </p>
+            <div v-else class="team-task-list">
+              <article
+                v-for="task in teams.activeTeam.tasks"
+                :key="task.id"
+                class="surface team-task-row"
+                :class="{ done: task.status === 'done' }"
+              >
+                <input
+                  type="checkbox"
+                  :checked="task.status === 'done'"
+                  :disabled="teams.busy"
+                  @change="teams.updateTask(teams.activeTeam.team.id, task.id, { status: task.status === 'done' ? 'todo' : 'done' }, today)"
+                />
+                <div class="team-task-main">
+                  <strong>{{ task.title }}</strong>
+                  <div class="team-task-meta muted">
+                    <span v-if="task.assigneeName">认领：{{ task.assigneeName }}</span>
+                    <span v-if="task.status === 'done' && task.completedByName">已完成 · {{ task.completedByName }}</span>
+                    <span v-if="task.scheduledOn">{{ task.scheduledOn }}</span>
+                  </div>
+                </div>
+                <div class="team-task-actions">
+                  <button
+                    v-if="task.status !== 'done'"
+                    type="button"
+                    class="text-button"
+                    :disabled="teams.busy"
+                    @click="teams.updateTask(teams.activeTeam.team.id, task.id, task.assigneeUserId === myUserId ? { unclaim: true } : { claim: true }, today)"
+                  >
+                    {{ task.assigneeUserId === myUserId ? '取消认领' : '我来认领' }}
+                  </button>
+                  <button
+                    v-if="teams.activeTeam.team.myRole === 'owner' || task.createdBy === myUserId"
+                    type="button"
+                    class="text-button danger-text"
+                    :disabled="teams.busy"
+                    @click="teams.deleteTask(teams.activeTeam.team.id, task.id, today)"
+                  >
+                    删除
+                  </button>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <section v-else-if="activeTab === 'rewards'" class="team-section">
+            <div class="section-bar">
+              <span class="muted">全队一起攒进度，达成后兑现共同心愿</span>
+              <button class="button secondary" :disabled="teams.busy" @click="openRewardDialog">
+                ＋ 设定小队心愿
+              </button>
+            </div>
+            <p v-if="!teams.activeTeam.rewards.length" class="surface empty-card muted">
+              还没有小队共同心愿。比如“全队累计点亮 30 人次 → 周末一起吃顿火锅”。
+            </p>
+            <article
+              v-for="reward in teams.activeTeam.rewards"
+              :key="reward.id"
+              class="surface team-reward-card"
+              :class="{ unlocked: reward.unlocked && reward.status === 'active' }"
+            >
+              <div class="team-reward-top">
+                <div>
+                  <span class="reward-tag" :class="{ redeemed: reward.status === 'redeemed' }">
+                    {{
+                      reward.status === 'redeemed'
+                        ? `已兑现 · ${reward.redeemedOn ?? ''}`
+                        : reward.unlocked
+                          ? '✨ 已达成可兑现'
+                          : '🎁 共同心愿'
+                    }}
+                  </span>
+                  <h3>{{ reward.title }}</h3>
+                  <p class="muted habit-meta">
+                    {{
+                      reward.targetKind === 'tasks_done'
+                        ? `共享任务已完成 ${reward.currentCount} / ${reward.targetCount} 件`
+                        : `全队累计点亮 ${reward.currentCount} / ${reward.targetCount} 人次`
+                    }}
+                  </p>
+                  <p v-if="reward.note" class="muted habit-meta">
+                    {{ reward.status === 'redeemed' ? `“${reward.note}”` : reward.note }}
+                  </p>
+                </div>
+                <div class="team-habit-actions">
+                  <button
+                    v-if="reward.status === 'active' && reward.unlocked"
+                    type="button"
+                    class="redeem-btn"
+                    :disabled="teams.busy"
+                    @click="openRedeem(reward)"
+                  >
+                    ✨ 兑现心愿
+                  </button>
+                  <button
+                    v-if="teams.activeTeam.team.myRole === 'owner' || reward.createdBy === myUserId"
+                    type="button"
+                    class="text-button danger-text"
+                    :disabled="teams.busy"
+                    @click="teams.deleteReward(teams.activeTeam.team.id, reward.id, today)"
+                  >
+                    删除
+                  </button>
+                </div>
+              </div>
+              <div v-if="reward.status === 'active'" class="reward-track">
+                <div
+                  class="reward-fill"
+                  :style="{ width: `${Math.min(100, Math.round((reward.currentCount / Math.max(1, reward.targetCount)) * 100))}%` }"
+                ></div>
+              </div>
+            </article>
+          </section>
+
+          <section v-else class="surface team-echoes">
+            <p v-if="!teams.activeTeam.echoes.length" class="muted">小队还没有动态。</p>
+            <div v-for="e in teams.activeTeam.echoes" :key="e.id" class="echo-row">
+              <strong>{{ e.actorName }}</strong>
+              <span>{{ e.message }}</span>
+            </div>
+          </section>
+        </template>
+      </template>
+    </template>
+
+    <div v-if="createDialogOpen" class="dialog-backdrop" @click.self="createDialogOpen = false">
+      <div class="surface modal-card" role="dialog" aria-modal="true">
+        <h2>{{ editingTeamId ? '编辑小队信息' : '新建回响小队' }}</h2>
+        <form class="modal-form" @submit.prevent="submitTeam">
+          <label class="field">
+            <span>小队名称</span>
+            <input v-model="teamName" maxlength="60" placeholder="例如：早起喝水小分队" required />
+          </label>
+          <label class="field">
+            <span>小队口号（可选）</span>
+            <textarea v-model="teamMotto" rows="2" maxlength="200" placeholder="写一句共同约定"></textarea>
+          </label>
+          <div class="modal-actions">
+            <button type="button" class="button secondary" @click="createDialogOpen = false">取消</button>
+            <button type="submit" class="button" :disabled="teams.busy">保存</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div v-if="joinDialogOpen" class="dialog-backdrop" @click.self="joinDialogOpen = false">
+      <div class="surface modal-card" role="dialog" aria-modal="true">
+        <h2>输入邀请码加入小队</h2>
+        <form class="modal-form" @submit.prevent="submitJoin">
+          <label class="field">
+            <span>6 位小队邀请码</span>
+            <input v-model="inviteCodeInput" maxlength="12" placeholder="例如：E7K9M2" required />
+          </label>
+          <div class="modal-actions">
+            <button type="button" class="button secondary" @click="joinDialogOpen = false">取消</button>
+            <button type="submit" class="button" :disabled="teams.busy">加入小队</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div v-if="habitDialogOpen" class="dialog-backdrop" @click.self="habitDialogOpen = false">
+      <div class="surface modal-card" role="dialog" aria-modal="true">
+        <h2>新建组队习惯</h2>
+        <form class="modal-form" @submit.prevent="submitHabit">
+          <label class="field">
+            <span>习惯名称</span>
+            <input v-model="habitTitle" maxlength="100" placeholder="例如：早起喝温水" required />
+          </label>
+          <label class="field">
+            <span>说明（可选）</span>
+            <input v-model="habitNote" maxlength="500" />
+          </label>
+          <div class="color-row">
+            <button
+              v-for="c in HABIT_COLORS"
+              :key="c"
+              type="button"
+              class="color-chip"
+              :class="{ selected: habitColor === c }"
+              @click="habitColor = c"
+            >
+              {{ HABIT_COLOR_LABELS[c] }}
+            </button>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="button secondary" @click="habitDialogOpen = false">取消</button>
+            <button type="submit" class="button" :disabled="teams.busy">添加</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div v-if="rewardDialogOpen && teams.activeTeam" class="dialog-backdrop" @click.self="rewardDialogOpen = false">
+      <div class="surface modal-card" role="dialog" aria-modal="true">
+        <h2>设定小队共同心愿</h2>
+        <form class="modal-form" @submit.prevent="submitReward">
+          <div class="switch-row">
+            <button type="button" :aria-pressed="rewardKind === 'habit_checkins'" @click="rewardKind = 'habit_checkins'">
+              全队累计打卡人次
+            </button>
+            <button type="button" :aria-pressed="rewardKind === 'tasks_done'" @click="rewardKind = 'tasks_done'">
+              共享任务完成件数
+            </button>
+          </div>
+          <label v-if="rewardKind === 'habit_checkins' && teams.activeTeam.habits.length" class="field">
+            <span>统计范围</span>
+            <select v-model="rewardHabitId">
+              <option value="">全队全部组队习惯</option>
+              <option v-for="h in teams.activeTeam.habits" :key="h.id" :value="h.id">{{ h.title }}</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>{{ rewardKind === 'tasks_done' ? '目标完成任务件数' : '目标累计打卡人次' }}</span>
+            <input v-model.number="rewardTarget" type="number" min="1" max="10000" required />
+          </label>
+          <label class="field">
+            <span>达成后一起兑现什么心愿？</span>
+            <input v-model="rewardTitle" maxlength="100" placeholder="例如：周末一起去吃顿火锅" required />
+          </label>
+          <label class="field">
+            <span>备注（可选）</span>
+            <textarea v-model="rewardNote" rows="2" maxlength="500"></textarea>
+          </label>
+          <div class="modal-actions">
+            <button type="button" class="button secondary" @click="rewardDialogOpen = false">取消</button>
+            <button type="submit" class="button" :disabled="teams.busy">保存心愿</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div v-if="redeemingReward" class="dialog-backdrop" @click.self="redeemingReward = null">
+      <div class="surface modal-card" role="dialog" aria-modal="true">
+        <h2>✨ 兑现小队共同心愿</h2>
+        <p><strong>{{ redeemingReward.title }}</strong></p>
+        <form class="modal-form" @submit.prevent="confirmRedeem">
+          <label class="field">
+            <span>全队兑现感言（可选）</span>
+            <textarea v-model="redeemNote" rows="3" maxlength="500" placeholder="记录这份属于大家的回响"></textarea>
+          </label>
+          <div class="modal-actions">
+            <button type="button" class="button secondary" @click="redeemingReward = null">稍后再兑</button>
+            <button type="submit" class="button redeem-btn" :disabled="teams.busy">确认兑现</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.teams-guest {
+  padding: 42px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.teams-guest h2 {
+  margin: 0;
+  font-family: var(--font-journal);
+}
+.teams-guest p {
+  margin: 0;
+  max-width: 460px;
+}
+.teams-empty-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+.team-selector {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.team-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.team-pill.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.reward-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #d49c2c;
+}
+.team-header-card {
+  padding: 18px 20px;
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.team-header-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.team-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.team-title-row h2 {
+  margin: 0;
+  font-family: var(--font-journal);
+}
+.role-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.team-motto {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.team-header-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.invite-chip {
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--page);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.team-members-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.member-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--page);
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+.member-kick {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0 2px;
+}
+.team-subtabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+.team-subtabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.team-subtabs button.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.tab-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #b57f24;
+  color: #fff;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.team-section {
+  display: grid;
+  gap: 12px;
+}
+.section-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 13px;
+}
+.empty-card {
+  padding: 22px;
+  margin: 0;
+}
+.team-habit-card,
+.team-reward-card {
+  padding: 16px 18px;
+  display: grid;
+  gap: 10px;
+}
+.team-reward-card.unlocked {
+  border-color: color-mix(in srgb, #b57f24 55%, var(--line));
+  background: color-mix(in srgb, #f5c96b 12%, var(--surface));
+}
+.team-habit-top,
+.team-reward-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.team-habit-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.team-habit-title h3,
+.team-reward-top h3 {
+  margin: 0;
+  font-family: var(--font-journal);
+  font-size: 17px;
+}
+.habit-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--habit-accent);
+}
+.habit-note,
+.habit-meta {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+}
+.team-habit-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.checkin-pill {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--habit-accent);
+  background: var(--habit-accent);
+  color: #fff;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.checkin-pill.done {
+  background: color-mix(in srgb, var(--habit-accent) 14%, transparent);
+  color: var(--habit-accent);
+  cursor: default;
+}
+.checkin-wall {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.checkin-member-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--page);
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+.echo-btn {
+  border: 0;
+  background: transparent;
+  color: var(--habit-accent);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.echo-btn.echoed {
+  color: #b57f24;
+  cursor: default;
+}
+.quick-team-task {
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.quick-team-task input[type='text'] {
+  flex: 1 1 220px;
+}
+.claim-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.team-task-list {
+  display: grid;
+  gap: 8px;
+}
+.team-task-row {
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.team-task-row.done strong {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.team-task-main {
+  flex: 1;
+  min-width: 0;
+}
+.team-task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+  margin-top: 2px;
+}
+.team-task-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.reward-tag {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #b57f24 16%, transparent);
+  color: #9d6a14;
+  margin-bottom: 4px;
+}
+.reward-tag.redeemed {
+  background: color-mix(in srgb, #4d7c60 15%, transparent);
+  color: #4d7c60;
+}
+.redeem-btn {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid #b57f24;
+  background: #b57f24;
+  color: #fff;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.reward-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--page);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.reward-fill {
+  height: 100%;
+  background: #c58a24;
+  border-radius: 999px;
+}
+.team-echoes {
+  padding: 16px 18px;
+  display: grid;
+  gap: 10px;
+}
+.echo-row {
+  display: flex;
+  gap: 8px;
+  font-size: 13px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--line);
+}
+.echo-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.danger-text {
+  color: var(--danger, #b84239);
+}
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 32, 48, 0.34);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 75;
+}
+.modal-card {
+  width: min(460px, 100%);
+  padding: 22px 24px;
+}
+.modal-card h2 {
+  margin: 0 0 14px;
+  font-family: var(--font-journal);
+}
+.modal-form {
+  display: grid;
+  gap: 12px;
+}
+.color-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.color-chip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--page);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.color-chip.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 6px;
+}
+</style>

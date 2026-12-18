@@ -12,6 +12,9 @@ import (
 	"github.com/BeyondHill/EchoTodo/apps/server/internal/modules/identity"
 	identityapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/identity/api"
 	identityrepo "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/identity/mysqlrepo"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/modules/team"
+	teamapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/team/api"
+	teamrepo "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/team/mysqlrepo"
 	"github.com/BeyondHill/EchoTodo/apps/server/internal/modules/workspace"
 	workspaceapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/workspace/api"
 	workspacerepo "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/workspace/mysqlrepo"
@@ -96,6 +99,7 @@ func NewAPI(cfg config.Config, logger *slog.Logger) (*API, error) {
 
 	var identityHandler *identityapi.Handler
 	var workspaceHandler *workspaceapi.Handler
+	var teamHandler *teamapi.Handler
 	if cfg.Auth.Enabled {
 		tokens, err := token.New([]byte(cfg.Auth.SigningKey), cfg.Auth.Issuer, cfg.Auth.Audience)
 		if err != nil {
@@ -126,10 +130,12 @@ func NewAPI(cfg config.Config, logger *slog.Logger) (*API, error) {
 			return nil, fmt.Errorf("migrate relational workspaces: %w", migrationErr)
 		}
 		workspaceHandler = workspaceapi.NewHandler(workspace.NewService(records))
+		teamHandler = teamapi.NewHandler(team.NewService(teamrepo.New(db.SQL)))
 	}
 	router, err := httpapi.NewRouter(httpapi.RouterOptions{
 		Identity:        identityHandler,
 		Workspace:       workspaceHandler,
+		Team:            teamHandler,
 		App:             cfg.App,
 		HTTP:            cfg.HTTP,
 		Logger:          logger,

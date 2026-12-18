@@ -462,6 +462,85 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertNil(ws.rewards[0].targetId)
         XCTAssertEqual(ws.rewards[0].targetTitle, "睡前阅读")
     }
+
+    func testTeamModelsDecodeSummaryHabitsTasksAndRewards() throws {
+        let json = """
+        {
+          "team": {
+            "id": "tm_1",
+            "name": "早起打卡小分队",
+            "motto": "念念不忘，必有回响",
+            "inviteCode": "E7K9M2",
+            "myRole": "owner",
+            "memberCount": 2,
+            "checkedInTodayCount": 2,
+            "pendingTaskCount": 1,
+            "unlockedRewardCount": 1
+          },
+          "day": "2026-12-18",
+          "members": [
+            {"userId": "1", "username": "hua", "nickname": "小花", "role": "owner", "joinedAt": "2026-12-18T00:00:00Z"}
+          ],
+          "habits": [
+            {
+              "id": "th_1",
+              "title": "早起喝温水",
+              "note": "",
+              "color": "sage",
+              "status": "active",
+              "createdBy": "1",
+              "totalCheckins": 2,
+              "myCheckedToday": true,
+              "myTotalDays": 1,
+              "todayCheckins": [
+                {"userId": "1", "username": "hua", "nickname": "小花", "day": "2026-12-18", "echoCount": 1, "echoedByMe": false}
+              ]
+            }
+          ],
+          "tasks": [
+            {
+              "id": "tt_1",
+              "title": "订周末营地",
+              "note": "",
+              "status": "todo",
+              "scheduledOn": "2026-12-18",
+              "assigneeUserId": "1",
+              "assigneeName": "小花",
+              "completedByUserId": null,
+              "completedByName": null,
+              "completedAt": null,
+              "createdBy": "1",
+              "version": 1
+            }
+          ],
+          "rewards": [
+            {
+              "id": "tr_1",
+              "title": "周末吃火锅",
+              "note": "",
+              "targetKind": "habit_checkins",
+              "habitId": "th_1",
+              "targetCount": 2,
+              "currentCount": 2,
+              "unlocked": true,
+              "status": "active",
+              "redeemedOn": null,
+              "redeemedByName": null,
+              "createdBy": "1"
+            }
+          ],
+          "echoes": [
+            {"id": "1", "kind": "checkin", "actorUserId": "1", "actorName": "小花", "message": "点亮了「早起喝温水」", "createdAt": "2026-12-18T01:00:00Z"}
+          ]
+        }
+        """
+        let detail = try JSONDecoder().decode(TeamDetail.self, from: Data(json.utf8))
+        XCTAssertEqual(detail.team.inviteCode, "E7K9M2")
+        XCTAssertTrue(detail.team.isOwner)
+        XCTAssertEqual(detail.habits.first?.todayCheckins.first?.echoCount, 1)
+        XCTAssertEqual(detail.tasks.first?.assigneeName, "小花")
+        XCTAssertTrue(detail.rewards.first?.unlocked ?? false)
+    }
 }
 
 private struct RefusingWrites: WorkspacePersistence {

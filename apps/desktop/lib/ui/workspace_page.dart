@@ -15,6 +15,7 @@ import 'account_dialog.dart';
 import 'habits_page.dart';
 import 'note_dialog.dart';
 import 'rewards_widgets.dart';
+import 'teams_page.dart';
 import 'window_chrome.dart';
 import 'workspace_tools.dart';
 import 'review_page.dart';
@@ -72,6 +73,7 @@ class _WorkspacePageState extends State<WorkspacePage>
     'done': '已完成',
     'projects': '项目管理',
     'habits': '打卡',
+    'teams': '小队',
     'focus': '番茄钟',
     'review': '每日回顾',
   };
@@ -82,9 +84,15 @@ class _WorkspacePageState extends State<WorkspacePage>
     _today = localDay(DateTime.now());
     _selectedOn = _today;
     _dayOn = _today;
+    if (_controller.isLoggedIn) {
+      unawaited(_controller.teams.refreshMyTasks(_today));
+    }
     _clock = Timer.periodic(const Duration(seconds: 30), (_) {
       _refreshDay();
       unawaited(_controller.syncFromCloud());
+      if (_controller.isLoggedIn) {
+        unawaited(_controller.teams.refreshMyTasks(_today));
+      }
     });
     WidgetsBinding.instance.addObserver(this);
   }
@@ -695,6 +703,13 @@ class _WorkspacePageState extends State<WorkspacePage>
                                           onOpenReward: _openReward,
                                           onRedeemReward: _redeemReward,
                                         )
+                                      : _view == 'teams'
+                                      ? TeamsPage(
+                                          controller: _controller,
+                                          today: _today,
+                                          sideInset: sideInset,
+                                          onOpenAccount: _openAccount,
+                                        )
                                       : _view == 'focus'
                                       ? FocusPage(
                                           controller: _controller,
@@ -775,6 +790,12 @@ class _WorkspacePageState extends State<WorkspacePage>
                     enabled: !_busy,
                     onCheckIn: _checkInHabitToday,
                     onManage: () => setState(() => _view = 'habits'),
+                  ),
+                if (_dayOn == _today)
+                  TodayTeamTasksStrip(
+                    teams: _controller.teams,
+                    day: _today,
+                    onOpenTeams: () => setState(() => _view = 'teams'),
                   ),
               ],
               Padding(
@@ -973,11 +994,12 @@ class _WorkspacePageState extends State<WorkspacePage>
                 _nav('future', Icons.calendar_month_outlined, compact),
                 _nav('inbox', Icons.inbox_outlined, compact),
                 _nav('done', Icons.check_circle_outline_rounded, compact),
-                if (!compact) label('工具') else const SizedBox(height: 6),
+                if (!compact) label('工具') else const SizedBox(height: 4),
                 _nav('habits', Icons.task_alt_rounded, compact),
+                _nav('teams', Icons.groups_outlined, compact),
                 _nav('focus', Icons.timer_outlined, compact),
                 _nav('review', Icons.fact_check_outlined, compact),
-                if (!compact) label('项目') else const SizedBox(height: 6),
+                if (!compact) label('项目') else const SizedBox(height: 4),
                 _nav('projects', Icons.folder_outlined, compact),
                 if (!compact)
                   for (final project in _controller.state.projects.where(
@@ -1134,7 +1156,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                 _projectId = null;
               }),
               child: Container(
-                height: compact ? 33 : 40,
+                height: compact ? 30 : 40,
                 padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 12),
                 child: Row(
                   mainAxisAlignment: compact
@@ -1273,7 +1295,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                 child: const Text('项目设置'),
               ),
             ],
-            if (_view != 'focus')
+            if (_view != 'focus' && _view != 'teams')
               FilledButton.icon(
                 onPressed: _busy
                     ? null

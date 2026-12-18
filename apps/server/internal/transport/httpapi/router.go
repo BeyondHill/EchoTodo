@@ -10,6 +10,7 @@ import (
 
 	"github.com/BeyondHill/EchoTodo/apps/server/internal/config"
 	identityapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/identity/api"
+	teamapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/team/api"
 	workspaceapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/workspace/api"
 	platformmetrics "github.com/BeyondHill/EchoTodo/apps/server/internal/platform/metrics"
 	"github.com/BeyondHill/EchoTodo/apps/server/internal/transport/httpapi/middleware"
@@ -30,6 +31,7 @@ type RouterOptions struct {
 	Metrics         *platformmetrics.Metrics
 	Identity        *identityapi.Handler
 	Workspace       *workspaceapi.Handler
+	Team            *teamapi.Handler
 }
 
 func NewRouter(opts RouterOptions) (*gin.Engine, error) {
@@ -75,16 +77,21 @@ func NewRouter(opts RouterOptions) (*gin.Engine, error) {
 		response.OK(c, gin.H{"status": "ok"})
 	})
 	router.GET("/ready", readyHandler(opts.Logger, opts.ReadyTimeout, opts.ReadinessChecks))
-	if opts.Workspace != nil && opts.Identity == nil {
-		return nil, fmt.Errorf("workspace routes require identity")
+	if (opts.Workspace != nil || opts.Team != nil) && opts.Identity == nil {
+		return nil, fmt.Errorf("protected routes require identity")
 	}
 	if opts.Identity != nil {
 		v1 := router.Group("/api/v1")
 		opts.Identity.RegisterRoutes(v1)
-		if opts.Workspace != nil {
+		if opts.Workspace != nil || opts.Team != nil {
 			protected := v1.Group("")
 			protected.Use(opts.Identity.RequireIdentity())
-			opts.Workspace.RegisterRoutes(protected)
+			if opts.Workspace != nil {
+				opts.Workspace.RegisterRoutes(protected)
+			}
+			if opts.Team != nil {
+				opts.Team.RegisterRoutes(protected)
+			}
 		}
 	}
 

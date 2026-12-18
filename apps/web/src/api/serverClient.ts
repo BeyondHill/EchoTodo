@@ -1,6 +1,7 @@
 import { readServerSnapshot, readServerWorkspace } from '../domain/serverWorkspace.ts';
 import type { ServerSnapshot, ServerWorkspace } from '../domain/serverWorkspace.ts';
 import type { WorkspaceChanges } from '../domain/workspaceChanges.ts';
+import type { MyTeamTaskItem, TeamDetail, TeamSummary } from '../domain/teams.ts';
 export interface User {id:string;username:string;nickname:string}
 export interface Tokens {accessToken:string;refreshToken:string;accessExpiresAt:string;refreshExpiresAt:string;tokenType:string}
 export interface Session {id:string;user:User;tokens:Tokens}
@@ -54,8 +55,9 @@ export function createServerClient(options:ClientOptions) {
     let envelope:{code?:number;message?:string;data?:T;details?:{field:string}[]};
     try {envelope=await response.json();} catch {throw new ApiError(response.status,'服务端响应无法读取，请稍后重试');}
     if(!response.ok || envelope?.code!==0) {
-      const conflictMessage=path==='/auth/register'?'用户名已被使用，请换一个用户名，或切换到登录':'云端已有更新，请重新查看云端版本并核对后操作；没有自动覆盖';
-      const message=response.status===409?conflictMessage:response.status===401?'登录已失效，请重新登录':response.status===429?'操作过于频繁，请稍后再试':envelope?.message || '服务端操作失败';
+      const serverMsg=envelope?.message || '';
+      const conflictMessage=path==='/auth/register'?'用户名已被使用，请换一个用户名，或切换到登录':path.startsWith('/teams') && serverMsg?serverMsg:'云端已有更新，请重新查看云端版本并核对后操作；没有自动覆盖';
+      const message=response.status===409?conflictMessage:response.status===401?'登录已失效，请重新登录':response.status===429?'操作过于频繁，请稍后再试':serverMsg || '服务端操作失败';
       const fields=Array.isArray(envelope?.details)?envelope.details.map(d=>d.field).join('、'):'';
       throw new ApiError(response.status,message+(fields?`（${fields}）`:''));
     }
@@ -132,5 +134,25 @@ export function createServerClient(options:ClientOptions) {
     importWorkspace,
     saveWorkspace:importWorkspace,
     applyWorkspaceChanges:(changes:WorkspaceChanges,expectedSessionId?:string):Promise<ServerSnapshot>=>authenticated(async s=>readServerSnapshot(await send(s,'/workspace/changes','POST',changes)),expectedSessionId),
+    listTeams:(day:string,expectedSessionId?:string):Promise<TeamSummary[]>=>authenticated(async s=>(await send<{teams:TeamSummary[]}>(s,`/teams?day=${encodeURIComponent(day)}`)).teams ?? [],expectedSessionId),
+    listMyTeamTasks:(day:string,expectedSessionId?:string):Promise<MyTeamTaskItem[]>=>authenticated(async s=>(await send<{items:MyTeamTaskItem[]}>(s,`/teams/my-tasks?day=${encodeURIComponent(day)}`)).items ?? [],expectedSessionId),
+    getTeamDetail:(teamId:string,day:string,expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,`/teams/${encodeURIComponent(teamId)}?day=${encodeURIComponent(day)}`),expectedSessionId),
+    createTeam:(input:{name:string;motto?:string;day:string},expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,'/teams','POST',input),expectedSessionId),
+    joinTeam:(input:{inviteCode:string;day:string},expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,'/teams/join','POST',input),expectedSessionId),
+    updateTeam:(teamId:string,input:{name:string;motto:string;day:string},expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,`/teams/${encodeURIComponent(teamId)}`,'PATCH',input),expectedSessionId),
+    rotateTeamInviteCode:(teamId:string,day:string,expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,`/teams/${encodeURIComponent(teamId)}/invite-code`,'POST',{day}),expectedSessionId),
+    leaveTeam:(teamId:string,expectedSessionId?:string):Promise<void>=>authenticated(async s=>{await send(s,`/teams/${encodeURIComponent(teamId)}/leave`,'POST');},expectedSessionId),
+    deleteTeam:(teamId:string,expectedSessionId?:string):Promise<void>=>authenticated(async s=>{await send(s,`/teams/${encodeURIComponent(teamId)}`,'DELETE');},expectedSessionId),
+    removeTeamMember:(teamId:string,userId:string,day:string,expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,`/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(userId)}?day=${encodeURIComponent(day)}`,'DELETE'),expectedSessionId),
+    createTeamHabit:(teamId:string,input:{title:string;note?:string;color?:string;day:string},expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,`/teams/${encodeURIComponent(teamId)}/habits`,'POST',input),expectedSessionId),
+    deleteTeamHabit:(teamId:string,habitId:string,day:string,expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,`/teams/${encodeURIComponent(teamId)}/habits/${encodeURIComponent(habitId)}?day=${encodeURIComponent(day)}`,'DELETE'),expectedSessionId),
+    checkInTeamHabit:(teamId:string,habitId:string,day:string,expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,`/teams/${encodeURIComponent(teamId)}/habits/${encodeURIComponent(habitId)}/checkin`,'POST',{day}),expectedSessionId),
+    echoTeamHabitCheckin:(teamId:string,habitId:string,input:{targetUserId:string;day:string},expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,`/teams/${encodeURIComponent(teamId)}/habits/${encodeURIComponent(habitId)}/echo`,'POST',input),expectedSessionId),
+    createTeamTask:(teamId:string,input:{title:string;note?:string;scheduledOn?:string|null;assignToMe?:boolean;day:string},expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,`/teams/${encodeURIComponent(teamId)}/tasks`,'POST',input),expectedSessionId),
+    updateTeamTask:(teamId:string,taskId:string,input:{title?:string;note?:string;scheduledOn?:string|null;clearScheduledOn?:boolean;claim?:boolean;unclaim?:boolean;status?:'todo'|'done';day:string},expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,`/teams/${encodeURIComponent(teamId)}/tasks/${encodeURIComponent(taskId)}`,'PATCH',input),expectedSessionId),
+    deleteTeamTask:(teamId:string,taskId:string,day:string,expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,`/teams/${encodeURIComponent(teamId)}/tasks/${encodeURIComponent(taskId)}?day=${encodeURIComponent(day)}`,'DELETE'),expectedSessionId),
+    createTeamReward:(teamId:string,input:{title:string;note?:string;targetKind:'habit_checkins'|'tasks_done';habitId?:string|null;targetCount:number;day:string},expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,`/teams/${encodeURIComponent(teamId)}/rewards`,'POST',input),expectedSessionId),
+    redeemTeamReward:(teamId:string,rewardId:string,input:{day:string;note?:string},expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,`/teams/${encodeURIComponent(teamId)}/rewards/${encodeURIComponent(rewardId)}/redeem`,'POST',input),expectedSessionId),
+    deleteTeamReward:(teamId:string,rewardId:string,day:string,expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,`/teams/${encodeURIComponent(teamId)}/rewards/${encodeURIComponent(rewardId)}?day=${encodeURIComponent(day)}`,'DELETE'),expectedSessionId),
   };
 }

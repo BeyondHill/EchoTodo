@@ -24,6 +24,13 @@ final class WorkspaceStore: ObservableObject {
     @Published private(set) var apiBaseURL: String
     @Published private(set) var hasConflict = false
     @Published private(set) var pendingMigration: PendingCloudMigration?
+    @Published private(set) var teams: [TeamSummary] = []
+    @Published private(set) var activeTeam: TeamDetail?
+    @Published private(set) var myTeamTasks: [MyTeamTaskItem] = []
+    @Published private(set) var teamLoading = false
+    @Published private(set) var teamBusy = false
+    @Published var teamError: String?
+    @Published private(set) var teamNotice: String?
 
     private var repository: WorkspaceRepository?
     private let cloudClient: CloudClient
@@ -109,6 +116,7 @@ final class WorkspaceStore: ObservableObject {
                 loadedSessionID = session.id
                 isReady = true
                 loadError = nil
+                Task { await refreshMyTeamTasks() }
             } else {
                 try repo.load()
                 guard loadGeneration == generation, activeSessionID == nil else { return }
@@ -119,6 +127,7 @@ final class WorkspaceStore: ObservableObject {
                 hasConflict = false
                 loadedSessionID = nil
                 syncNotice = nil
+                clearTeams()
                 isReady = true
                 loadError = nil
             }
@@ -222,6 +231,7 @@ final class WorkspaceStore: ObservableObject {
         cloudSnapshot = nil
         pendingMigration = nil
         hasConflict = false
+        clearTeams()
         syncNotice = "已退出登录，恢复为本机工作区。"
         authBusy = false
         await reload()
@@ -350,6 +360,242 @@ final class WorkspaceStore: ObservableObject {
 
     func deleteReward(_ id: String) async throws {
         try await commit(RewardRules.deleting(id, in: workspace))
+    }
+
+    // MARK: - Teams
+
+    private func clearTeams() {
+        teams = []
+        activeTeam = nil
+        myTeamTasks = []
+        teamLoading = false
+        teamBusy = false
+        teamError = nil
+        teamNotice = nil
+    }
+
+    private func syncTeamSummary(_ summary: TeamSummary) {
+        if let idx = teams.firstIndex(where: { $0.id == summary.id }) {
+            teams[idx] = summary
+        } else {
+            teams.append(summary)
+        }
+    }
+
+    func refreshMyTeamTasks() async {
+        guard let sessionID = activeSessionID else {
+            myTeamTasks = []
+            return
+        }
+        do {
+            let items = try await cloudClient.listMyTeamTasks(
+                day: LocalDay.string(),
+                expectedSessionID: sessionID
+            )
+            guard activeSessionID == sessionID else { return }
+            myTeamTasks = items
+        } catch {
+            // Keep TodayView responsive if team endpoint is temporarily unreachable.
+        }
+    }
+
+    func refreshTeams(selectTeamID: String? = nil) async {
+        guard let sessionID = activeSessionID else {
+            clearTeams()
+            return
+        }
+        let today = LocalDay.string()
+        teamLoading = true
+        teamError = nil
+        defer { if activeSessionID == sessionID { teamLoading = false } }
+        do {
+            let list = try await cloudClient.listTeams(day: today, expectedSessionID: sessionID)
+            guard activeSessionID == sessionID else { return }
+            teams = list
+            let targetID = selectTeamID
+                ?? (activeTeam.flatMap { cur in list.contains(where: { $0.id == cur.team.id }) ? cur.team.id : nil })
+                ?? list.first?.id
+            if let targetID {
+                let detail = try await cloudClient.getTeamDetail(teamID: targetID, day: today, expectedSessionID: sessionID)
+                guard activeSessionID == sessionID else { return }
+                activeTeam = detail
+            } else {
+                activeTeam = nil
+            }
+            myTeamTasks = try await cloudClient.listMyTeamTasks(day: today, expectedSessionID: sessionID)
+        } catch {
+            if activeSessionID == sessionID { teamError = error.localizedDescription }
+        }
+    }
+
+    func selectTeam(_ teamID: String) async {
+        guard let sessionID = activeSessionID else { return }
+        teamLoading = true
+        teamError = nil
+        defer { if activeSessionID == sessionID { teamLoading = false } }
+        do {
+            let detail = try await cloudClient.getTeamDetail(
+                teamID: teamID,
+                day: LocalDay.string(),
+                expectedSessionID: sessionID
+            )
+            guard activeSessionID == sessionID else { return }
+            activeTeam = detail
+            syncTeamSummary(detail.team)
+        } catch {
+            if activeSessionID == sessionID { teamError = error.localizedDescription }
+        }
+    }
+
+    private func runTeamMutation(
+        notice: String? = nil,
+        reloadMyTasks: Bool = false,
+        action: (String, String) async throws -> TeamDetail
+    ) async -> Bool {
+        guard let sessionID = activeSessionID, !teamBusy else { return false }
+        let today = LocalDay.string()
+        teamBusy = true
+        teamError = nil
+        teamNotice = nil
+        defer { if activeSessionID == sessionID { teamBusy = false } }
+        do {
+            let detail = try await action(sessionID, today)
+            guard activeSessionID == sessionID else { return false }
+            activeTeam = detail
+            syncTeamSummary(detail.team)
+            if reloadMyTasks {
+                myTeamTasks = try await cloudClient.listMyTeamTasks(day: today, expectedSessionID: sessionID)
+            }
+            teamNotice = notice
+            return true
+        } catch {
+            if activeSessionID == sessionID { teamError = error.localizedDescription }
+            return false
+        }
+    }
+
+    func createTeam(name: String, motto: String) async -> Bool {
+        await runTeamMutation(notice: "小队已创建，快把邀请码发给搭子吧") { sid, day in
+            try await cloudClient.createTeam(name: name, motto: motto, day: day, expectedSessionID: sid)
+        }
+    }
+
+    func joinTeam(inviteCode: String) async -> Bool {
+        await runTeamMutation(notice: "已加入小队", reloadMyTasks: true) { sid, day in
+            try await cloudClient.joinTeam(inviteCode: inviteCode, day: day, expectedSessionID: sid)
+        }
+    }
+
+    func updateTeam(teamID: String, name: String, motto: String) async -> Bool {
+        await runTeamMutation(notice: "小队信息已更新") { sid, day in
+            try await cloudClient.updateTeam(teamID: teamID, name: name, motto: motto, day: day, expectedSessionID: sid)
+        }
+    }
+
+    func rotateTeamInviteCode(teamID: String) async -> Bool {
+        await runTeamMutation(notice: "邀请码已刷新") { sid, day in
+            try await cloudClient.rotateTeamInviteCode(teamID: teamID, day: day, expectedSessionID: sid)
+        }
+    }
+
+    func leaveOrDeleteTeam(teamID: String, isDelete: Bool) async -> Bool {
+        guard let sessionID = activeSessionID, !teamBusy else { return false }
+        let today = LocalDay.string()
+        teamBusy = true
+        teamError = nil
+        teamNotice = nil
+        defer { if activeSessionID == sessionID { teamBusy = false } }
+        do {
+            if isDelete {
+                try await cloudClient.deleteTeam(teamID: teamID, expectedSessionID: sessionID)
+            } else {
+                try await cloudClient.leaveTeam(teamID: teamID, expectedSessionID: sessionID)
+            }
+            guard activeSessionID == sessionID else { return false }
+            teams.removeAll { $0.id == teamID }
+            activeTeam = nil
+            if let nextID = teams.first?.id {
+                activeTeam = try await cloudClient.getTeamDetail(teamID: nextID, day: today, expectedSessionID: sessionID)
+            }
+            myTeamTasks = try await cloudClient.listMyTeamTasks(day: today, expectedSessionID: sessionID)
+            teamNotice = isDelete ? "小队已解散" : "已退出小队"
+            return true
+        } catch {
+            if activeSessionID == sessionID { teamError = error.localizedDescription }
+            return false
+        }
+    }
+
+    func removeTeamMember(teamID: String, userID: String) async -> Bool {
+        await runTeamMutation(notice: "已移除成员") { sid, day in
+            try await cloudClient.removeTeamMember(teamID: teamID, userID: userID, day: day, expectedSessionID: sid)
+        }
+    }
+
+    func createTeamHabit(teamID: String, title: String, note: String, color: HabitColor) async -> Bool {
+        await runTeamMutation(notice: "已添加组队习惯") { sid, day in
+            try await cloudClient.createTeamHabit(teamID: teamID, title: title, note: note, color: color, day: day, expectedSessionID: sid)
+        }
+    }
+
+    func deleteTeamHabit(teamID: String, habitID: String) async -> Bool {
+        await runTeamMutation { sid, day in
+            try await cloudClient.deleteTeamHabit(teamID: teamID, habitID: habitID, day: day, expectedSessionID: sid)
+        }
+    }
+
+    func checkInTeamHabit(teamID: String, habitID: String) async -> Bool {
+        let ok = await runTeamMutation(notice: "今日小队打卡已点亮 ✨") { sid, day in
+            try await cloudClient.checkInTeamHabit(teamID: teamID, habitID: habitID, day: day, expectedSessionID: sid)
+        }
+        if ok { TaskFeedback.completed() }
+        return ok
+    }
+
+    func echoTeamHabitCheckin(teamID: String, habitID: String, targetUserID: String) async -> Bool {
+        await runTeamMutation(notice: "已送出一个温暖回响 ✨") { sid, day in
+            try await cloudClient.echoTeamHabitCheckin(teamID: teamID, habitID: habitID, targetUserID: targetUserID, day: day, expectedSessionID: sid)
+        }
+    }
+
+    func createTeamTask(teamID: String, title: String, scheduledOn: String?, assignToMe: Bool) async -> Bool {
+        await runTeamMutation(notice: "已添加共享任务", reloadMyTasks: assignToMe) { sid, day in
+            try await cloudClient.createTeamTask(teamID: teamID, title: title, scheduledOn: scheduledOn, assignToMe: assignToMe, day: day, expectedSessionID: sid)
+        }
+    }
+
+    func updateTeamTask(teamID: String, taskID: String, claim: Bool = false, unclaim: Bool = false, status: TeamTaskStatus? = nil) async -> Bool {
+        let ok = await runTeamMutation(reloadMyTasks: true) { sid, day in
+            try await cloudClient.updateTeamTask(teamID: teamID, taskID: taskID, claim: claim, unclaim: unclaim, status: status, day: day, expectedSessionID: sid)
+        }
+        if ok && status == .done { TaskFeedback.completed() }
+        return ok
+    }
+
+    func deleteTeamTask(teamID: String, taskID: String) async -> Bool {
+        await runTeamMutation(reloadMyTasks: true) { sid, day in
+            try await cloudClient.deleteTeamTask(teamID: teamID, taskID: taskID, day: day, expectedSessionID: sid)
+        }
+    }
+
+    func createTeamReward(teamID: String, title: String, note: String, targetKind: TeamRewardTargetKind, habitID: String?, targetCount: Int) async -> Bool {
+        await runTeamMutation(notice: "已设定小队共同心愿") { sid, day in
+            try await cloudClient.createTeamReward(teamID: teamID, title: title, note: note, targetKind: targetKind, habitID: habitID, targetCount: targetCount, day: day, expectedSessionID: sid)
+        }
+    }
+
+    func redeemTeamReward(teamID: String, rewardID: String, note: String?) async -> Bool {
+        let ok = await runTeamMutation(notice: "全队心愿已兑现 ✨") { sid, day in
+            try await cloudClient.redeemTeamReward(teamID: teamID, rewardID: rewardID, day: day, note: note, expectedSessionID: sid)
+        }
+        if ok { TaskFeedback.completed() }
+        return ok
+    }
+
+    func deleteTeamReward(teamID: String, rewardID: String) async -> Bool {
+        await runTeamMutation { sid, day in
+            try await cloudClient.deleteTeamReward(teamID: teamID, rewardID: rewardID, day: day, expectedSessionID: sid)
+        }
     }
 
     func checkInHabit(_ habit: TodoHabit, on day: String) {

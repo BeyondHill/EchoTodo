@@ -1,0 +1,758 @@
+import SwiftUI
+import UIKit
+
+private let teamRewardAmber = Color(red: 0.71, green: 0.50, blue: 0.14)
+
+@MainActor
+struct TodayTeamTasksStrip: View {
+    @EnvironmentObject private var store: WorkspaceStore
+
+    var body: some View {
+        if store.isLoggedIn && !store.myTeamTasks.isEmpty {
+            let pendingCount = store.myTeamTasks.filter { !$0.task.isDone }.count
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label("小队待办", systemImage: "person.3")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(NotebookTheme.ink)
+                    Spacer()
+                    Text(pendingCount > 0 ? "\(pendingCount) 件待完成" : "今日已完成")
+                        .font(.caption)
+                        .foregroundStyle(NotebookTheme.pencil)
+                    NavigationLink("进入小队") {
+                        TeamsView()
+                    }
+                    .font(.caption.weight(.semibold))
+                }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(store.myTeamTasks.prefix(6)) { item in
+                            Button {
+                                Task {
+                                    _ = await store.updateTeamTask(
+                                        teamID: item.teamId,
+                                        taskID: item.task.id,
+                                        status: item.task.isDone ? .todo : .done
+                                    )
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: item.task.isDone ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(item.task.isDone ? NotebookTheme.accent : NotebookTheme.pencil)
+                                    Text("\(item.task.title) · \(item.teamName)")
+                                        .font(.caption)
+                                        .strikethrough(item.task.isDone)
+                                        .foregroundStyle(item.task.isDone ? NotebookTheme.pencil : NotebookTheme.ink)
+                                        .lineLimit(1)
+                                }
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 6)
+                                .background(
+                                    item.task.isDone ? NotebookTheme.accent.opacity(0.12) : NotebookTheme.page,
+                                    in: Capsule()
+                                )
+                                .overlay {
+                                    Capsule().stroke(NotebookTheme.line, lineWidth: 1)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(store.teamBusy)
+                        }
+                    }
+                }
+            }
+            .notebookCard()
+        }
+    }
+}
+
+@MainActor
+struct TeamsView: View {
+    private enum TeamSectionTab: String, CaseIterable {
+        case habits = "结伴打卡"
+        case tasks = "一起做"
+        case rewards = "共同心愿"
+        case echoes = "回响动态"
+    }
+
+    @EnvironmentObject private var store: WorkspaceStore
+    @State private var sectionTab: TeamSectionTab = .habits
+    @State private var showingAccount = false
+    @State private var showingCreateTeam = false
+    @State private var editingTeam: TeamSummary?
+    @State private var showingJoinTeam = false
+    @State private var showingCreateHabit = false
+    @State private var showingCreateReward = false
+    @State private var redeemingReward: TeamReward?
+    @State private var quickTaskTitle = ""
+    @State private var quickAssignToMe = true
+    @State private var copiedCode = false
+
+    private var myUserID: String { store.currentUser?.id ?? "" }
+
+    var body: some View {
+        Group {
+            if !store.isLoggedIn {
+                guestBody
+            } else {
+                loggedInBody
+            }
+        }
+        .navigationTitle("小队")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if store.isLoggedIn {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { showingJoinTeam = true } label: {
+                        Image(systemName: "key")
+                    }
+                    .accessibilityLabel("输入邀请码加入")
+                    Button { showingCreateTeam = true } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel("新建小队")
+                }
+            }
+        }
+        .task {
+            if store.isLoggedIn {
+                await store.refreshTeams()
+            }
+        }
+        .sheet(isPresented: $showingAccount) { AccountView() }
+        .sheet(isPresented: $showingCreateTeam) { TeamFormSheet(editing: nil) }
+        .sheet(item: $editingTeam) { team in TeamFormSheet(editing: team) }
+        .sheet(isPresented: $showingJoinTeam) { JoinTeamSheet() }
+        .sheet(isPresented: $showingCreateHabit) {
+            if let teamID = store.activeTeam?.team.id {
+                TeamHabitFormSheet(teamID: teamID)
+            }
+        }
+        .sheet(isPresented: $showingCreateReward) {
+            if let detail = store.activeTeam {
+                TeamRewardFormSheet(detail: detail)
+            }
+        }
+        .sheet(item: $redeemingReward) { reward in
+            if let teamID = store.activeTeam?.team.id {
+                TeamRewardRedeemSheet(teamID: teamID, reward: reward)
+            }
+        }
+    }
+
+    private var guestBody: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "person.3.fill")
+                .font(.system(size: 42))
+                .foregroundStyle(NotebookTheme.accent)
+            Text("小队回响 · 结伴同行")
+                .font(.system(.title3, design: .serif).weight(.semibold))
+            Text("登录后即可用 6 位邀请码创建或加入 2～12 人小队，和朋友一起一键打卡、认领共同任务、攒齐小队心愿。")
+                .font(.subheadline)
+                .foregroundStyle(NotebookTheme.pencil)
+                .multilineTextAlignment(.center)
+            Button("登录云端账号") { showingAccount = true }
+                .buttonStyle(.borderedProminent)
+                .padding(.top, 6)
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(NotebookTheme.page)
+    }
+
+    private var loggedInBody: some View {
+        List {
+            if let err = store.teamError {
+                Section {
+                    Text(err).font(.footnote).foregroundStyle(.red)
+                }
+            }
+            if let notice = store.teamNotice {
+                Section {
+                    Text(notice).font(.footnote).foregroundStyle(NotebookTheme.accent)
+                }
+            }
+
+            if store.teamLoading && store.teams.isEmpty {
+                ProgressView("正在读取小队…")
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(NotebookTheme.page)
+            } else if store.teams.isEmpty {
+                VStack(spacing: 10) {
+                    Text("还没有加入任何小队").font(.headline)
+                    Text("新建一个小队分享 6 位邀请码给搭子，或点击右上角钥匙图标输入邀请码加入。")
+                        .font(.footnote)
+                        .foregroundStyle(NotebookTheme.pencil)
+                        .multilineTextAlignment(.center)
+                    HStack(spacing: 12) {
+                        Button("新建小队") { showingCreateTeam = true }
+                            .buttonStyle(.borderedProminent)
+                        Button("输入邀请码") { showingJoinTeam = true }
+                            .buttonStyle(.bordered)
+                    }
+                    .padding(.top, 4)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 24)
+                .listRowBackground(NotebookTheme.page)
+            } else {
+                Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(store.teams) { item in
+                                let selected = store.activeTeam?.team.id == item.id
+                                Button {
+                                    Task { await store.selectTeam(item.id) }
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Text(item.name)
+                                            .font(.subheadline.weight(selected ? .semibold : .regular))
+                                        Text("\(item.memberCount)人")
+                                            .font(.caption2)
+                                            .foregroundStyle(NotebookTheme.pencil)
+                                    }
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .background(
+                                        selected ? NotebookTheme.accent.opacity(0.16) : NotebookTheme.paper,
+                                        in: Capsule()
+                                    )
+                                    .overlay {
+                                        Capsule().stroke(selected ? NotebookTheme.accent : NotebookTheme.line, lineWidth: 1)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(NotebookTheme.page)
+                }
+
+                if let detail = store.activeTeam {
+                    teamBannerSection(detail)
+                    Section {
+                        Picker("小队板块", selection: $sectionTab) {
+                            ForEach(TeamSectionTab.allCases, id: \.self) { t in
+                                Text(t.rawValue).tag(t)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(NotebookTheme.page)
+                    }
+
+                    switch sectionTab {
+                    case .habits:
+                        habitsSection(detail)
+                    case .tasks:
+                        tasksSection(detail)
+                    case .rewards:
+                        rewardsSection(detail)
+                    case .echoes:
+                        echoesSection(detail)
+                    }
+                }
+            }
+        }
+        .notebookList()
+        .refreshable { await store.refreshTeams() }
+    }
+
+    @ViewBuilder
+    private func teamBannerSection(_ detail: TeamDetail) -> some View {
+        let team = detail.team
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(team.name).font(.headline)
+                            Text(team.isOwner ? "队长" : "队员")
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(NotebookTheme.accent.opacity(0.15), in: Capsule())
+                                .foregroundStyle(NotebookTheme.accent)
+                        }
+                        if !team.motto.isEmpty {
+                            Text(team.motto).font(.caption).foregroundStyle(NotebookTheme.pencil)
+                        }
+                    }
+                    Spacer()
+                    Menu {
+                        if team.isOwner {
+                            Button("编辑小队") { editingTeam = team }
+                            Button("刷新邀请码") {
+                                Task { _ = await store.rotateTeamInviteCode(teamID: team.id) }
+                            }
+                            Button("解散小队", role: .destructive) {
+                                Task { _ = await store.leaveOrDeleteTeam(teamID: team.id, isDelete: true) }
+                            }
+                        } else {
+                            Button("退出小队", role: .destructive) {
+                                Task { _ = await store.leaveOrDeleteTeam(teamID: team.id, isDelete: false) }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(.title3)
+                            .foregroundStyle(NotebookTheme.pencil)
+                    }
+                }
+
+                Button {
+                    UIPasteboard.general.string = team.inviteCode
+                    copiedCode = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "doc.on.doc")
+                        Text("邀请码 \(team.inviteCode) · \(copiedCode ? "已复制" : "点击复制")")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(NotebookTheme.page, in: RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(detail.members) { m in
+                            HStack(spacing: 4) {
+                                Image(systemName: m.isOwner ? "star.fill" : "person")
+                                    .font(.caption2)
+                                    .foregroundStyle(m.isOwner ? teamRewardAmber : NotebookTheme.pencil)
+                                Text(m.displayName).font(.caption)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(NotebookTheme.page, in: Capsule())
+                        }
+                    }
+                }
+            }
+            .notebookCard()
+            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+            .listRowSeparator(.hidden)
+            .listRowBackground(NotebookTheme.page)
+        }
+    }
+
+    @ViewBuilder
+    private func habitsSection(_ detail: TeamDetail) -> some View {
+        Section {
+            Button { showingCreateHabit = true } label: {
+                Label("新建组队习惯", systemImage: "plus.circle")
+            }
+            if detail.habits.isEmpty {
+                Text("还没有组队习惯。新建一个和搭子每天一起点亮吧。")
+                    .font(.footnote)
+                    .foregroundStyle(NotebookTheme.pencil)
+            } else {
+                ForEach(detail.habits) { habit in
+                    let accent = habit.color.swiftUIColor
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Circle().fill(accent).frame(width: 9, height: 9)
+                            Text(habit.title).font(.headline)
+                            Spacer()
+                            if habit.myCheckedToday {
+                                Text("✓ 今日已打卡")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(accent)
+                            } else {
+                                Button("一键打卡") {
+                                    Task { _ = await store.checkInTeamHabit(teamID: detail.team.id, habitID: habit.id) }
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(accent)
+                                .controlSize(.small)
+                                .disabled(store.teamBusy)
+                            }
+                        }
+                        Text("今日点亮 \(habit.todayCheckins.count)/\(detail.team.memberCount) 人 · 小队累计 \(habit.totalCheckins) 人次")
+                            .font(.caption)
+                            .foregroundStyle(NotebookTheme.pencil)
+                        if !habit.todayCheckins.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(habit.todayCheckins) { c in
+                                        let isMe = c.userId == myUserID
+                                        HStack(spacing: 6) {
+                                            Text("✓ \(c.displayName)").font(.caption)
+                                            if !isMe {
+                                                Button(c.echoedByMe ? "✨ \(c.echoCount)" : "✨ 回响") {
+                                                    Task {
+                                                        _ = await store.echoTeamHabitCheckin(
+                                                            teamID: detail.team.id,
+                                                            habitID: habit.id,
+                                                            targetUserID: c.userId
+                                                        )
+                                                    }
+                                                }
+                                                .font(.caption2.weight(.semibold))
+                                                .foregroundStyle(c.echoedByMe ? teamRewardAmber : accent)
+                                                .disabled(c.echoedByMe || store.teamBusy)
+                                            }
+                                        }
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 4)
+                                        .background(accent.opacity(0.1), in: Capsule())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+        } header: {
+            NotebookHeading(title: "今日 \(detail.team.checkedInTodayCount)/\(detail.team.memberCount) 人点亮")
+        }
+    }
+
+    @ViewBuilder
+    private func tasksSection(_ detail: TeamDetail) -> some View {
+        Section {
+            HStack {
+                TextField("添加小队共享任务…", text: $quickTaskTitle)
+                Button("添加") {
+                    let title = quickTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !title.isEmpty else { return }
+                    Task {
+                        let ok = await store.createTeamTask(
+                            teamID: detail.team.id,
+                            title: title,
+                            scheduledOn: LocalDay.string(),
+                            assignToMe: quickAssignToMe
+                        )
+                        if ok { quickTaskTitle = "" }
+                    }
+                }
+                .disabled(store.teamBusy || quickTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            Toggle("默认由我认领（联动到今天页）", isOn: $quickAssignToMe)
+                .font(.caption)
+        }
+
+        Section {
+            if detail.tasks.isEmpty {
+                Text("还没有共享任务。")
+                    .font(.footnote)
+                    .foregroundStyle(NotebookTheme.pencil)
+            } else {
+                ForEach(detail.tasks) { task in
+                    let mine = task.assigneeUserId == myUserID
+                    HStack(spacing: 10) {
+                        Button {
+                            Task {
+                                _ = await store.updateTeamTask(
+                                    teamID: detail.team.id,
+                                    taskID: task.id,
+                                    status: task.isDone ? .todo : .done
+                                )
+                            }
+                        } label: {
+                            Image(systemName: task.isDone ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(task.isDone ? NotebookTheme.accent : NotebookTheme.pencil)
+                        }
+                        .buttonStyle(.plain)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(task.title)
+                                .strikethrough(task.isDone)
+                                .foregroundStyle(task.isDone ? NotebookTheme.pencil : NotebookTheme.ink)
+                            if let assignee = task.assigneeName {
+                                Text("认领：\(assignee)")
+                                    .font(.caption2)
+                                    .foregroundStyle(NotebookTheme.pencil)
+                            }
+                        }
+                        Spacer()
+                        if !task.isDone {
+                            Button(mine ? "取消认领" : "我来认领") {
+                                Task {
+                                    _ = await store.updateTeamTask(
+                                        teamID: detail.team.id,
+                                        taskID: task.id,
+                                        claim: !mine,
+                                        unclaim: mine
+                                    )
+                                }
+                            }
+                            .font(.caption)
+                            .buttonStyle(.plain)
+                            .foregroundStyle(NotebookTheme.accent)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func rewardsSection(_ detail: TeamDetail) -> some View {
+        Section {
+            Button { showingCreateReward = true } label: {
+                Label("设定小队共同心愿", systemImage: "gift")
+                    .foregroundStyle(teamRewardAmber)
+            }
+            if detail.rewards.isEmpty {
+                Text("还没有小队共同心愿。")
+                    .font(.footnote)
+                    .foregroundStyle(NotebookTheme.pencil)
+            } else {
+                ForEach(detail.rewards) { reward in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(reward.title).font(.headline)
+                            Spacer()
+                            if reward.isRedeemed {
+                                Text("已兑现 · \(reward.redeemedOn ?? "")")
+                                    .font(.caption2)
+                                    .foregroundStyle(HabitColor.sage.swiftUIColor)
+                            } else if reward.unlocked {
+                                Button("✨ 兑现") { redeemingReward = reward }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(teamRewardAmber)
+                                    .controlSize(.small)
+                            }
+                        }
+                        Text("\(reward.targetKind.label)：\(reward.currentCount) / \(reward.targetCount)")
+                            .font(.caption)
+                            .foregroundStyle(NotebookTheme.pencil)
+                        if !reward.isRedeemed {
+                            ProgressView(value: reward.ratio).tint(teamRewardAmber)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func echoesSection(_ detail: TeamDetail) -> some View {
+        Section {
+            if detail.echoes.isEmpty {
+                Text("小队还没有动态。").font(.footnote).foregroundStyle(NotebookTheme.pencil)
+            } else {
+                ForEach(detail.echoes) { event in
+                    HStack(spacing: 8) {
+                        Text(event.actorName).font(.subheadline.weight(.semibold))
+                        Text(event.message).font(.subheadline).foregroundStyle(NotebookTheme.pencil)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@MainActor
+private struct TeamFormSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    let editing: TeamSummary?
+    @State private var name: String
+    @State private var motto: String
+
+    init(editing: TeamSummary?) {
+        self.editing = editing
+        _name = State(initialValue: editing?.name ?? "")
+        _motto = State(initialValue: editing?.motto ?? "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("小队名称（例如：早起小分队）", text: $name)
+                TextField("小队口号（可选）", text: $motto, axis: .vertical).lineLimit(2...4)
+            }
+            .navigationTitle(editing == nil ? "新建小队" : "编辑小队")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        Task {
+                            let ok = if let editing {
+                                await store.updateTeam(teamID: editing.id, name: name, motto: motto)
+                            } else {
+                                await store.createTeam(name: name, motto: motto)
+                            }
+                            if ok { dismiss() }
+                        }
+                    }
+                    .disabled(store.teamBusy || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+    }
+}
+
+@MainActor
+private struct JoinTeamSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var inviteCode = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("输入 6 位小队邀请码", text: $inviteCode)
+                    .textInputAutocapitalization(.characters)
+            }
+            .navigationTitle("加入小队")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("加入") {
+                        Task {
+                            if await store.joinTeam(inviteCode: inviteCode) { dismiss() }
+                        }
+                    }
+                    .disabled(store.teamBusy || inviteCode.trimmingCharacters(in: .whitespacesAndNewlines).count < 6)
+                }
+            }
+        }
+    }
+}
+
+@MainActor
+private struct TeamHabitFormSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    let teamID: String
+    @State private var title = ""
+    @State private var note = ""
+    @State private var color: HabitColor = .sage
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("习惯名称", text: $title)
+                TextField("说明（可选）", text: $note)
+                Picker("色标", selection: $color) {
+                    ForEach(HabitColor.allCases, id: \.self) { c in
+                        Text(c.label).tag(c)
+                    }
+                }
+            }
+            .navigationTitle("新建组队习惯")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("添加") {
+                        Task {
+                            if await store.createTeamHabit(teamID: teamID, title: title, note: note, color: color) {
+                                dismiss()
+                            }
+                        }
+                    }
+                    .disabled(store.teamBusy || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+    }
+}
+
+@MainActor
+private struct TeamRewardFormSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    let detail: TeamDetail
+    @State private var kind: TeamRewardTargetKind = .habitCheckins
+    @State private var habitID = ""
+    @State private var targetCount = 20
+    @State private var title = ""
+    @State private var note = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Picker("达成方式", selection: $kind) {
+                    ForEach(TeamRewardTargetKind.allCases, id: \.self) { k in
+                        Text(k.label).tag(k)
+                    }
+                }
+                if kind == .habitCheckins && !detail.habits.isEmpty {
+                    Picker("统计范围", selection: $habitID) {
+                        Text("全队全部习惯").tag("")
+                        ForEach(detail.habits) { h in
+                            Text(h.title).tag(h.id)
+                        }
+                    }
+                }
+                Stepper("目标数值：\(targetCount)", value: $targetCount, in: 1...10000)
+                TextField("达成后一起兑现什么心愿？", text: $title)
+                TextField("备注（可选）", text: $note)
+            }
+            .navigationTitle("设定小队心愿")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        Task {
+                            let ok = await store.createTeamReward(
+                                teamID: detail.team.id,
+                                title: title,
+                                note: note,
+                                targetKind: kind,
+                                habitID: kind == .habitCheckins && !habitID.isEmpty ? habitID : nil,
+                                targetCount: targetCount
+                            )
+                            if ok { dismiss() }
+                        }
+                    }
+                    .disabled(store.teamBusy || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+    }
+}
+
+@MainActor
+private struct TeamRewardRedeemSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    let teamID: String
+    let reward: TeamReward
+    @State private var note: String
+
+    init(teamID: String, reward: TeamReward) {
+        self.teamID = teamID
+        self.reward = reward
+        _note = State(initialValue: reward.note)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section { Text(reward.title).font(.headline) }
+                Section("全队兑现感言（可选）") {
+                    TextField("记录这份属于大家的回响", text: $note, axis: .vertical).lineLimit(3...6)
+                }
+            }
+            .navigationTitle("✨ 兑现小队心愿")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("稍后再兑") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("确认兑现") {
+                        Task {
+                            if await store.redeemTeamReward(teamID: teamID, rewardID: reward.id, note: note) {
+                                dismiss()
+                            }
+                        }
+                    }
+                    .disabled(store.teamBusy)
+                }
+            }
+        }
+    }
+}

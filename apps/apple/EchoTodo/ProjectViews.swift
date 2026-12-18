@@ -33,6 +33,13 @@ struct ProjectsView: View {
             .navigationTitle("项目")
             .navigationDestination(for: String.self) { ProjectDetailView(projectID: $0) }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink {
+                        TeamsView()
+                    } label: {
+                        Label("小队", systemImage: "person.3")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { editingProject = TodoProject(title: "") } label: { Image(systemName: "plus") }
                         .accessibilityLabel("新建项目")

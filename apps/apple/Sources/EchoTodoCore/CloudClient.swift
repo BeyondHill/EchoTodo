@@ -231,6 +231,301 @@ actor CloudClient {
         return snapshot
     }
 
+    // MARK: - Teams API
+
+    func listTeams(day: String, expectedSessionID: String? = nil) async throws -> [TeamSummary] {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedDay = day.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? day
+        let payload: TeamListPayload? = try await send(
+            session: active,
+            path: "/teams?day=\(encodedDay)",
+            method: "GET",
+            body: Optional<EmptyBody>.none
+        )
+        return payload?.teams ?? []
+    }
+
+    func listMyTeamTasks(day: String, expectedSessionID: String? = nil) async throws -> [MyTeamTaskItem] {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedDay = day.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? day
+        let payload: MyTeamTasksPayload? = try await send(
+            session: active,
+            path: "/teams/my-tasks?day=\(encodedDay)",
+            method: "GET",
+            body: Optional<EmptyBody>.none
+        )
+        return payload?.items ?? []
+    }
+
+    func getTeamDetail(teamID: String, day: String, expectedSessionID: String? = nil) async throws -> TeamDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
+        let encodedDay = day.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? day
+        guard let detail: TeamDetail = try await send(
+            session: active,
+            path: "/teams/\(encodedID)?day=\(encodedDay)",
+            method: "GET",
+            body: Optional<EmptyBody>.none
+        ) else {
+            throw CloudAPIError(status: 500, message: "小队详情响应无效。")
+        }
+        return detail
+    }
+
+    func createTeam(name: String, motto: String, day: String, expectedSessionID: String? = nil) async throws -> TeamDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        guard let detail: TeamDetail = try await send(
+            session: active,
+            path: "/teams",
+            method: "POST",
+            body: TeamCreateBody(name: name, motto: motto, day: day)
+        ) else {
+            throw CloudAPIError(status: 500, message: "创建小队响应无效。")
+        }
+        return detail
+    }
+
+    func joinTeam(inviteCode: String, day: String, expectedSessionID: String? = nil) async throws -> TeamDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        guard let detail: TeamDetail = try await send(
+            session: active,
+            path: "/teams/join",
+            method: "POST",
+            body: TeamJoinBody(inviteCode: inviteCode, day: day)
+        ) else {
+            throw CloudAPIError(status: 500, message: "加入小队响应无效。")
+        }
+        return detail
+    }
+
+    func updateTeam(teamID: String, name: String, motto: String, day: String, expectedSessionID: String? = nil) async throws -> TeamDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
+        guard let detail: TeamDetail = try await send(
+            session: active,
+            path: "/teams/\(encodedID)",
+            method: "PATCH",
+            body: TeamCreateBody(name: name, motto: motto, day: day)
+        ) else {
+            throw CloudAPIError(status: 500, message: "更新小队响应无效。")
+        }
+        return detail
+    }
+
+    func rotateTeamInviteCode(teamID: String, day: String, expectedSessionID: String? = nil) async throws -> TeamDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
+        guard let detail: TeamDetail = try await send(
+            session: active,
+            path: "/teams/\(encodedID)/invite-code",
+            method: "POST",
+            body: TeamDayBody(day: day)
+        ) else {
+            throw CloudAPIError(status: 500, message: "刷新邀请码响应无效。")
+        }
+        return detail
+    }
+
+    func leaveTeam(teamID: String, expectedSessionID: String? = nil) async throws {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
+        let _: EmptyData? = try await send(
+            session: active,
+            path: "/teams/\(encodedID)/leave",
+            method: "POST",
+            body: Optional<EmptyBody>.none
+        )
+    }
+
+    func deleteTeam(teamID: String, expectedSessionID: String? = nil) async throws {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
+        let _: EmptyData? = try await send(
+            session: active,
+            path: "/teams/\(encodedID)",
+            method: "DELETE",
+            body: Optional<EmptyBody>.none
+        )
+    }
+
+    func removeTeamMember(teamID: String, userID: String, day: String, expectedSessionID: String? = nil) async throws -> TeamDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
+        let encodedUID = userID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? userID
+        let encodedDay = day.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? day
+        guard let detail: TeamDetail = try await send(
+            session: active,
+            path: "/teams/\(encodedID)/members/\(encodedUID)?day=\(encodedDay)",
+            method: "DELETE",
+            body: Optional<EmptyBody>.none
+        ) else {
+            throw CloudAPIError(status: 500, message: "移除成员响应无效。")
+        }
+        return detail
+    }
+
+    func createTeamHabit(teamID: String, title: String, note: String, color: HabitColor, day: String, expectedSessionID: String? = nil) async throws -> TeamDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
+        guard let detail: TeamDetail = try await send(
+            session: active,
+            path: "/teams/\(encodedID)/habits",
+            method: "POST",
+            body: TeamHabitCreateBody(title: title, note: note, color: color.rawValue, day: day)
+        ) else {
+            throw CloudAPIError(status: 500, message: "创建组队习惯响应无效。")
+        }
+        return detail
+    }
+
+    func deleteTeamHabit(teamID: String, habitID: String, day: String, expectedSessionID: String? = nil) async throws -> TeamDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
+        let encodedHID = habitID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? habitID
+        let encodedDay = day.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? day
+        guard let detail: TeamDetail = try await send(
+            session: active,
+            path: "/teams/\(encodedID)/habits/\(encodedHID)?day=\(encodedDay)",
+            method: "DELETE",
+            body: Optional<EmptyBody>.none
+        ) else {
+            throw CloudAPIError(status: 500, message: "删除组队习惯响应无效。")
+        }
+        return detail
+    }
+
+    func checkInTeamHabit(teamID: String, habitID: String, day: String, expectedSessionID: String? = nil) async throws -> TeamDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
+        let encodedHID = habitID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? habitID
+        guard let detail: TeamDetail = try await send(
+            session: active,
+            path: "/teams/\(encodedID)/habits/\(encodedHID)/checkin",
+            method: "POST",
+            body: TeamDayBody(day: day)
+        ) else {
+            throw CloudAPIError(status: 500, message: "小队打卡响应无效。")
+        }
+        return detail
+    }
+
+    func echoTeamHabitCheckin(teamID: String, habitID: String, targetUserID: String, day: String, expectedSessionID: String? = nil) async throws -> TeamDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
+        let encodedHID = habitID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? habitID
+        guard let detail: TeamDetail = try await send(
+            session: active,
+            path: "/teams/\(encodedID)/habits/\(encodedHID)/echo",
+            method: "POST",
+            body: TeamEchoBody(targetUserId: targetUserID, day: day)
+        ) else {
+            throw CloudAPIError(status: 500, message: "送出回响响应无效。")
+        }
+        return detail
+    }
+
+    func createTeamTask(teamID: String, title: String, note: String = "", scheduledOn: String? = nil, assignToMe: Bool = false, day: String, expectedSessionID: String? = nil) async throws -> TeamDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
+        guard let detail: TeamDetail = try await send(
+            session: active,
+            path: "/teams/\(encodedID)/tasks",
+            method: "POST",
+            body: TeamTaskCreateBody(title: title, note: note, scheduledOn: scheduledOn, assignToMe: assignToMe, day: day)
+        ) else {
+            throw CloudAPIError(status: 500, message: "创建小队任务响应无效。")
+        }
+        return detail
+    }
+
+    func updateTeamTask(teamID: String, taskID: String, claim: Bool = false, unclaim: Bool = false, status: TeamTaskStatus? = nil, day: String, expectedSessionID: String? = nil) async throws -> TeamDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
+        let encodedTID = taskID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? taskID
+        guard let detail: TeamDetail = try await send(
+            session: active,
+            path: "/teams/\(encodedID)/tasks/\(encodedTID)",
+            method: "PATCH",
+            body: TeamTaskUpdateBody(
+                claim: claim ? true : nil,
+                unclaim: unclaim ? true : nil,
+                status: status?.rawValue,
+                day: day
+            )
+        ) else {
+            throw CloudAPIError(status: 500, message: "更新小队任务响应无效。")
+        }
+        return detail
+    }
+
+    func deleteTeamTask(teamID: String, taskID: String, day: String, expectedSessionID: String? = nil) async throws -> TeamDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
+        let encodedTID = taskID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? taskID
+        let encodedDay = day.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? day
+        guard let detail: TeamDetail = try await send(
+            session: active,
+            path: "/teams/\(encodedID)/tasks/\(encodedTID)?day=\(encodedDay)",
+            method: "DELETE",
+            body: Optional<EmptyBody>.none
+        ) else {
+            throw CloudAPIError(status: 500, message: "删除小队任务响应无效。")
+        }
+        return detail
+    }
+
+    func createTeamReward(teamID: String, title: String, note: String = "", targetKind: TeamRewardTargetKind, habitID: String? = nil, targetCount: Int, day: String, expectedSessionID: String? = nil) async throws -> TeamDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
+        guard let detail: TeamDetail = try await send(
+            session: active,
+            path: "/teams/\(encodedID)/rewards",
+            method: "POST",
+            body: TeamRewardCreateBody(
+                title: title,
+                note: note,
+                targetKind: targetKind.rawValue,
+                habitId: habitID,
+                targetCount: targetCount,
+                day: day
+            )
+        ) else {
+            throw CloudAPIError(status: 500, message: "设定小队心愿响应无效。")
+        }
+        return detail
+    }
+
+    func redeemTeamReward(teamID: String, rewardID: String, day: String, note: String? = nil, expectedSessionID: String? = nil) async throws -> TeamDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
+        let encodedRID = rewardID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? rewardID
+        guard let detail: TeamDetail = try await send(
+            session: active,
+            path: "/teams/\(encodedID)/rewards/\(encodedRID)/redeem",
+            method: "POST",
+            body: TeamRewardRedeemBody(day: day, note: note)
+        ) else {
+            throw CloudAPIError(status: 500, message: "兑现小队心愿响应无效。")
+        }
+        return detail
+    }
+
+    func deleteTeamReward(teamID: String, rewardID: String, day: String, expectedSessionID: String? = nil) async throws -> TeamDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
+        let encodedRID = rewardID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? rewardID
+        let encodedDay = day.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? day
+        guard let detail: TeamDetail = try await send(
+            session: active,
+            path: "/teams/\(encodedID)/rewards/\(encodedRID)?day=\(encodedDay)",
+            method: "DELETE",
+            body: Optional<EmptyBody>.none
+        ) else {
+            throw CloudAPIError(status: 500, message: "删除小队心愿响应无效。")
+        }
+        return detail
+    }
+
     private func requireSession(expectedSessionID: String?) throws -> CloudSession {
         guard let current = currentSession() else {
             throw CloudAPIError(status: 401, message: "请先登录账号。")
@@ -367,20 +662,17 @@ actor CloudClient {
         }
         let ok = (200..<300).contains(response.statusCode)
         if !ok || envelope.code != 0 {
+            let serverMessage = (envelope.message?.isEmpty == false) ? envelope.message : nil
             let conflictMessage = path == "/auth/register"
                 ? "用户名已被使用，请换一个用户名，或切换到登录。"
-                : "云端已有更新，请重新查看云端版本并核对后操作；没有自动覆盖。"
+                : (path.hasPrefix("/teams") ? (serverMessage ?? "小队状态已更新，请刷新后再试。") : "云端已有更新，请重新查看云端版本并核对后操作；没有自动覆盖。")
             let baseMessage: String
             switch response.statusCode {
             case 409: baseMessage = conflictMessage
             case 401: baseMessage = "登录已失效，请重新登录。"
             case 429: baseMessage = "操作过于频繁，请稍后再试。"
             default:
-                if let msg = envelope.message, !msg.isEmpty {
-                    baseMessage = msg
-                } else {
-                    baseMessage = "服务端操作失败。"
-                }
+                baseMessage = serverMessage ?? "服务端操作失败。"
             }
             let fields = (envelope.details ?? []).map(\.field).joined(separator: "、")
             let fullMessage = fields.isEmpty ? baseMessage : "\(baseMessage)（\(fields)）"
@@ -391,3 +683,59 @@ actor CloudClient {
 }
 
 private struct EmptyBody: Encodable {}
+
+private struct TeamCreateBody: Encodable {
+    let name: String
+    let motto: String
+    let day: String
+}
+
+private struct TeamJoinBody: Encodable {
+    let inviteCode: String
+    let day: String
+}
+
+private struct TeamDayBody: Encodable {
+    let day: String
+}
+
+private struct TeamHabitCreateBody: Encodable {
+    let title: String
+    let note: String
+    let color: String
+    let day: String
+}
+
+private struct TeamEchoBody: Encodable {
+    let targetUserId: String
+    let day: String
+}
+
+private struct TeamTaskCreateBody: Encodable {
+    let title: String
+    let note: String
+    let scheduledOn: String?
+    let assignToMe: Bool
+    let day: String
+}
+
+private struct TeamTaskUpdateBody: Encodable {
+    let claim: Bool?
+    let unclaim: Bool?
+    let status: String?
+    let day: String
+}
+
+private struct TeamRewardCreateBody: Encodable {
+    let title: String
+    let note: String
+    let targetKind: String
+    let habitId: String?
+    let targetCount: Int
+    let day: String
+}
+
+private struct TeamRewardRedeemBody: Encodable {
+    let day: String
+    let note: String?
+}

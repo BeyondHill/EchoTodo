@@ -211,6 +211,13 @@ struct HabitsView: View {
             .notebookList()
             .navigationTitle("打卡")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink {
+                        TeamsView()
+                    } label: {
+                        Label("小队", systemImage: "person.3")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         if tab == .habits {

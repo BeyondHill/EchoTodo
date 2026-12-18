@@ -20,10 +20,13 @@ import { calendarWeek, quickDate, resolveSelectedDay } from '../domain/dates.ts'
 import TaskForm from '../components/TaskForm.vue';
 import TaskList from '../components/TaskList.vue';
 import TodayHabitsStrip from '../components/TodayHabitsStrip.vue';
+import TodayTeamTasksStrip from '../components/TodayTeamTasksStrip.vue';
 import RewardBanner from '../components/RewardBanner.vue';
 import RewardDialog from '../components/RewardDialog.vue';
 import RedeemRewardDialog from '../components/RedeemRewardDialog.vue';
 import ProjectPanel from '../components/ProjectPanel.vue';
+import { useTeams } from '../state/useTeams.ts';
+import type { MyTeamTaskItem } from '../domain/teams.ts';
 import DailyOverview from '../components/DailyOverview.vue';
 import MonthCalendar from '../components/MonthCalendar.vue';
 import TaskQuadrants from '../components/TaskQuadrants.vue';
@@ -34,6 +37,7 @@ import AccountPanel from '../components/AccountPanel.vue';
 const route = useRoute();
 const router = useRouter();
 const store = useWorkspace();
+const teamsStore = useTeams();
 const {mode,choose,temporary,scene,chooseScene,previewing}=useTheme();
 const modeOptions=[{value:'system',label:'跟随系统'},{value:'light',label:'浅色'},{value:'dark',label:'深色'}] as const;
 const now = ref(new Date());
@@ -148,6 +152,9 @@ async function toggle(task:Task) {
 async function checkInTodayHabit(habit:Habit) {
   try {await store.mutate(s=>checkInHabit(s,habit.id,today.value,today.value));} catch { /* store retains visible error */ }
 }
+async function toggleMyTeamTask(item:MyTeamTaskItem) {
+  await teamsStore.updateTask(item.teamId,item.task.id,{status:item.task.status==='done'?'todo':'done'},today.value);
+}
 async function schedule(task:Task,offset:0|1) {
   try {
     await store.mutate(s=>scheduleTask(s,task.id,quickDate(offset)!));
@@ -221,6 +228,7 @@ async function projectSaved(id:string) {projectForm.value=false; await router.pu
       <RouterLink to="/inbox"><UiIcon name="inbox"/>待安排 {{inboxCount || ''}}</RouterLink>
       <RouterLink to="/done"><UiIcon name="done"/>已完成</RouterLink>
       <RouterLink to="/habits"><UiIcon name="done"/>打卡</RouterLink>
+      <RouterLink to="/teams"><UiIcon name="team"/>小队</RouterLink>
       <RouterLink to="/review"><UiIcon name="review"/>每日回顾</RouterLink>
     </nav>
     <AccountPanel/>
@@ -275,6 +283,12 @@ async function projectSaved(id:string) {projectForm.value=false; await router.pu
       :day="today"
       :saving="store.saving"
       @checkin="checkInTodayHabit"
+    />
+    <TodayTeamTasksStrip
+      v-if="view==='today' && isToday"
+      :items="teamsStore.myTasks"
+      :busy="teamsStore.busy"
+      @toggle="toggleMyTeamTask"
     />
     <section v-if="view==='all'" class="overview-filters" aria-label="全部任务筛选">
       <div class="overview-filter-fields">

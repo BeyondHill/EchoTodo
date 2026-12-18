@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import '../domain/cloud_sync.dart';
 import '../domain/models.dart';
+import '../domain/teams.dart';
 import 'session_storage.dart';
 
 class CloudHttpResponse {
@@ -130,8 +131,14 @@ class CloudClient {
     }
     final ok = response.statusCode >= 200 && response.statusCode < 300;
     if (!ok || envelope['code'] != 0) {
+      final serverMessage =
+          envelope['message'] is String && (envelope['message'] as String).isNotEmpty
+          ? envelope['message'] as String
+          : null;
       final conflictMessage = path == '/auth/register'
           ? '用户名已被使用，请换一个用户名，或切换到登录'
+          : path.startsWith('/teams') && serverMessage != null
+          ? serverMessage
           : '云端已有更新，请重新查看云端版本并核对后操作；没有自动覆盖';
       final message = response.statusCode == 409
           ? conflictMessage
@@ -139,10 +146,7 @@ class CloudClient {
           ? '登录已失效，请重新登录'
           : response.statusCode == 429
           ? '操作过于频繁，请稍后再试'
-          : (envelope['message'] is String &&
-                    (envelope['message'] as String).isNotEmpty
-                ? envelope['message'] as String
-                : '服务端操作失败');
+          : (serverMessage ?? '服务端操作失败');
       final details = envelope['details'];
       final fields = details is List
           ? details
@@ -352,6 +356,356 @@ class CloudClient {
         '/workspace/changes',
         method: 'POST',
         body: changes.toJson(),
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  // ---- Teams API ----
+
+  Future<List<TeamSummary>> listTeams(
+    String day, {
+    String? expectedSessionId,
+  }) => _authenticated((s) async {
+    final data = await _send(s, '/teams?day=${Uri.encodeQueryComponent(day)}');
+    if (data is! Map<String, dynamic> || data['teams'] is! List) {
+      return const [];
+    }
+    return (data['teams'] as List).map(TeamSummary.fromJson).toList();
+  }, expectedSessionId: expectedSessionId);
+
+  Future<List<MyTeamTaskItem>> listMyTeamTasks(
+    String day, {
+    String? expectedSessionId,
+  }) => _authenticated((s) async {
+    final data = await _send(
+      s,
+      '/teams/my-tasks?day=${Uri.encodeQueryComponent(day)}',
+    );
+    if (data is! Map<String, dynamic> || data['items'] is! List) {
+      return const [];
+    }
+    return (data['items'] as List).map(MyTeamTaskItem.fromJson).toList();
+  }, expectedSessionId: expectedSessionId);
+
+  Future<TeamDetail> getTeamDetail(
+    String teamId,
+    String day, {
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => TeamDetail.fromJson(
+      await _send(
+        s,
+        '/teams/${Uri.encodeComponent(teamId)}?day=${Uri.encodeQueryComponent(day)}',
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<TeamDetail> createTeam({
+    required String name,
+    String motto = '',
+    required String day,
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => TeamDetail.fromJson(
+      await _send(
+        s,
+        '/teams',
+        method: 'POST',
+        body: {'name': name, 'motto': motto, 'day': day},
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<TeamDetail> joinTeam({
+    required String inviteCode,
+    required String day,
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => TeamDetail.fromJson(
+      await _send(
+        s,
+        '/teams/join',
+        method: 'POST',
+        body: {'inviteCode': inviteCode, 'day': day},
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<TeamDetail> updateTeam(
+    String teamId, {
+    required String name,
+    required String motto,
+    required String day,
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => TeamDetail.fromJson(
+      await _send(
+        s,
+        '/teams/${Uri.encodeComponent(teamId)}',
+        method: 'PATCH',
+        body: {'name': name, 'motto': motto, 'day': day},
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<TeamDetail> rotateTeamInviteCode(
+    String teamId,
+    String day, {
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => TeamDetail.fromJson(
+      await _send(
+        s,
+        '/teams/${Uri.encodeComponent(teamId)}/invite-code',
+        method: 'POST',
+        body: {'day': day},
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<void> leaveTeam(String teamId, {String? expectedSessionId}) =>
+      _authenticated((s) async {
+        await _send(
+          s,
+          '/teams/${Uri.encodeComponent(teamId)}/leave',
+          method: 'POST',
+        );
+      }, expectedSessionId: expectedSessionId);
+
+  Future<void> deleteTeam(String teamId, {String? expectedSessionId}) =>
+      _authenticated((s) async {
+        await _send(
+          s,
+          '/teams/${Uri.encodeComponent(teamId)}',
+          method: 'DELETE',
+        );
+      }, expectedSessionId: expectedSessionId);
+
+  Future<TeamDetail> removeTeamMember(
+    String teamId,
+    String userId,
+    String day, {
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => TeamDetail.fromJson(
+      await _send(
+        s,
+        '/teams/${Uri.encodeComponent(teamId)}/members/${Uri.encodeComponent(userId)}?day=${Uri.encodeQueryComponent(day)}',
+        method: 'DELETE',
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<TeamDetail> createTeamHabit(
+    String teamId, {
+    required String title,
+    String note = '',
+    String color = 'ocean',
+    required String day,
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => TeamDetail.fromJson(
+      await _send(
+        s,
+        '/teams/${Uri.encodeComponent(teamId)}/habits',
+        method: 'POST',
+        body: {'title': title, 'note': note, 'color': color, 'day': day},
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<TeamDetail> deleteTeamHabit(
+    String teamId,
+    String habitId,
+    String day, {
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => TeamDetail.fromJson(
+      await _send(
+        s,
+        '/teams/${Uri.encodeComponent(teamId)}/habits/${Uri.encodeComponent(habitId)}?day=${Uri.encodeQueryComponent(day)}',
+        method: 'DELETE',
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<TeamDetail> checkInTeamHabit(
+    String teamId,
+    String habitId,
+    String day, {
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => TeamDetail.fromJson(
+      await _send(
+        s,
+        '/teams/${Uri.encodeComponent(teamId)}/habits/${Uri.encodeComponent(habitId)}/checkin',
+        method: 'POST',
+        body: {'day': day},
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<TeamDetail> echoTeamHabitCheckin(
+    String teamId,
+    String habitId, {
+    required String targetUserId,
+    required String day,
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => TeamDetail.fromJson(
+      await _send(
+        s,
+        '/teams/${Uri.encodeComponent(teamId)}/habits/${Uri.encodeComponent(habitId)}/echo',
+        method: 'POST',
+        body: {'targetUserId': targetUserId, 'day': day},
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<TeamDetail> createTeamTask(
+    String teamId, {
+    required String title,
+    String note = '',
+    String? scheduledOn,
+    bool assignToMe = false,
+    required String day,
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => TeamDetail.fromJson(
+      await _send(
+        s,
+        '/teams/${Uri.encodeComponent(teamId)}/tasks',
+        method: 'POST',
+        body: {
+          'title': title,
+          'note': note,
+          if (scheduledOn != null && scheduledOn.isNotEmpty)
+            'scheduledOn': scheduledOn,
+          'assignToMe': assignToMe,
+          'day': day,
+        },
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<TeamDetail> updateTeamTask(
+    String teamId,
+    String taskId, {
+    String? title,
+    String? note,
+    String? scheduledOn,
+    bool clearScheduledOn = false,
+    bool claim = false,
+    bool unclaim = false,
+    String? status,
+    required String day,
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => TeamDetail.fromJson(
+      await _send(
+        s,
+        '/teams/${Uri.encodeComponent(teamId)}/tasks/${Uri.encodeComponent(taskId)}',
+        method: 'PATCH',
+        body: {
+          if (title != null) 'title': title,
+          if (note != null) 'note': note,
+          if (scheduledOn != null) 'scheduledOn': scheduledOn,
+          if (clearScheduledOn) 'clearScheduledOn': true,
+          if (claim) 'claim': true,
+          if (unclaim) 'unclaim': true,
+          if (status != null) 'status': status,
+          'day': day,
+        },
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<TeamDetail> deleteTeamTask(
+    String teamId,
+    String taskId,
+    String day, {
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => TeamDetail.fromJson(
+      await _send(
+        s,
+        '/teams/${Uri.encodeComponent(teamId)}/tasks/${Uri.encodeComponent(taskId)}?day=${Uri.encodeQueryComponent(day)}',
+        method: 'DELETE',
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<TeamDetail> createTeamReward(
+    String teamId, {
+    required String title,
+    String note = '',
+    required String targetKind,
+    String? habitId,
+    required int targetCount,
+    required String day,
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => TeamDetail.fromJson(
+      await _send(
+        s,
+        '/teams/${Uri.encodeComponent(teamId)}/rewards',
+        method: 'POST',
+        body: {
+          'title': title,
+          'note': note,
+          'targetKind': targetKind,
+          if (habitId != null && habitId.isNotEmpty) 'habitId': habitId,
+          'targetCount': targetCount,
+          'day': day,
+        },
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<TeamDetail> redeemTeamReward(
+    String teamId,
+    String rewardId, {
+    required String day,
+    String? note,
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => TeamDetail.fromJson(
+      await _send(
+        s,
+        '/teams/${Uri.encodeComponent(teamId)}/rewards/${Uri.encodeComponent(rewardId)}/redeem',
+        method: 'POST',
+        body: {'day': day, if (note != null) 'note': note},
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<TeamDetail> deleteTeamReward(
+    String teamId,
+    String rewardId,
+    String day, {
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => TeamDetail.fromJson(
+      await _send(
+        s,
+        '/teams/${Uri.encodeComponent(teamId)}/rewards/${Uri.encodeComponent(rewardId)}?day=${Uri.encodeQueryComponent(day)}',
+        method: 'DELETE',
       ),
     ),
     expectedSessionId: expectedSessionId,
