@@ -254,9 +254,9 @@ class _WorkspacePageState extends State<WorkspacePage>
     }
   }
 
-  Future<void> _toggleHabitToday(TodoHabit habit) => _controller
+  Future<void> _checkInHabitToday(TodoHabit habit) => _controller
       .mutate(
-        (state) => HabitRules.toggleCheckin(
+        (state) => HabitRules.checkIn(
           state,
           habit.id,
           _today,
@@ -726,7 +726,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                     habits: _controller.state.habits,
                     day: _today,
                     enabled: !_busy,
-                    onToggle: _toggleHabitToday,
+                    onCheckIn: _checkInHabitToday,
                     onManage: () => setState(() => _view = 'habits'),
                   ),
               ],

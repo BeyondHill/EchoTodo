@@ -32,7 +32,7 @@ class TodayHabitsStrip extends StatelessWidget {
   final List<TodoHabit> habits;
   final String day;
   final bool enabled;
-  final ValueChanged<TodoHabit> onToggle;
+  final ValueChanged<TodoHabit> onCheckIn;
   final VoidCallback onManage;
 
   const TodayHabitsStrip({
@@ -40,7 +40,7 @@ class TodayHabitsStrip extends StatelessWidget {
     required this.habits,
     required this.day,
     required this.enabled,
-    required this.onToggle,
+    required this.onCheckIn,
     required this.onManage,
   });
 
@@ -110,7 +110,7 @@ class TodayHabitsStrip extends StatelessWidget {
                     checked: isHabitCheckedOn(habit, day),
                     enabled: enabled,
                     dark: dark,
-                    onTap: () => onToggle(habit),
+                    onTap: () => onCheckIn(habit),
                   ),
               ],
             ),
@@ -140,57 +140,61 @@ class _TodayHabitPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.palette;
     final accent = habitAccentColor(habit.color, colors.brightness);
-    return Tooltip(
-      message: checked ? '已打卡（点击可取消）' : '点击一键打卡',
-      child: Material(
+    final pill = AnimatedContainer(
+      duration: context.motion,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
         color: checked
             ? accent.withValues(alpha: dark ? .24 : .14)
             : colors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(999),
-        child: InkWell(
-          key: Key('today-habit-${habit.id}'),
-          borderRadius: BorderRadius.circular(999),
-          onTap: enabled ? onTap : null,
-          child: AnimatedContainer(
-            duration: context.motion,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: checked
-                    ? accent.withValues(alpha: .55)
-                    : colors.outlineVariant,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  checked
-                      ? Icons.check_circle_rounded
-                      : Icons.radio_button_unchecked_rounded,
-                  size: 16,
-                  color: checked ? accent : accent.withValues(alpha: .72),
-                ),
-                const SizedBox(width: 6),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 160),
-                  child: Text(
-                    habit.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: checked ? FontWeight.w600 : FontWeight.w500,
-                      color: checked ? accent : colors.onSurface,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+        border: Border.all(
+          color: checked
+              ? accent.withValues(alpha: .55)
+              : colors.outlineVariant,
         ),
       ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            checked
+                ? Icons.check_circle_rounded
+                : Icons.radio_button_unchecked_rounded,
+            size: 16,
+            color: checked ? accent : accent.withValues(alpha: .72),
+          ),
+          const SizedBox(width: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 160),
+            child: Text(
+              habit.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: checked ? FontWeight.w600 : FontWeight.w500,
+                color: checked ? accent : colors.onSurface,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    return Tooltip(
+      message: checked ? '今日已打卡' : '点击一键打卡',
+      child: checked
+          ? KeyedSubtree(key: Key('today-habit-${habit.id}'), child: pill)
+          : Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(999),
+              child: InkWell(
+                key: Key('today-habit-${habit.id}'),
+                borderRadius: BorderRadius.circular(999),
+                onTap: enabled ? onTap : null,
+                child: pill,
+              ),
+            ),
     );
   }
 }
@@ -222,10 +226,10 @@ class _HabitsPageState extends State<HabitsPage> {
       widget.controller.closing ||
       !widget.controller.ready;
 
-  Future<void> _toggleToday(TodoHabit habit) async {
-    if (_busy) return;
+  Future<void> _checkInToday(TodoHabit habit) async {
+    if (_busy || isHabitCheckedOn(habit, widget.today)) return;
     await widget.controller.mutate(
-      (state) => HabitRules.toggleCheckin(
+      (state) => HabitRules.checkIn(
         state,
         habit.id,
         widget.today,
@@ -363,7 +367,7 @@ class _HabitsPageState extends State<HabitsPage> {
                       onChanged: (v) => setState(() => _filter = v),
                     ),
                     Text(
-                      '不惩罚中断，只记录每次点亮；仅支持当天打卡，不支持跨天补卡。',
+                      '不惩罚中断，只记录每次点亮；仅支持当天打卡，打卡后不可取消。',
                       style: TextStyle(fontSize: 12, color: context.muted),
                     ),
                   ],
@@ -417,7 +421,7 @@ class _HabitsPageState extends State<HabitsPage> {
                           today: widget.today,
                           recentDays: recentDays,
                           busy: _busy,
-                          onToggleToday: () => _toggleToday(habit),
+                          onCheckInToday: () => _checkInToday(habit),
                           onEdit: () => widget.onOpenEditor(habit),
                           onStatusChange: (status) => _setStatus(habit, status),
                           onDelete: () => _deleteHabit(habit),
@@ -483,7 +487,7 @@ class _HabitCard extends StatelessWidget {
   final String today;
   final List<String> recentDays;
   final bool busy;
-  final VoidCallback onToggleToday;
+  final VoidCallback onCheckInToday;
   final VoidCallback onEdit;
   final ValueChanged<String> onStatusChange;
   final VoidCallback onDelete;
@@ -493,7 +497,7 @@ class _HabitCard extends StatelessWidget {
     required this.today,
     required this.recentDays,
     required this.busy,
-    required this.onToggleToday,
+    required this.onCheckInToday,
     required this.onEdit,
     required this.onStatusChange,
     required this.onDelete,
@@ -569,33 +573,50 @@ class _HabitCard extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               if (habit.status == 'active')
-                FilledButton.icon(
-                  key: Key('habit-checkin-${habit.id}'),
-                  onPressed: busy ? null : onToggleToday,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: checkedToday
-                        ? accent.withValues(alpha: dark ? .28 : .15)
-                        : accent,
-                    foregroundColor: checkedToday
-                        ? accent
-                        : (dark ? const Color(0xff141c27) : Colors.white),
-                    side: checkedToday
-                        ? BorderSide(color: accent.withValues(alpha: .5))
-                        : null,
-                    minimumSize: const Size(106, 38),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
-                    ),
-                  ),
-                  icon: Icon(
-                    checkedToday
-                        ? Icons.check_rounded
-                        : Icons.touch_app_outlined,
-                    size: 17,
-                  ),
-                  label: Text(checkedToday ? '今日已打卡' : '一键打卡'),
-                ),
+                checkedToday
+                    ? Container(
+                        key: Key('habit-checkin-${habit.id}'),
+                        height: 38,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: dark ? .28 : .15),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: accent.withValues(alpha: .5),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.check_rounded, size: 17, color: accent),
+                            const SizedBox(width: 6),
+                            Text(
+                              '今日已打卡',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: accent,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : FilledButton.icon(
+                        key: Key('habit-checkin-${habit.id}'),
+                        onPressed: busy ? null : onCheckInToday,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: accent,
+                          foregroundColor:
+                              dark ? const Color(0xff141c27) : Colors.white,
+                          minimumSize: const Size(106, 38),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                        ),
+                        icon: const Icon(Icons.touch_app_outlined, size: 17),
+                        label: const Text('一键打卡'),
+                      ),
               const SizedBox(width: 4),
               Builder(
                 builder: (btnCtx) => IconButton(
@@ -667,7 +688,7 @@ class _HabitCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          // 14-day footprint bar (past days are read-only; only today can be checked in)
+          // 14-day footprint bar (past days are read-only; today can be checked in once)
           Row(
             children: [
               for (final day in recentDays)
@@ -678,8 +699,13 @@ class _HabitCard extends StatelessWidget {
                     isToday: day == today,
                     checked: isHabitCheckedOn(habit, day),
                     accent: accent,
-                    enabled: !busy && habit.status == 'active' && day == today,
-                    onTap: day == today ? onToggleToday : null,
+                    enabled: !busy &&
+                        habit.status == 'active' &&
+                        day == today &&
+                        !isHabitCheckedOn(habit, day),
+                    onTap: day == today && !isHabitCheckedOn(habit, day)
+                        ? onCheckInToday
+                        : null,
                   ),
                 ),
             ],
@@ -763,7 +789,7 @@ class _FootprintDayCell extends StatelessWidget {
     final parsed = DateTime.tryParse(day);
     final label = parsed == null ? day.substring(8) : '${parsed.day}';
     final tooltip = isToday
-        ? '$day（今天）· ${checked ? '已打卡（点击取消）' : '未打卡（点击打卡）'}'
+        ? '$day（今天）· ${checked ? '已打卡' : '未打卡（点击打卡）'}'
         : '$day · ${checked ? '已打卡' : '未打卡（不支持补卡）'}';
     final cell = Padding(
       key: Key('habit-day-$habitId-$day'),
@@ -811,7 +837,7 @@ class _FootprintDayCell extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Tooltip(
         message: tooltip,
-        child: isToday
+        child: isToday && !checked && onTap != null
             ? InkWell(
                 borderRadius: BorderRadius.circular(8),
                 onTap: enabled ? onTap : null,

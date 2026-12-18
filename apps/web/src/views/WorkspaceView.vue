@@ -13,7 +13,7 @@ import { localDate, selectTasks, selectTaskOverview, groupDailyTasks, scheduledT
 import type { TaskQuadrant, OverviewRange, OverviewStatus } from '../domain/views.ts';
 import type { Task, Project, Habit } from '../domain/model.ts';
 import { createTask, upsertTask, setTaskCompletion, taskProjectIssue } from '../domain/tasks.ts';
-import { toggleHabitCheckin } from '../domain/habits.ts';
+import { checkInHabit } from '../domain/habits.ts';
 import { scheduleTask, setTaskActivity, moveTaskToQuadrant } from '../domain/taskActions.ts';
 import { calendarWeek, quickDate, resolveSelectedDay } from '../domain/dates.ts';
 import TaskForm from '../components/TaskForm.vue';
@@ -136,8 +136,8 @@ async function quickAdd() {
 async function toggle(task:Task) {
   try {await store.mutate(s=>setTaskCompletion(s,task.id,task.status!=='done',new Date().toISOString()));} catch { /* store retains visible error */ }
 }
-async function toggleHabit(habit:Habit) {
-  try {await store.mutate(s=>toggleHabitCheckin(s,habit.id,today.value,today.value));} catch { /* store retains visible error */ }
+async function checkInTodayHabit(habit:Habit) {
+  try {await store.mutate(s=>checkInHabit(s,habit.id,today.value,today.value));} catch { /* store retains visible error */ }
 }
 async function schedule(task:Task,offset:0|1) {
   try {
@@ -254,7 +254,7 @@ async function projectSaved(id:string) {projectForm.value=false; await router.pu
       :habits="store.state.habits ?? []"
       :day="today"
       :saving="store.saving"
-      @toggle="toggleHabit"
+      @checkin="checkInTodayHabit"
     />
     <section v-if="view==='all'" class="overview-filters" aria-label="全部任务筛选">
       <div class="overview-filter-fields">

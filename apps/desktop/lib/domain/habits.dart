@@ -116,7 +116,7 @@ class HabitRules {
     return updated;
   }
 
-  static Workspace toggleCheckin(
+  static Workspace checkIn(
     Workspace state,
     String habitId,
     String day, {
@@ -127,14 +127,8 @@ class HabitRules {
       throw const FormatException('仅支持当天打卡，不支持跨天补卡');
     }
     final existing = state.habit(habitId);
-    if (existing == null) return state;
-    final set = existing.checkins.toSet();
-    if (!set.remove(day)) {
-      set.add(day);
-    }
-    return upsertHabit(
-      state,
-      existing.copyWith(checkins: normalizedCheckins(set)),
-    );
+    if (existing == null || existing.checkins.contains(day)) return state;
+    final next = normalizedCheckins([...existing.checkins, day]);
+    return upsertHabit(state, existing.copyWith(checkins: next));
   }
 }

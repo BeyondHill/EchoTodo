@@ -7,6 +7,7 @@ import {
   HABIT_COLOR_LABELS,
   HABIT_FREQUENCY_LABELS,
   HABIT_STATUS_LABELS,
+  checkInHabit,
   createHabit,
   dailyHabitSummary,
   deleteHabit,
@@ -17,7 +18,6 @@ import {
   isHabitCheckedOn,
   nextHabitMilestoneHint,
   recentCheckinDays,
-  toggleHabitCheckin,
   upsertHabit,
 } from '../domain/habits.ts';
 import { localDate } from '../domain/views.ts';
@@ -100,10 +100,10 @@ async function saveHabit() {
   }
 }
 
-async function toggleToday(habit: Habit) {
-  if (store.saving || habit.status !== 'active') return;
+async function checkInToday(habit: Habit) {
+  if (store.saving || habit.status !== 'active' || isHabitCheckedOn(habit, today.value)) return;
   try {
-    await store.mutate((state) => toggleHabitCheckin(state, habit.id, today.value, today.value));
+    await store.mutate((state) => checkInHabit(state, habit.id, today.value, today.value));
   } catch {
     /* store keeps visible error */
   }
@@ -158,7 +158,7 @@ async function removeHabit(habit: Habit) {
           暂歇与归档（{{ inactiveHabits.length }}）
         </button>
       </div>
-      <p class="muted habits-tip">不惩罚中断，只记录每次点亮；仅支持当天打卡，不支持跨天补卡。</p>
+      <p class="muted habits-tip">不惩罚中断，只记录每次点亮；仅支持当天打卡，打卡后不可取消。</p>
     </div>
 
     <section v-if="!visibleHabits.length" class="surface habits-empty">
@@ -196,15 +196,20 @@ async function removeHabit(habit: Habit) {
             <p v-if="habit.note" class="muted habit-note">{{ habit.note }}</p>
           </div>
           <div class="habit-card-actions">
+            <span
+              v-if="habit.status === 'active' && isHabitCheckedOn(habit, today)"
+              class="checkin-btn checked readonly"
+            >
+              ✓ 今日已打卡
+            </span>
             <button
-              v-if="habit.status === 'active'"
+              v-else-if="habit.status === 'active'"
               type="button"
               class="checkin-btn"
-              :class="{ checked: isHabitCheckedOn(habit, today) }"
               :disabled="store.saving"
-              @click="toggleToday(habit)"
+              @click="checkInToday(habit)"
             >
-              <span>{{ isHabitCheckedOn(habit, today) ? '✓ 今日已打卡' : '一键打卡' }}</span>
+              <span>一键打卡</span>
             </button>
             <button type="button" class="text-button" :disabled="store.saving" @click="openEditor(habit)">编辑</button>
             <button
@@ -234,22 +239,21 @@ async function removeHabit(habit: Habit) {
         <div class="footprint-grid" role="group" :aria-label="`${habit.title} 近14天打卡足迹`">
           <template v-for="day in recentDays" :key="day">
             <button
-              v-if="day === today && habit.status === 'active'"
+              v-if="day === today && habit.status === 'active' && !isHabitCheckedOn(habit, day)"
               type="button"
               class="footprint-day today"
-              :class="{ checked: isHabitCheckedOn(habit, day) }"
               :disabled="store.saving"
-              :title="`${day}（今天）· ${isHabitCheckedOn(habit, day) ? '已打卡（点击取消）' : '未打卡（点击打卡）'}`"
-              @click="toggleToday(habit)"
+              :title="`${day}（今天）· 未打卡（点击打卡）`"
+              @click="checkInToday(habit)"
             >
-              <span class="footprint-box" aria-hidden="true">{{ isHabitCheckedOn(habit, day) ? '✓' : '' }}</span>
+              <span class="footprint-box" aria-hidden="true"></span>
               <small>{{ Number(day.slice(8)) }}</small>
             </button>
             <div
               v-else
               class="footprint-day readonly"
               :class="{ checked: isHabitCheckedOn(habit, day), today: day === today }"
-              :title="`${day} · ${isHabitCheckedOn(habit, day) ? '已打卡' : '未打卡（不支持补卡）'}`"
+              :title="`${day}${day === today ? '（今天）' : ''} · ${isHabitCheckedOn(habit, day) ? '已打卡' : '未打卡（不支持补卡）'}`"
             >
               <span class="footprint-box" aria-hidden="true">{{ isHabitCheckedOn(habit, day) ? '✓' : '' }}</span>
               <small>{{ Number(day.slice(8)) }}</small>
@@ -488,6 +492,12 @@ async function removeHabit(habit: Habit) {
 .checkin-btn.checked {
   background: color-mix(in srgb, var(--habit-accent) 14%, transparent);
   color: var(--habit-accent);
+}
+.checkin-btn.readonly {
+  cursor: default;
+}
+.checkin-btn.readonly:hover {
+  transform: none;
 }
 .danger-text {
   color: var(--danger, #b84239);

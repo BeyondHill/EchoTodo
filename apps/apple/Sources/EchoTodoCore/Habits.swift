@@ -61,7 +61,7 @@ enum HabitRules {
         return next
     }
 
-    static func togglingCheckin(
+    static func checkingIn(
         habitID: String,
         on day: String,
         today: String? = nil,
@@ -76,13 +76,10 @@ enum HabitRules {
         guard var habit = workspace.habits.first(where: { $0.id == habitID }) else {
             return workspace
         }
-        var set = Set(habit.checkins)
-        if set.contains(day) {
-            set.remove(day)
-        } else {
-            set.insert(day)
+        if habit.checkins.contains(day) {
+            return workspace
         }
-        habit.checkins = Array(set).sorted()
+        habit.checkins = normalizedCheckins(habit.checkins + [day])
         return try upserting(habit, in: workspace)
     }
 

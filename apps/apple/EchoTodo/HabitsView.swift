@@ -42,31 +42,36 @@ struct TodayHabitsStrip: View {
                         ForEach(active) { habit in
                             let checked = HabitRules.isChecked(habit, on: day)
                             let accent = habit.color.swiftUIColor
-                            Button {
-                                store.toggleHabit(habit, on: day)
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: checked ? "checkmark.circle.fill" : "circle")
-                                        .font(.subheadline)
-                                        .foregroundStyle(checked ? accent : accent.opacity(0.75))
-                                    Text(habit.title)
-                                        .font(.subheadline.weight(checked ? .semibold : .regular))
-                                        .lineLimit(1)
-                                        .foregroundStyle(checked ? accent : NotebookTheme.ink)
-                                }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
-                                .background(
-                                    checked ? accent.opacity(0.14) : NotebookTheme.page,
-                                    in: Capsule()
-                                )
-                                .overlay {
-                                    Capsule()
-                                        .stroke(checked ? accent.opacity(0.55) : NotebookTheme.line, lineWidth: 1)
-                                }
+                            let pill = HStack(spacing: 6) {
+                                Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                                    .font(.subheadline)
+                                    .foregroundStyle(checked ? accent : accent.opacity(0.75))
+                                Text(habit.title)
+                                    .font(.subheadline.weight(checked ? .semibold : .regular))
+                                    .lineLimit(1)
+                                    .foregroundStyle(checked ? accent : NotebookTheme.ink)
                             }
-                            .buttonStyle(NotebookPressStyle(reduceMotion: store.workspace.settings.reduceMotion))
-                            .disabled(store.isSaving)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(
+                                checked ? accent.opacity(0.14) : NotebookTheme.page,
+                                in: Capsule()
+                            )
+                            .overlay {
+                                Capsule()
+                                    .stroke(checked ? accent.opacity(0.55) : NotebookTheme.line, lineWidth: 1)
+                            }
+                            if checked {
+                                pill
+                            } else {
+                                Button {
+                                    store.checkInHabit(habit, on: day)
+                                } label: {
+                                    pill
+                                }
+                                .buttonStyle(NotebookPressStyle(reduceMotion: store.workspace.settings.reduceMotion))
+                                .disabled(store.isSaving)
+                            }
                         }
                     }
                 }
@@ -284,26 +289,36 @@ struct HabitsView: View {
             }
 
             if habit.status == .active {
-                Button {
-                    store.toggleHabit(habit, on: today)
-                } label: {
+                if checkedToday {
                     HStack {
-                        Image(systemName: checkedToday ? "checkmark.circle.fill" : "hand.tap")
-                        Text(checkedToday ? "今日已打卡（点击可取消）" : "一键打卡")
+                        Image(systemName: "checkmark.circle.fill")
+                        Text("今日已打卡")
                             .font(.subheadline.weight(.semibold))
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 9)
-                    .background(checkedToday ? accent.opacity(0.14) : accent, in: RoundedRectangle(cornerRadius: 10))
-                    .foregroundStyle(checkedToday ? accent : Color.white)
+                    .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
+                    .foregroundStyle(accent)
                     .overlay {
-                        if checkedToday {
-                            RoundedRectangle(cornerRadius: 10).stroke(accent.opacity(0.5), lineWidth: 1)
-                        }
+                        RoundedRectangle(cornerRadius: 10).stroke(accent.opacity(0.5), lineWidth: 1)
                     }
+                } else {
+                    Button {
+                        store.checkInHabit(habit, on: today)
+                    } label: {
+                        HStack {
+                            Image(systemName: "hand.tap")
+                            Text("一键打卡")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(accent, in: RoundedRectangle(cornerRadius: 10))
+                        .foregroundStyle(Color.white)
+                    }
+                    .buttonStyle(NotebookPressStyle(reduceMotion: store.workspace.settings.reduceMotion))
+                    .disabled(store.isSaving)
                 }
-                .buttonStyle(NotebookPressStyle(reduceMotion: store.workspace.settings.reduceMotion))
-                .disabled(store.isSaving)
             }
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 6) {
@@ -329,9 +344,9 @@ struct HabitsView: View {
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(isToday ? accent : NotebookTheme.pencil)
                     }
-                    if isToday && habit.status == .active {
+                    if isToday && habit.status == .active && !checked {
                         Button {
-                            store.toggleHabit(habit, on: today)
+                            store.checkInHabit(habit, on: today)
                         } label: {
                             cell
                         }

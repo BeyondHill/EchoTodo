@@ -107,7 +107,7 @@ export function deleteHabit(state: Workspace, id: string): Workspace {
   return { ...state, habits: (state.habits ?? []).filter((h) => h.id !== id) };
 }
 
-export function toggleHabitCheckin(
+export function checkInHabit(
   state: Workspace,
   habitId: string,
   day: string,
@@ -118,11 +118,11 @@ export function toggleHabitCheckin(
     throw new Error('仅支持当天打卡，不支持跨天补卡');
   }
   const existing = (state.habits ?? []).find((h) => h.id === habitId);
-  if (!existing) return state;
-  const set = new Set(existing.checkins);
-  if (set.has(day)) set.delete(day);
-  else set.add(day);
-  return upsertHabit(state, { ...existing, checkins: normalizeCheckins([...set]) });
+  if (!existing || existing.checkins.includes(day)) return state;
+  return upsertHabit(state, {
+    ...existing,
+    checkins: normalizeCheckins([...existing.checkins, day]),
+  });
 }
 
 export function isHabitCheckedOn(habit: Habit, day: string): boolean {

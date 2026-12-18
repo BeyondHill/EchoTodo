@@ -22,7 +22,7 @@ Widget _app(WorkspaceController controller) => MaterialApp(
 );
 
 void main() {
-  test('HabitRules 支持新建、一键打卡、补卡、取消打卡、删除与周月统计', () {
+  test('HabitRules 支持新建、当天一键打卡（不可取消且禁止跨天补卡）、删除与周月统计', () {
     var ws = Workspace.empty();
     final h = TodoHabit(
       id: 'h-water',
@@ -37,9 +37,9 @@ void main() {
     expect(ws.habits.first.title, '早起喝温水');
     expect(ws.habits.first.note, '唤醒一天');
 
-    ws = HabitRules.toggleCheckin(ws, 'h-water', '2026-12-17');
-    ws = HabitRules.toggleCheckin(ws, 'h-water', '2026-12-15');
-    ws = HabitRules.toggleCheckin(ws, 'h-water', '2026-12-16');
+    ws = HabitRules.checkIn(ws, 'h-water', '2026-12-17', today: '2026-12-17');
+    ws = HabitRules.checkIn(ws, 'h-water', '2026-12-15', today: '2026-12-15');
+    ws = HabitRules.checkIn(ws, 'h-water', '2026-12-16', today: '2026-12-16');
     expect(ws.habit('h-water')!.checkins, [
       '2026-12-15',
       '2026-12-16',
@@ -51,11 +51,15 @@ void main() {
     expect(dailyHabitSummary(ws, '2026-12-17').checked, 1);
     expect(dailyHabitSummary(ws, '2026-12-17').total, 1);
 
-    // 再次点击同一天则取消打卡；跨天补卡会被拒绝
-    ws = HabitRules.toggleCheckin(ws, 'h-water', '2026-12-16', today: '2026-12-16');
-    expect(ws.habit('h-water')!.checkins, ['2026-12-15', '2026-12-17']);
+    // 再次对已打卡日期执行打卡不会取消；跨天补卡会被拒绝
+    ws = HabitRules.checkIn(ws, 'h-water', '2026-12-17', today: '2026-12-17');
+    expect(ws.habit('h-water')!.checkins, [
+      '2026-12-15',
+      '2026-12-16',
+      '2026-12-17',
+    ]);
     expect(
-      () => HabitRules.toggleCheckin(ws, 'h-water', '2026-12-16', today: '2026-12-17'),
+      () => HabitRules.checkIn(ws, 'h-water', '2026-12-14', today: '2026-12-17'),
       throwsFormatException,
     );
 
@@ -223,22 +227,15 @@ void main() {
         findsOneWidget,
       );
 
-      // 切回「今天」页，应出现今日打卡快捷条，并可直接点击取消
+      // 切回「今天」页，应出现今日打卡快捷条，已打卡项点击不可取消
       await tester.tap(find.byKey(const Key('nav-today')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('today-habits-strip')), findsOneWidget);
-      await tester.runAsync(
-        () => tester.tap(find.byKey(Key('today-habit-$habitId'))),
-      );
-      await settleSave();
-      expect(controller.state.habit(habitId)!.checkins, isEmpty);
-
-      // 再点一次打回卡，切到「每日回顾」查看当天打卡统计
-      await tester.runAsync(
-        () => tester.tap(find.byKey(Key('today-habit-$habitId'))),
-      );
-      await settleSave();
+      await tester.tap(find.byKey(Key('today-habit-$habitId')));
+      await tester.pumpAndSettle();
       expect(controller.state.habit(habitId)!.checkins, [today]);
+
+      // 切到「每日回顾」查看当天打卡统计
       await tester.tap(find.byKey(const Key('nav-review')));
       await tester.pumpAndSettle();
       expect(find.text('当天打卡'), findsOneWidget);

@@ -10,7 +10,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  toggle: [habit: Habit];
+  checkin: [habit: Habit];
 }>();
 
 const activeHabits = computed(() => props.habits.filter((h) => h.status === 'active'));
@@ -29,21 +29,29 @@ const checkedCount = computed(() =>
       <RouterLink to="/habits" class="text-button">管理打卡 →</RouterLink>
     </header>
     <div class="today-habits-pills">
-      <button
-        v-for="habit in activeHabits"
-        :key="habit.id"
-        type="button"
-        class="today-habit-pill"
-        :class="{ checked: isHabitCheckedOn(habit, day) }"
-        :style="{ '--habit-accent': HABIT_COLOR_HEX[habit.color] }"
-        :disabled="saving"
-        :aria-pressed="isHabitCheckedOn(habit, day)"
-        :title="isHabitCheckedOn(habit, day) ? '已打卡（点击可取消）' : '点击一键打卡'"
-        @click="emit('toggle', habit)"
-      >
-        <span class="pill-mark" aria-hidden="true">{{ isHabitCheckedOn(habit, day) ? '✓' : '' }}</span>
-        <span class="pill-text">{{ habit.title }}</span>
-      </button>
+      <template v-for="habit in activeHabits" :key="habit.id">
+        <span
+          v-if="isHabitCheckedOn(habit, day)"
+          class="today-habit-pill checked readonly"
+          :style="{ '--habit-accent': HABIT_COLOR_HEX[habit.color] }"
+          title="今日已打卡"
+        >
+          <span class="pill-mark" aria-hidden="true">✓</span>
+          <span class="pill-text">{{ habit.title }}</span>
+        </span>
+        <button
+          v-else
+          type="button"
+          class="today-habit-pill"
+          :style="{ '--habit-accent': HABIT_COLOR_HEX[habit.color] }"
+          :disabled="saving"
+          title="点击一键打卡"
+          @click="emit('checkin', habit)"
+        >
+          <span class="pill-mark" aria-hidden="true"></span>
+          <span class="pill-text">{{ habit.title }}</span>
+        </button>
+      </template>
     </div>
   </section>
 </template>
@@ -100,6 +108,9 @@ const checkedCount = computed(() =>
   border-color: color-mix(in srgb, var(--habit-accent) 55%, transparent);
   color: var(--habit-accent);
   font-weight: 600;
+}
+.today-habit-pill.readonly {
+  cursor: default;
 }
 .pill-mark {
   width: 15px;

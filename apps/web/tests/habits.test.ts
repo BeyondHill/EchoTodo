@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  checkInHabit,
   createHabit,
   dailyHabitSummary,
   deleteHabit,
   habitMonthCount,
   habitWeekCount,
   isHabitCheckedOn,
-  toggleHabitCheckin,
   upsertHabit,
 } from '../src/domain/habits.ts';
 import { emptyWorkspace } from '../src/domain/tasks.ts';
@@ -16,7 +16,7 @@ import { buildWorkspaceChanges } from '../src/domain/workspaceChanges.ts';
 import { readServerSnapshot, toServerWorkspace } from '../src/domain/serverWorkspace.ts';
 import { parseBackupImport } from '../src/domain/backupImport.ts';
 
-test('习惯支持新建、一键打卡、补卡、取消与周月统计', () => {
+test('习惯支持新建、当天一键打卡（不可取消且禁止跨天补卡）与周月统计', () => {
   let ws = emptyWorkspace();
   const h = createHabit({
     id: 'h-water',
@@ -30,9 +30,9 @@ test('习惯支持新建、一键打卡、补卡、取消与周月统计', () =>
   assert.equal(ws.habits?.length, 1);
   assert.equal(ws.habits?.[0]?.title, '早起喝温水');
 
-  ws = toggleHabitCheckin(ws, 'h-water', '2026-12-17');
-  ws = toggleHabitCheckin(ws, 'h-water', '2026-12-15');
-  ws = toggleHabitCheckin(ws, 'h-water', '2026-12-16');
+  ws = checkInHabit(ws, 'h-water', '2026-12-17', '2026-12-17');
+  ws = checkInHabit(ws, 'h-water', '2026-12-15', '2026-12-15');
+  ws = checkInHabit(ws, 'h-water', '2026-12-16', '2026-12-16');
   const saved = ws.habits![0]!;
   assert.deepEqual(saved.checkins, ['2026-12-15', '2026-12-16', '2026-12-17']);
   assert.equal(isHabitCheckedOn(saved, '2026-12-17'), true);
@@ -40,10 +40,11 @@ test('习惯支持新建、一键打卡、补卡、取消与周月统计', () =>
   assert.equal(habitMonthCount(saved, '2026-12-17'), 3);
   assert.deepEqual(dailyHabitSummary(ws, '2026-12-17'), { checked: 1, total: 1 });
 
-  ws = toggleHabitCheckin(ws, 'h-water', '2026-12-16', '2026-12-16');
-  assert.deepEqual(ws.habits![0]!.checkins, ['2026-12-15', '2026-12-17']);
+  // 打卡成功后再次打卡不会取消
+  ws = checkInHabit(ws, 'h-water', '2026-12-17', '2026-12-17');
+  assert.deepEqual(ws.habits![0]!.checkins, ['2026-12-15', '2026-12-16', '2026-12-17']);
   assert.throws(
-    () => toggleHabitCheckin(ws, 'h-water', '2026-12-16', '2026-12-17'),
+    () => checkInHabit(ws, 'h-water', '2026-12-14', '2026-12-17'),
     /不支持跨天补卡/,
   );
 

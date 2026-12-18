@@ -360,9 +360,11 @@ final class WorkspaceTests: XCTestCase {
         let habit = TodoHabit(id: "h-water", title: "早起喝温水", color: .sage, frequency: .weekly, weeklyTarget: 5)
         ws = try HabitRules.upserting(habit, in: ws)
         for day in 1...7 {
-            ws = try HabitRules.togglingCheckin(
+            let dayString = String(format: "2026-12-%02d", day)
+            ws = try HabitRules.checkingIn(
                 habitID: "h-water",
-                on: String(format: "2026-12-%02d", day),
+                on: dayString,
+                today: dayString,
                 in: ws
             )
         }
@@ -374,25 +376,33 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(milestones[0].kind, .habit)
         XCTAssertEqual(milestones[0].achievedOn, "2026-12-07")
 
-        let toggledBack = try HabitRules.togglingCheckin(
+        // 打卡成功后再次打卡不可取消
+        let unchanged = try HabitRules.checkingIn(
             habitID: "h-water",
             on: "2026-12-07",
             today: "2026-12-07",
             in: ws
         )
+        XCTAssertEqual(unchanged.habits.first?.checkins.count, 7)
         XCTAssertThrowsError(
-            try HabitRules.togglingCheckin(
+            try HabitRules.checkingIn(
                 habitID: "h-water",
                 on: "2026-12-06",
                 today: "2026-12-07",
                 in: ws
             )
         )
+        let nextDay = try HabitRules.checkingIn(
+            habitID: "h-water",
+            on: "2026-12-08",
+            today: "2026-12-08",
+            in: ws
+        )
         let versions = RecordVersions(projects: [:], tasks: [:], habits: ["h-water": 2], settings: 1)
-        let changes = try CloudChangesBuilder.build(current: ws, candidate: toggledBack, recordVersions: versions)
+        let changes = try CloudChangesBuilder.build(current: ws, candidate: nextDay, recordVersions: versions)
         XCTAssertEqual(changes.habits.count, 1)
         XCTAssertEqual(changes.habits[0].expectedVersion, 2)
-        XCTAssertEqual(changes.habits[0].value?.checkins.count, 6)
+        XCTAssertEqual(changes.habits[0].value?.checkins.count, 8)
     }
 }
 
