@@ -339,10 +339,13 @@ final class WorkspaceStore: ObservableObject {
     }
 
     func toggleHabit(_ habit: TodoHabit, on day: String) {
+        let today = LocalDay.string()
         Task {
             await perform {
                 let checked = !HabitRules.isChecked(habit, on: day)
-                try await commit(HabitRules.togglingCheckin(habitID: habit.id, on: day, in: workspace))
+                try await commit(
+                    HabitRules.togglingCheckin(habitID: habit.id, on: day, today: today, in: workspace)
+                )
                 if checked { TaskFeedback.completed() }
             }
         }

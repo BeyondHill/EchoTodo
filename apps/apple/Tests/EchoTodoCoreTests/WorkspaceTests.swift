@@ -374,7 +374,20 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(milestones[0].kind, .habit)
         XCTAssertEqual(milestones[0].achievedOn, "2026-12-07")
 
-        let toggledBack = try HabitRules.togglingCheckin(habitID: "h-water", on: "2026-12-07", in: ws)
+        let toggledBack = try HabitRules.togglingCheckin(
+            habitID: "h-water",
+            on: "2026-12-07",
+            today: "2026-12-07",
+            in: ws
+        )
+        XCTAssertThrowsError(
+            try HabitRules.togglingCheckin(
+                habitID: "h-water",
+                on: "2026-12-06",
+                today: "2026-12-07",
+                in: ws
+            )
+        )
         let versions = RecordVersions(projects: [:], tasks: [:], habits: ["h-water": 2], settings: 1)
         let changes = try CloudChangesBuilder.build(current: ws, candidate: toggledBack, recordVersions: versions)
         XCTAssertEqual(changes.habits.count, 1)

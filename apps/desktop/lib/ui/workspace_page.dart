@@ -254,8 +254,15 @@ class _WorkspacePageState extends State<WorkspacePage>
     }
   }
 
-  Future<void> _toggleHabit(TodoHabit habit, String day) => _controller
-      .mutate((state) => HabitRules.toggleCheckin(state, habit.id, day))
+  Future<void> _toggleHabitToday(TodoHabit habit) => _controller
+      .mutate(
+        (state) => HabitRules.toggleCheckin(
+          state,
+          habit.id,
+          _today,
+          today: _today,
+        ),
+      )
       .then((_) {});
 
   Future<void> _quickAdd() async {
@@ -714,13 +721,14 @@ class _WorkspacePageState extends State<WorkspacePage>
                   tasks: _controller.state.tasks,
                 ),
                 const SizedBox(height: 14),
-                TodayHabitsStrip(
-                  habits: _controller.state.habits,
-                  day: _dayOn,
-                  enabled: !_busy,
-                  onToggle: (habit) => _toggleHabit(habit, _dayOn),
-                  onManage: () => setState(() => _view = 'habits'),
-                ),
+                if (_dayOn == _today)
+                  TodayHabitsStrip(
+                    habits: _controller.state.habits,
+                    day: _today,
+                    enabled: !_busy,
+                    onToggle: _toggleHabitToday,
+                    onManage: () => setState(() => _view = 'habits'),
+                  ),
               ],
               Padding(
                 padding: topPadding,

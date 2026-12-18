@@ -100,10 +100,10 @@ async function saveHabit() {
   }
 }
 
-async function toggleDay(habit: Habit, day: string) {
-  if (store.saving) return;
+async function toggleToday(habit: Habit) {
+  if (store.saving || habit.status !== 'active') return;
   try {
-    await store.mutate((state) => toggleHabitCheckin(state, habit.id, day));
+    await store.mutate((state) => toggleHabitCheckin(state, habit.id, today.value, today.value));
   } catch {
     /* store keeps visible error */
   }
@@ -158,7 +158,7 @@ async function removeHabit(habit: Habit) {
           暂歇与归档（{{ inactiveHabits.length }}）
         </button>
       </div>
-      <p class="muted habits-tip">不惩罚中断，只记录每次点亮；点击下方任意日期可补卡或取消。</p>
+      <p class="muted habits-tip">不惩罚中断，只记录每次点亮；仅支持当天打卡，不支持跨天补卡。</p>
     </div>
 
     <section v-if="!visibleHabits.length" class="surface habits-empty">
@@ -202,7 +202,7 @@ async function removeHabit(habit: Habit) {
               class="checkin-btn"
               :class="{ checked: isHabitCheckedOn(habit, today) }"
               :disabled="store.saving"
-              @click="toggleDay(habit, today)"
+              @click="toggleToday(habit)"
             >
               <span>{{ isHabitCheckedOn(habit, today) ? '✓ 今日已打卡' : '一键打卡' }}</span>
             </button>
@@ -232,19 +232,29 @@ async function removeHabit(habit: Habit) {
         </header>
 
         <div class="footprint-grid" role="group" :aria-label="`${habit.title} 近14天打卡足迹`">
-          <button
-            v-for="day in recentDays"
-            :key="day"
-            type="button"
-            class="footprint-day"
-            :class="{ checked: isHabitCheckedOn(habit, day), today: day === today }"
-            :disabled="store.saving"
-            :title="`${day} · ${isHabitCheckedOn(habit, day) ? '已打卡（点击取消）' : '未打卡（点击补卡）'}`"
-            @click="toggleDay(habit, day)"
-          >
-            <span class="footprint-box" aria-hidden="true">{{ isHabitCheckedOn(habit, day) ? '✓' : '' }}</span>
-            <small>{{ Number(day.slice(8)) }}</small>
-          </button>
+          <template v-for="day in recentDays" :key="day">
+            <button
+              v-if="day === today && habit.status === 'active'"
+              type="button"
+              class="footprint-day today"
+              :class="{ checked: isHabitCheckedOn(habit, day) }"
+              :disabled="store.saving"
+              :title="`${day}（今天）· ${isHabitCheckedOn(habit, day) ? '已打卡（点击取消）' : '未打卡（点击打卡）'}`"
+              @click="toggleToday(habit)"
+            >
+              <span class="footprint-box" aria-hidden="true">{{ isHabitCheckedOn(habit, day) ? '✓' : '' }}</span>
+              <small>{{ Number(day.slice(8)) }}</small>
+            </button>
+            <div
+              v-else
+              class="footprint-day readonly"
+              :class="{ checked: isHabitCheckedOn(habit, day), today: day === today }"
+              :title="`${day} · ${isHabitCheckedOn(habit, day) ? '已打卡' : '未打卡（不支持补卡）'}`"
+            >
+              <span class="footprint-box" aria-hidden="true">{{ isHabitCheckedOn(habit, day) ? '✓' : '' }}</span>
+              <small>{{ Number(day.slice(8)) }}</small>
+            </div>
+          </template>
         </div>
 
         <footer class="habit-metrics">
@@ -498,6 +508,9 @@ async function removeHabit(habit: Habit) {
   cursor: pointer;
   color: var(--muted);
   font: inherit;
+}
+.footprint-day.readonly {
+  cursor: default;
 }
 .footprint-box {
   width: 24px;

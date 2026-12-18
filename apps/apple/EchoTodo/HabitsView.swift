@@ -310,31 +310,36 @@ struct HabitsView: View {
                 ForEach(recentDays, id: \.self) { day in
                     let checked = HabitRules.isChecked(habit, on: day)
                     let isToday = day == today
-                    Button {
-                        store.toggleHabit(habit, on: day)
-                    } label: {
-                        VStack(spacing: 3) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 6)
-                                    .fill(checked ? accent : NotebookTheme.page)
-                                    .frame(height: 24)
-                                    .overlay {
-                                        RoundedRectangle(cornerRadius: 6)
-                                            .stroke(isToday ? accent : (checked ? accent : NotebookTheme.line), lineWidth: isToday ? 1.8 : 1)
-                                    }
-                                if checked {
-                                    Image(systemName: "checkmark")
-                                        .font(.caption2.weight(.bold))
-                                        .foregroundStyle(.white)
+                    let cell = VStack(spacing: 3) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 6)
+                                .fill(checked ? accent : NotebookTheme.page)
+                                .frame(height: 24)
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .stroke(isToday ? accent : (checked ? accent : NotebookTheme.line), lineWidth: isToday ? 1.8 : 1)
                                 }
+                            if checked {
+                                Image(systemName: "checkmark")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(.white)
                             }
-                            Text(String(Int(day.suffix(2)) ?? 0))
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(isToday ? accent : NotebookTheme.pencil)
                         }
+                        Text(String(Int(day.suffix(2)) ?? 0))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(isToday ? accent : NotebookTheme.pencil)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(store.isSaving)
+                    if isToday && habit.status == .active {
+                        Button {
+                            store.toggleHabit(habit, on: today)
+                        } label: {
+                            cell
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(store.isSaving)
+                    } else {
+                        cell
+                    }
                 }
             }
 

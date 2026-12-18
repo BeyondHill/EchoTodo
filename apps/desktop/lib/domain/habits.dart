@@ -116,8 +116,16 @@ class HabitRules {
     return updated;
   }
 
-  static Workspace toggleCheckin(Workspace state, String habitId, String day) {
+  static Workspace toggleCheckin(
+    Workspace state,
+    String habitId,
+    String day, {
+    String? today,
+  }) {
     if (!validDay(day)) throw const FormatException('打卡日期无效');
+    if (today != null && day != today) {
+      throw const FormatException('仅支持当天打卡，不支持跨天补卡');
+    }
     final existing = state.habit(habitId);
     if (existing == null) return state;
     final set = existing.checkins.toSet();

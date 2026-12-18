@@ -137,7 +137,7 @@ async function toggle(task:Task) {
   try {await store.mutate(s=>setTaskCompletion(s,task.id,task.status!=='done',new Date().toISOString()));} catch { /* store retains visible error */ }
 }
 async function toggleHabit(habit:Habit) {
-  try {await store.mutate(s=>toggleHabitCheckin(s,habit.id,selectedOn.value));} catch { /* store retains visible error */ }
+  try {await store.mutate(s=>toggleHabitCheckin(s,habit.id,today.value,today.value));} catch { /* store retains visible error */ }
 }
 async function schedule(task:Task,offset:0|1) {
   try {
@@ -250,9 +250,9 @@ async function projectSaved(id:string) {projectForm.value=false; await router.pu
       <span>{{complete}} / {{tasks.length}} 已完成</span>
     </div>
     <TodayHabitsStrip
-      v-if="view==='today'"
+      v-if="view==='today' && isToday"
       :habits="store.state.habits ?? []"
-      :day="selectedOn"
+      :day="today"
       :saving="store.saving"
       @toggle="toggleHabit"
     />

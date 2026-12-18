@@ -51,9 +51,13 @@ void main() {
     expect(dailyHabitSummary(ws, '2026-12-17').checked, 1);
     expect(dailyHabitSummary(ws, '2026-12-17').total, 1);
 
-    // 再次点击同一天则取消打卡
-    ws = HabitRules.toggleCheckin(ws, 'h-water', '2026-12-16');
+    // 再次点击同一天则取消打卡；跨天补卡会被拒绝
+    ws = HabitRules.toggleCheckin(ws, 'h-water', '2026-12-16', today: '2026-12-16');
     expect(ws.habit('h-water')!.checkins, ['2026-12-15', '2026-12-17']);
+    expect(
+      () => HabitRules.toggleCheckin(ws, 'h-water', '2026-12-16', today: '2026-12-17'),
+      throwsFormatException,
+    );
 
     ws = HabitRules.deleteHabit(ws, 'h-water');
     expect(ws.habits, isEmpty);
@@ -203,6 +207,13 @@ void main() {
       );
       await settleSave();
       final today = localDay(DateTime.now());
+      final yesterday = localDay(
+        DateTime.now().subtract(const Duration(days: 1)),
+      );
+      expect(controller.state.habit(habitId)!.checkins, [today]);
+      // 点击昨天足迹不允许跨天补卡
+      await tester.tap(find.byKey(Key('habit-day-$habitId-$yesterday')));
+      await tester.pumpAndSettle();
       expect(controller.state.habit(habitId)!.checkins, [today]);
       expect(
         find.descendant(

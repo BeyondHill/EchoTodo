@@ -61,9 +61,17 @@ enum HabitRules {
         return next
     }
 
-    static func togglingCheckin(habitID: String, on day: String, in workspace: Workspace) throws -> Workspace {
+    static func togglingCheckin(
+        habitID: String,
+        on day: String,
+        today: String? = nil,
+        in workspace: Workspace
+    ) throws -> Workspace {
         guard LocalDay.isValid(day) else {
             throw WorkspaceError.invalid("打卡日期无效。")
+        }
+        if let today, day != today {
+            throw WorkspaceError.invalid("仅支持当天打卡，不支持跨天补卡。")
         }
         guard var habit = workspace.habits.first(where: { $0.id == habitID }) else {
             return workspace

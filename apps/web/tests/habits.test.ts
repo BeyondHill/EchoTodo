@@ -40,8 +40,12 @@ test('习惯支持新建、一键打卡、补卡、取消与周月统计', () =>
   assert.equal(habitMonthCount(saved, '2026-12-17'), 3);
   assert.deepEqual(dailyHabitSummary(ws, '2026-12-17'), { checked: 1, total: 1 });
 
-  ws = toggleHabitCheckin(ws, 'h-water', '2026-12-16');
+  ws = toggleHabitCheckin(ws, 'h-water', '2026-12-16', '2026-12-16');
   assert.deepEqual(ws.habits![0]!.checkins, ['2026-12-15', '2026-12-17']);
+  assert.throws(
+    () => toggleHabitCheckin(ws, 'h-water', '2026-12-16', '2026-12-17'),
+    /不支持跨天补卡/,
+  );
 
   ws = deleteHabit(ws, 'h-water');
   assert.deepEqual(ws.habits, []);
