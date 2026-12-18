@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import '../domain/cloud_sync.dart';
+import '../domain/hall.dart';
 import '../domain/models.dart';
 import '../domain/teams.dart';
 import 'session_storage.dart';
@@ -137,7 +138,8 @@ class CloudClient {
           : null;
       final conflictMessage = path == '/auth/register'
           ? '用户名已被使用，请换一个用户名，或切换到登录'
-          : path.startsWith('/teams') && serverMessage != null
+          : (path.startsWith('/teams') || path.startsWith('/habit-hall')) &&
+                serverMessage != null
           ? serverMessage
           : '云端已有更新，请重新查看云端版本并核对后操作；没有自动覆盖';
       final message = response.statusCode == 409
@@ -706,6 +708,207 @@ class CloudClient {
         s,
         '/teams/${Uri.encodeComponent(teamId)}/rewards/${Uri.encodeComponent(rewardId)}?day=${Uri.encodeQueryComponent(day)}',
         method: 'DELETE',
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<List<PublicHabitSummary>> listHabitHall({
+    required String day,
+    String category = '',
+    String query = '',
+  }) async {
+    final params = <String, String>{
+      'day': day,
+      if (category.isNotEmpty) 'category': category,
+      if (query.trim().isNotEmpty) 'q': query.trim(),
+    };
+    final qs = Uri(queryParameters: params).query;
+    final path = '/habit-hall?$qs';
+    final current = session;
+    Object? data;
+    if (current != null) {
+      try {
+        data = await _authenticated(
+          (s) => _send(s, path),
+          expectedSessionId: current.id,
+        );
+      } on ApiException catch (e) {
+        if (e.status != 401) rethrow;
+        data = await _raw(path);
+      }
+    } else {
+      data = await _raw(path);
+    }
+    if (data is! Map<String, dynamic> || data['items'] is! List) {
+      return const [];
+    }
+    return (data['items'] as List).map(PublicHabitSummary.fromJson).toList();
+  }
+
+  Future<PublicHabitDetail> getHabitHallDetail(
+    String habitId,
+    String day,
+  ) async {
+    final path =
+        '/habit-hall/${Uri.encodeComponent(habitId)}?day=${Uri.encodeQueryComponent(day)}';
+    final current = session;
+    Object? data;
+    if (current != null) {
+      try {
+        data = await _authenticated(
+          (s) => _send(s, path),
+          expectedSessionId: current.id,
+        );
+      } on ApiException catch (e) {
+        if (e.status != 401) rethrow;
+        data = await _raw(path);
+      }
+    } else {
+      data = await _raw(path);
+    }
+    return PublicHabitDetail.fromJson(data);
+  }
+
+  Future<List<PublicHabitSummary>> listMyHallHabits(
+    String day, {
+    String? expectedSessionId,
+  }) => _authenticated((s) async {
+    final data = await _send(
+      s,
+      '/habit-hall/mine?day=${Uri.encodeQueryComponent(day)}',
+    );
+    if (data is! Map<String, dynamic> || data['items'] is! List) {
+      return const [];
+    }
+    return (data['items'] as List).map(PublicHabitSummary.fromJson).toList();
+  }, expectedSessionId: expectedSessionId);
+
+  Future<PublicHabitDetail> createHallHabit({
+    required String title,
+    String note = '',
+    String category = 'other',
+    String color = 'ocean',
+    String visibility = 'public',
+    int maxMembers = 50,
+    required String day,
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => PublicHabitDetail.fromJson(
+      await _send(
+        s,
+        '/habit-hall',
+        method: 'POST',
+        body: {
+          'title': title,
+          'note': note,
+          'category': category,
+          'color': color,
+          'visibility': visibility,
+          'maxMembers': maxMembers,
+          'day': day,
+        },
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<PublicHabitDetail> updateHallHabit(
+    String habitId, {
+    String? title,
+    String? note,
+    String? category,
+    String? color,
+    String? visibility,
+    int? maxMembers,
+    required String day,
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => PublicHabitDetail.fromJson(
+      await _send(
+        s,
+        '/habit-hall/${Uri.encodeComponent(habitId)}',
+        method: 'PATCH',
+        body: {
+          if (title != null) 'title': title,
+          if (note != null) 'note': note,
+          if (category != null) 'category': category,
+          if (color != null) 'color': color,
+          if (visibility != null) 'visibility': visibility,
+          if (maxMembers != null) 'maxMembers': maxMembers,
+          'day': day,
+        },
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<void> deleteHallHabit(
+    String habitId, {
+    String? expectedSessionId,
+  }) => _authenticated((s) async {
+    await _send(
+      s,
+      '/habit-hall/${Uri.encodeComponent(habitId)}',
+      method: 'DELETE',
+    );
+  }, expectedSessionId: expectedSessionId);
+
+  Future<PublicHabitDetail> joinHallHabit(
+    String habitId,
+    String day, {
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => PublicHabitDetail.fromJson(
+      await _send(
+        s,
+        '/habit-hall/${Uri.encodeComponent(habitId)}/join',
+        method: 'POST',
+        body: {'day': day},
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<void> leaveHallHabit(
+    String habitId, {
+    String? expectedSessionId,
+  }) => _authenticated((s) async {
+    await _send(
+      s,
+      '/habit-hall/${Uri.encodeComponent(habitId)}/leave',
+      method: 'POST',
+    );
+  }, expectedSessionId: expectedSessionId);
+
+  Future<PublicHabitDetail> checkInHallHabit(
+    String habitId,
+    String day, {
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => PublicHabitDetail.fromJson(
+      await _send(
+        s,
+        '/habit-hall/${Uri.encodeComponent(habitId)}/checkin',
+        method: 'POST',
+        body: {'day': day},
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<PublicHabitDetail> echoHallHabitCheckin(
+    String habitId, {
+    required int targetUserId,
+    required String day,
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => PublicHabitDetail.fromJson(
+      await _send(
+        s,
+        '/habit-hall/${Uri.encodeComponent(habitId)}/echo',
+        method: 'POST',
+        body: {'targetUserId': targetUserId, 'day': day},
       ),
     ),
     expectedSessionId: expectedSessionId,

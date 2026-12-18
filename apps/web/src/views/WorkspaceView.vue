@@ -26,7 +26,9 @@ import RewardDialog from '../components/RewardDialog.vue';
 import RedeemRewardDialog from '../components/RedeemRewardDialog.vue';
 import ProjectPanel from '../components/ProjectPanel.vue';
 import { useTeams } from '../state/useTeams.ts';
+import { useHabitHall } from '../state/useHabitHall.ts';
 import type { MyTeamTaskItem } from '../domain/teams.ts';
+import type { PublicHabitSummary } from '../domain/hall.ts';
 import DailyOverview from '../components/DailyOverview.vue';
 import MonthCalendar from '../components/MonthCalendar.vue';
 import TaskQuadrants from '../components/TaskQuadrants.vue';
@@ -41,6 +43,7 @@ const route = useRoute();
 const router = useRouter();
 const store = useWorkspace();
 const teamsStore = useTeams();
+const hallStore = useHabitHall();
 const {mode,choose,temporary,scene,chooseScene,previewing}=useTheme();
 const modeOptions=[{value:'system',label:'跟随系统'},{value:'light',label:'浅色'},{value:'dark',label:'深色'}] as const;
 const now = ref(new Date());
@@ -154,6 +157,9 @@ async function toggle(task:Task) {
 }
 async function checkInTodayHabit(habit:Habit) {
   try {await store.mutate(s=>checkInHabit(s,habit.id,today.value,today.value));} catch { /* store retains visible error */ }
+}
+async function checkInTodayHallHabit(item:PublicHabitSummary) {
+  await hallStore.checkIn(item.id,today.value);
 }
 async function toggleMyTeamTask(item:MyTeamTaskItem) {
   await teamsStore.updateTask(item.teamId,item.task.id,{status:item.task.status==='done'?'todo':'done'},today.value);
@@ -297,9 +303,11 @@ const viewScenePosition = computed(() => {
     <TodayHabitsStrip
       v-if="view==='today' && isToday"
       :habits="store.state.habits ?? []"
+      :hall-habits="hallStore.myItems"
       :day="today"
-      :saving="store.saving"
+      :saving="store.saving || hallStore.busy"
       @checkin="checkInTodayHabit"
+      @checkin-hall="checkInTodayHallHabit"
     />
     <TodayTeamTasksStrip
       v-if="view==='today' && isToday"

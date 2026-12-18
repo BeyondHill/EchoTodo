@@ -94,7 +94,9 @@ class _EchoTodoAppState extends State<EchoTodoApp> {
               child: Padding(
                 padding: const EdgeInsets.all(32),
                 child: _startupError == null
-                    ? const CircularProgressIndicator()
+                    ? const ExcludeSemantics(
+                        child: CircularProgressIndicator(),
+                      )
                     : Text(_startupError!, textAlign: TextAlign.center),
               ),
             ),

@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { Habit, HabitColor, HabitFrequency, HabitStatus, Reward, RewardTargetKind } from '../domain/model.ts';
+import type { PublicHabitCategory, PublicHabitSummary } from '../domain/hall.ts';
+import { HALL_CATEGORIES, HALL_CATEGORY_LABELS } from '../domain/hall.ts';
 import {
   HABIT_COLORS,
   HABIT_COLOR_HEX,
@@ -28,8 +30,11 @@ import {
   unlockedRewardsCount,
 } from '../domain/rewards.ts';
 import { localDate } from '../domain/views.ts';
+import { useAccount } from '../state/useAccount.ts';
+import { useHabitHall } from '../state/useHabitHall.ts';
 import { useWorkspace } from '../state/useWorkspace.ts';
 import UiIcon from '../components/UiIcon.vue';
+import HabitHallPanel from '../components/HabitHallPanel.vue';
 import RewardBanner from '../components/RewardBanner.vue';
 import RewardDialog from '../components/RewardDialog.vue';
 import RedeemRewardDialog from '../components/RedeemRewardDialog.vue';
@@ -38,24 +43,35 @@ import AnimatedSprout from '../components/AnimatedSprout.vue';
 
 const route = useRoute();
 const router = useRouter();
+const account = useAccount();
+const hall = useHabitHall();
 const store = useWorkspace();
 const today = computed(() => localDate());
-const activeTab = ref<'habits' | 'rewards'>(route.query.tab === 'rewards' ? 'rewards' : 'habits');
+const activeTab = ref<'habits' | 'hall' | 'rewards'>(
+  route.query.tab === 'rewards' ? 'rewards' : route.query.tab === 'hall' ? 'hall' : 'habits',
+);
 const filter = ref<'active' | 'inactive'>('active');
+
+onMounted(() => {
+  if (account.user) {
+    void hall.refreshMine(today.value);
+  }
+});
 
 watch(
   () => route.query.tab,
   (tab) => {
     if (tab === 'rewards') activeTab.value = 'rewards';
+    else if (tab === 'hall') activeTab.value = 'hall';
     else if (tab === 'habits') activeTab.value = 'habits';
   },
 );
 
-function selectTab(tab: 'habits' | 'rewards') {
+function selectTab(tab: 'habits' | 'hall' | 'rewards') {
   activeTab.value = tab;
   void router.replace({
     path: route.path,
-    query: tab === 'rewards' ? { tab: 'rewards' } : {},
+    query: tab === 'habits' ? {} : { tab },
   });
 }
 
@@ -93,6 +109,9 @@ const draftColor = ref<HabitColor>('ocean');
 const draftFrequency = ref<HabitFrequency>('daily');
 const draftWeeklyTarget = ref(3);
 const draftStatus = ref<HabitStatus>('active');
+const draftPublic = ref(false);
+const draftCategory = ref<PublicHabitCategory>('morning');
+const draftMaxMembers = ref<number>(50);
 const formError = ref('');
 
 const rewardDialogOpen = ref(false);
@@ -118,7 +137,7 @@ async function removeRewardItem(reward: Reward) {
   }
 }
 
-function openEditor(habit?: Habit) {
+function openEditor(habit?: Habit, asPublic = false) {
   editingHabit.value = habit ?? null;
   draftTitle.value = habit?.title ?? '';
   draftNote.value = habit?.note ?? '';
@@ -126,22 +145,47 @@ function openEditor(habit?: Habit) {
   draftFrequency.value = habit?.frequency ?? 'daily';
   draftWeeklyTarget.value = habit?.weeklyTarget ?? 3;
   draftStatus.value = habit?.status ?? 'active';
+  draftPublic.value = !habit && asPublic;
+  draftCategory.value = 'morning';
+  draftMaxMembers.value = 50;
   formError.value = '';
   editorOpen.value = true;
 }
 
 function closeEditor() {
-  if (store.saving) return;
+  if (store.saving || hall.busy) return;
   editorOpen.value = false;
   editingHabit.value = null;
   formError.value = '';
 }
 
 async function saveHabit() {
-  if (store.saving) return;
+  if (store.saving || hall.busy) return;
   formError.value = '';
   try {
     const base = editingHabit.value;
+    if (!base && draftPublic.value) {
+      if (!account.user) {
+        formError.value = '发布到打卡大厅需要先登录云端账号';
+        return;
+      }
+      const created = await hall.createHabit({
+        title: draftTitle.value,
+        note: draftNote.value,
+        category: draftCategory.value,
+        color: draftColor.value,
+        visibility: 'public',
+        maxMembers: draftMaxMembers.value,
+        day: today.value,
+      });
+      if (!created) {
+        formError.value = hall.error || '发布公开打卡失败，请稍后重试';
+        return;
+      }
+      editorOpen.value = false;
+      selectTab('hall');
+      return;
+    }
     const habit: Habit = base
       ? {
           ...base,
@@ -166,6 +210,11 @@ async function saveHabit() {
   } catch (e) {
     formError.value = e instanceof Error ? e.message : '保存失败，请稍后重试';
   }
+}
+
+async function openHallHabitWall(item: PublicHabitSummary) {
+  selectTab('hall');
+  await hall.openDetail(item.id, today.value);
 }
 
 async function checkInToday(habit: Habit) {
@@ -208,10 +257,18 @@ async function removeHabit(habit: Habit) {
         <button
           v-if="activeTab === 'habits'"
           class="button"
-          :disabled="store.saving"
-          @click="openEditor()"
+          :disabled="store.saving || hall.busy"
+          @click="openEditor(undefined, false)"
         >
-          <UiIcon name="plus" /><span>新建习惯</span>
+          <UiIcon name="plus" /><span>新建打卡</span>
+        </button>
+        <button
+          v-else-if="activeTab === 'hall'"
+          class="button"
+          :disabled="hall.busy"
+          @click="openEditor(undefined, true)"
+        >
+          <UiIcon name="plus" /><span>发起公开打卡</span>
         </button>
         <button
           v-else
@@ -248,6 +305,16 @@ async function removeHabit(habit: Habit) {
       <button
         type="button"
         role="tab"
+        :aria-selected="activeTab === 'hall'"
+        :class="{ active: activeTab === 'hall' }"
+        @click="selectTab('hall')"
+      >
+        打卡大厅
+        <span v-if="hall.myItems.length" class="tab-badge">{{ hall.myItems.length }}</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
         :aria-selected="activeTab === 'rewards'"
         :class="{ active: activeTab === 'rewards' }"
         @click="selectTab('rewards')"
@@ -257,7 +324,46 @@ async function removeHabit(habit: Habit) {
       </button>
     </div>
 
-    <template v-if="activeTab === 'habits'">
+    <HabitHallPanel v-if="activeTab === 'hall'" :day="today" @publish="openEditor(undefined, true)" />
+
+    <template v-else-if="activeTab === 'habits'">
+    <section v-if="hall.myItems.length" class="surface joined-hall-box">
+      <header class="joined-hall-head">
+        <div>
+          <h3>我加入的大厅打卡（{{ hall.myItems.length }}）</h3>
+          <small class="muted">每天一起点亮，点开可查看今日伙伴并送出回响</small>
+        </div>
+        <button type="button" class="text-button" @click="selectTab('hall')">去大厅逛逛 →</button>
+      </header>
+      <div class="joined-hall-list">
+        <div
+          v-for="item in hall.myItems"
+          :key="item.id"
+          class="joined-hall-row"
+          :style="{ '--habit-accent': HABIT_COLOR_HEX[item.color] ?? '#285e89' }"
+        >
+          <div class="joined-hall-info">
+            <span class="habit-dot" aria-hidden="true"></span>
+            <strong>{{ item.title }}</strong>
+            <span class="habit-tag">{{ HALL_CATEGORY_LABELS[item.category] ?? '其他' }}</span>
+            <small class="muted">今日 {{ item.checkedInTodayCount }} / {{ item.memberCount }} 人点亮 · 我已坚持 {{ item.myTotalDays }} 天</small>
+          </div>
+          <div class="joined-hall-actions">
+            <span v-if="item.checkedInToday" class="checkin-btn checked readonly">✓ 今日已打卡</span>
+            <button
+              v-else
+              type="button"
+              class="checkin-btn"
+              :disabled="hall.busy"
+              @click="hall.checkIn(item.id, today)"
+            >
+              一键打卡
+            </button>
+            <button type="button" class="text-button" @click="openHallHabitWall(item)">点亮墙</button>
+          </div>
+        </div>
+      </div>
+    </section>
     <div class="habits-toolbar">
       <div class="switch-row" role="group" aria-label="习惯筛选">
         <button type="button" :aria-pressed="filter === 'active'" @click="filter = 'active'">
@@ -581,7 +687,59 @@ async function removeHabit(habit: Habit) {
             </div>
           </div>
 
-          <div class="field">
+          <div v-if="!editingHabit" class="field">
+            <span>可见范围</span>
+            <div class="switch-row">
+              <button
+                type="button"
+                :aria-pressed="!draftPublic"
+                :disabled="store.saving || hall.busy"
+                @click="draftPublic = false"
+              >
+                仅自己打卡（私密）
+              </button>
+              <button
+                type="button"
+                :aria-pressed="draftPublic"
+                :disabled="store.saving || hall.busy"
+                @click="draftPublic = true"
+              >
+                公开到打卡大厅（大家一起做）
+              </button>
+            </div>
+            <small v-if="draftPublic && !account.user" class="muted">
+              需要登录云端账号才能发布到打卡大厅，可先前往 <RouterLink to="/settings" class="text-button">设置与账号</RouterLink> 登录。
+            </small>
+          </div>
+
+          <template v-if="!editingHabit && draftPublic">
+            <div class="field">
+              <span>大厅分类</span>
+              <div class="target-days">
+                <button
+                  v-for="cat in HALL_CATEGORIES"
+                  :key="cat"
+                  type="button"
+                  class="target-chip"
+                  :class="{ selected: draftCategory === cat }"
+                  :disabled="hall.busy"
+                  @click="draftCategory = cat"
+                >
+                  {{ HALL_CATEGORY_LABELS[cat] }}
+                </button>
+              </div>
+            </div>
+            <div class="field">
+              <span>人数上限</span>
+              <div class="switch-row">
+                <button type="button" :aria-pressed="draftMaxMembers === 50" :disabled="hall.busy" @click="draftMaxMembers = 50">50 人</button>
+                <button type="button" :aria-pressed="draftMaxMembers === 100" :disabled="hall.busy" @click="draftMaxMembers = 100">100 人</button>
+                <button type="button" :aria-pressed="draftMaxMembers === 0" :disabled="hall.busy" @click="draftMaxMembers = 0">不限人数</button>
+              </div>
+            </div>
+          </template>
+
+          <div v-if="!draftPublic" class="field">
             <span>打卡节奏</span>
             <div class="switch-row">
               <button
@@ -597,7 +755,7 @@ async function removeHabit(habit: Habit) {
             </div>
           </div>
 
-          <div v-if="draftFrequency === 'weekly'" class="field">
+          <div v-if="!draftPublic && draftFrequency === 'weekly'" class="field">
             <span>每周目标天数</span>
             <div class="target-days">
               <button
@@ -633,8 +791,10 @@ async function removeHabit(habit: Habit) {
           <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
 
           <div class="habit-dialog-actions">
-            <button type="button" class="button secondary" :disabled="store.saving" @click="closeEditor">取消</button>
-            <button type="submit" class="button" :disabled="store.saving">{{ store.saving ? '保存中…' : '保存' }}</button>
+            <button type="button" class="button secondary" :disabled="store.saving || hall.busy" @click="closeEditor">取消</button>
+            <button type="submit" class="button" :disabled="store.saving || hall.busy">
+              {{ store.saving || hall.busy ? '保存中…' : !editingHabit && draftPublic ? '发布到打卡大厅' : '保存' }}
+            </button>
           </div>
         </form>
       </div>
@@ -668,6 +828,51 @@ async function removeHabit(habit: Habit) {
   background: var(--surface);
   border: 1px solid var(--line);
   margin: 18px 0 4px;
+}
+.joined-hall-box {
+  margin: 14px 0 10px;
+  padding: 14px 16px;
+}
+.joined-hall-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.joined-hall-head h3 {
+  margin: 0 0 2px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.joined-hall-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.joined-hall-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--page);
+  border: 1px solid var(--line);
+}
+.joined-hall-info {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.joined-hall-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
 }
 .habits-main-tabs button {
   display: inline-flex;

@@ -2,6 +2,7 @@ import { readServerSnapshot, readServerWorkspace } from '../domain/serverWorkspa
 import type { ServerSnapshot, ServerWorkspace } from '../domain/serverWorkspace.ts';
 import type { WorkspaceChanges } from '../domain/workspaceChanges.ts';
 import type { MyTeamTaskItem, TeamDetail, TeamSummary } from '../domain/teams.ts';
+import type { PublicHabitCategory, PublicHabitDetail, PublicHabitSummary, PublicHabitVisibility } from '../domain/hall.ts';
 export interface User {id:string;username:string;nickname:string}
 export interface Tokens {accessToken:string;refreshToken:string;accessExpiresAt:string;refreshExpiresAt:string;tokenType:string}
 export interface Session {id:string;user:User;tokens:Tokens}
@@ -154,5 +155,34 @@ export function createServerClient(options:ClientOptions) {
     createTeamReward:(teamId:string,input:{title:string;note?:string;targetKind:'habit_checkins'|'tasks_done';habitId?:string|null;targetCount:number;day:string},expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,`/teams/${encodeURIComponent(teamId)}/rewards`,'POST',input),expectedSessionId),
     redeemTeamReward:(teamId:string,rewardId:string,input:{day:string;note?:string},expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,`/teams/${encodeURIComponent(teamId)}/rewards/${encodeURIComponent(rewardId)}/redeem`,'POST',input),expectedSessionId),
     deleteTeamReward:(teamId:string,rewardId:string,day:string,expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,`/teams/${encodeURIComponent(teamId)}/rewards/${encodeURIComponent(rewardId)}?day=${encodeURIComponent(day)}`,'DELETE'),expectedSessionId),
+    listHabitHall:async (input:{day:string;category?:string;q?:string}):Promise<PublicHabitSummary[]>=>{
+      const qs=new URLSearchParams({day:input.day});
+      if(input.category)qs.set('category',input.category);
+      if(input.q?.trim())qs.set('q',input.q.trim());
+      const path=`/habit-hall?${qs.toString()}`;
+      const current=session();
+      if(current) {
+        try { return (await authenticated(async s=>send<{items:PublicHabitSummary[]}>(s,path),current.id)).items ?? []; }
+        catch(err) { if(!(err instanceof ApiError) || err.status!==401) throw err; }
+      }
+      return (await raw<{items:PublicHabitSummary[]}>(path,'GET')).items ?? [];
+    },
+    getHabitHallDetail:async (habitId:string,day:string):Promise<PublicHabitDetail>=>{
+      const path=`/habit-hall/${encodeURIComponent(habitId)}?day=${encodeURIComponent(day)}`;
+      const current=session();
+      if(current) {
+        try { return await authenticated(async s=>send<PublicHabitDetail>(s,path),current.id); }
+        catch(err) { if(!(err instanceof ApiError) || err.status!==401) throw err; }
+      }
+      return raw<PublicHabitDetail>(path,'GET');
+    },
+    listMyHallHabits:(day:string,expectedSessionId?:string):Promise<PublicHabitSummary[]>=>authenticated(async s=>(await send<{items:PublicHabitSummary[]}>(s,`/habit-hall/mine?day=${encodeURIComponent(day)}`)).items ?? [],expectedSessionId),
+    createHallHabit:(input:{title:string;note?:string;category?:PublicHabitCategory;color?:string;visibility?:PublicHabitVisibility;maxMembers?:number;day:string},expectedSessionId?:string):Promise<PublicHabitDetail>=>authenticated(async s=>send<PublicHabitDetail>(s,'/habit-hall','POST',input),expectedSessionId),
+    updateHallHabit:(habitId:string,input:{title?:string;note?:string;category?:PublicHabitCategory;color?:string;visibility?:PublicHabitVisibility;maxMembers?:number;day:string},expectedSessionId?:string):Promise<PublicHabitDetail>=>authenticated(async s=>send<PublicHabitDetail>(s,`/habit-hall/${encodeURIComponent(habitId)}`,'PATCH',input),expectedSessionId),
+    deleteHallHabit:(habitId:string,expectedSessionId?:string):Promise<void>=>authenticated(async s=>{await send(s,`/habit-hall/${encodeURIComponent(habitId)}`,'DELETE');},expectedSessionId),
+    joinHallHabit:(habitId:string,day:string,expectedSessionId?:string):Promise<PublicHabitDetail>=>authenticated(async s=>send<PublicHabitDetail>(s,`/habit-hall/${encodeURIComponent(habitId)}/join`,'POST',{day}),expectedSessionId),
+    leaveHallHabit:(habitId:string,expectedSessionId?:string):Promise<void>=>authenticated(async s=>{await send(s,`/habit-hall/${encodeURIComponent(habitId)}/leave`,'POST');},expectedSessionId),
+    checkInHallHabit:(habitId:string,day:string,expectedSessionId?:string):Promise<PublicHabitDetail>=>authenticated(async s=>send<PublicHabitDetail>(s,`/habit-hall/${encodeURIComponent(habitId)}/checkin`,'POST',{day}),expectedSessionId),
+    echoHallHabitCheckin:(habitId:string,input:{targetUserId:number;day:string},expectedSessionId?:string):Promise<PublicHabitDetail>=>authenticated(async s=>send<PublicHabitDetail>(s,`/habit-hall/${encodeURIComponent(habitId)}/echo`,'POST',input),expectedSessionId),
   };
 }

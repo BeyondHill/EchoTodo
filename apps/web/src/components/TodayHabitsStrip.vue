@@ -1,32 +1,42 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { Habit } from '../domain/model.ts';
+import type { PublicHabitSummary } from '../domain/hall.ts';
 import { HABIT_COLOR_HEX, isHabitCheckedOn } from '../domain/habits.ts';
 
 const props = defineProps<{
   habits: Habit[];
+  hallHabits?: PublicHabitSummary[];
   day: string;
   saving: boolean;
 }>();
 
 const emit = defineEmits<{
   checkin: [habit: Habit];
+  checkinHall: [habit: PublicHabitSummary];
 }>();
 
 const activeHabits = computed(() => props.habits.filter((h) => h.status === 'active'));
-const checkedCount = computed(() =>
-  activeHabits.value.filter((h) => isHabitCheckedOn(h, props.day)).length,
+const joinedHallHabits = computed(() => props.hallHabits ?? []);
+const totalCount = computed(() => activeHabits.value.length + joinedHallHabits.value.length);
+const checkedCount = computed(
+  () =>
+    activeHabits.value.filter((h) => isHabitCheckedOn(h, props.day)).length +
+    joinedHallHabits.value.filter((h) => h.checkedInToday).length,
 );
 </script>
 
 <template>
-  <section v-if="activeHabits.length" class="today-habits-strip" aria-label="今日打卡">
+  <section v-if="totalCount" class="today-habits-strip" aria-label="今日打卡">
     <header class="today-habits-head">
       <div class="today-habits-title">
         <strong>今日打卡</strong>
-        <small>{{ checkedCount }} / {{ activeHabits.length }}</small>
+        <small>{{ checkedCount }} / {{ totalCount }}</small>
       </div>
-      <RouterLink to="/habits" class="text-button">管理打卡 →</RouterLink>
+      <div class="today-habits-links">
+        <RouterLink to="/habits?tab=hall" class="text-button">打卡大厅</RouterLink>
+        <RouterLink to="/habits" class="text-button">管理打卡 →</RouterLink>
+      </div>
     </header>
     <div class="today-habits-pills">
       <template v-for="habit in activeHabits" :key="habit.id">
@@ -52,6 +62,31 @@ const checkedCount = computed(() =>
           <span class="pill-text">{{ habit.title }}</span>
         </button>
       </template>
+      <template v-for="item in joinedHallHabits" :key="'hall-' + item.id">
+        <span
+          v-if="item.checkedInToday"
+          class="today-habit-pill checked readonly"
+          :style="{ '--habit-accent': HABIT_COLOR_HEX[item.color] ?? '#285e89' }"
+          :title="`公开大厅 · 今日 ${item.checkedInTodayCount} 人点亮`"
+        >
+          <span class="pill-mark" aria-hidden="true">✓</span>
+          <span class="pill-text">{{ item.title }}</span>
+          <span class="pill-hall-tag">大厅</span>
+        </span>
+        <button
+          v-else
+          type="button"
+          class="today-habit-pill"
+          :style="{ '--habit-accent': HABIT_COLOR_HEX[item.color] ?? '#285e89' }"
+          :disabled="saving"
+          :title="`公开大厅 · 今日 ${item.checkedInTodayCount} 人点亮 · 点击一键打卡`"
+          @click="emit('checkinHall', item)"
+        >
+          <span class="pill-mark" aria-hidden="true"></span>
+          <span class="pill-text">{{ item.title }}</span>
+          <span class="pill-hall-tag">大厅</span>
+        </button>
+      </template>
     </div>
   </section>
 </template>
@@ -70,6 +105,18 @@ const checkedCount = computed(() =>
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 10px;
+}
+.today-habits-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+.pill-hall-tag {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--habit-accent) 14%, transparent);
+  color: var(--habit-accent);
 }
 .today-habits-title {
   display: inline-flex;

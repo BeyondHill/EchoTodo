@@ -1,8 +1,12 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../domain/habits.dart';
+import '../domain/hall.dart';
 import '../domain/models.dart';
 import '../domain/rewards.dart';
+import '../state/hall_controller.dart';
 import '../state/workspace_controller.dart';
+import 'habit_hall_panel.dart';
 import 'journal_theme.dart';
 import 'journal_widgets.dart';
 import 'note_dialog.dart';
@@ -32,6 +36,7 @@ String _nextMilestoneHint(int totalDays) {
 /// least one active habit exists.
 class TodayHabitsStrip extends StatelessWidget {
   final List<TodoHabit> habits;
+  final HallController? hall;
   final String day;
   final bool enabled;
   final ValueChanged<TodoHabit> onCheckIn;
@@ -40,6 +45,7 @@ class TodayHabitsStrip extends StatelessWidget {
   const TodayHabitsStrip({
     super.key,
     required this.habits,
+    this.hall,
     required this.day,
     required this.enabled,
     required this.onCheckIn,
@@ -48,12 +54,26 @@ class TodayHabitsStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hallCtrl = hall;
+    if (hallCtrl == null) {
+      return _buildStrip(context, const []);
+    }
+    return ListenableBuilder(
+      listenable: hallCtrl,
+      builder: (context, _) => _buildStrip(context, hallCtrl.myItems),
+    );
+  }
+
+  Widget _buildStrip(BuildContext context, List<PublicHabitSummary> hallItems) {
     final active = habits.where((h) => h.status == 'active').toList();
-    if (active.isEmpty) return const SizedBox.shrink();
+    final total = active.length + hallItems.length;
+    if (total == 0) return const SizedBox.shrink();
 
     final colors = context.palette;
     final dark = colors.brightness == Brightness.dark;
-    final checkedCount = active.where((h) => isHabitCheckedOn(h, day)).length;
+    final checkedCount =
+        active.where((h) => isHabitCheckedOn(h, day)).length +
+        hallItems.where((h) => h.checkedInToday).length;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -66,11 +86,7 @@ class TodayHabitsStrip extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(
-                  Icons.task_alt_rounded,
-                  size: 16,
-                  color: colors.primary,
-                ),
+                Icon(Icons.task_alt_rounded, size: 16, color: colors.primary),
                 const SizedBox(width: 7),
                 Text(
                   '今日打卡',
@@ -82,7 +98,7 @@ class TodayHabitsStrip extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  '$checkedCount / ${active.length}',
+                  '$checkedCount / $total',
                   style: TextStyle(fontSize: 12, color: context.muted),
                 ),
                 const Spacer(),
@@ -97,7 +113,7 @@ class TodayHabitsStrip extends StatelessWidget {
                     textStyle: const TextStyle(fontSize: 12),
                   ),
                   onPressed: onManage,
-                  child: const Text('管理打卡 →'),
+                  child: const Text('管理与大厅 →'),
                 ),
               ],
             ),
@@ -114,11 +130,109 @@ class TodayHabitsStrip extends StatelessWidget {
                     dark: dark,
                     onTap: () => onCheckIn(habit),
                   ),
+                for (final item in hallItems)
+                  _TodayHallPill(
+                    item: item,
+                    enabled: enabled && !(hall?.busy ?? false),
+                    dark: dark,
+                    onTap: () => unawaited(hall?.checkIn(item.id, day)),
+                  ),
               ],
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _TodayHallPill extends StatelessWidget {
+  final PublicHabitSummary item;
+  final bool enabled;
+  final bool dark;
+  final VoidCallback onTap;
+
+  const _TodayHallPill({
+    required this.item,
+    required this.enabled,
+    required this.dark,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.palette;
+    final accent = habitAccentColor(item.color, colors.brightness);
+    final checked = item.checkedInToday;
+    final pill = AnimatedContainer(
+      duration: context.motion,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: checked
+            ? accent.withValues(alpha: dark ? .24 : .14)
+            : colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: checked
+              ? accent.withValues(alpha: .55)
+              : colors.outlineVariant,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            checked
+                ? Icons.check_circle_rounded
+                : Icons.radio_button_unchecked_rounded,
+            size: 16,
+            color: checked ? accent : accent.withValues(alpha: .72),
+          ),
+          const SizedBox(width: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 150),
+            child: Text(
+              item.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: checked ? FontWeight.w600 : FontWeight.w500,
+                color: checked ? accent : colors.onSurface,
+              ),
+            ),
+          ),
+          const SizedBox(width: 5),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: dark ? .22 : .12),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              '大厅',
+              style: TextStyle(fontSize: 10, color: accent),
+            ),
+          ),
+        ],
+      ),
+    );
+    return Tooltip(
+      message: checked
+          ? '公开大厅 · 今日 ${item.checkedInTodayCount} 人点亮'
+          : '公开大厅 · 点击一键打卡',
+      child: checked
+          ? KeyedSubtree(key: Key('today-hall-${item.id}'), child: pill)
+          : Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(999),
+              child: InkWell(
+                key: Key('today-hall-${item.id}'),
+                borderRadius: BorderRadius.circular(999),
+                onTap: enabled ? onTap : null,
+                child: pill,
+              ),
+            ),
     );
   }
 }
@@ -205,10 +319,11 @@ class HabitsPage extends StatefulWidget {
   final WorkspaceController controller;
   final String today;
   final double sideInset;
-  final ValueChanged<TodoHabit?> onOpenEditor;
+  final void Function([TodoHabit? habit, bool initialPublic]) onOpenEditor;
   final void Function({TodoReward? reward, String? targetKind, String? targetId})
   onOpenReward;
   final ValueChanged<TodoReward> onRedeemReward;
+  final VoidCallback? onOpenAccount;
 
   const HabitsPage({
     super.key,
@@ -218,6 +333,7 @@ class HabitsPage extends StatefulWidget {
     required this.onOpenEditor,
     required this.onOpenReward,
     required this.onRedeemReward,
+    this.onOpenAccount,
   });
 
   @override
@@ -227,6 +343,14 @@ class HabitsPage extends StatefulWidget {
 class _HabitsPageState extends State<HabitsPage> {
   String _section = 'habits';
   String _filter = 'active';
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.controller.isLoggedIn) {
+      unawaited(widget.controller.hall.refreshMine(widget.today));
+    }
+  }
 
   bool get _busy =>
       widget.controller.saving ||
@@ -392,6 +516,9 @@ class _HabitsPageState extends State<HabitsPage> {
                           key: const Key('habits-section-switch'),
                           options: {
                             'habits': '日常习惯',
+                            'hall': widget.controller.hall.myItems.isNotEmpty
+                                ? '打卡大厅 (${widget.controller.hall.myItems.length})'
+                                : '打卡大厅',
                             'rewards': unlockedCount > 0
                                 ? '心愿奖励 · $unlockedCount 待兑现'
                                 : '心愿奖励 (${state.rewards.length})',
@@ -423,7 +550,7 @@ class _HabitsPageState extends State<HabitsPage> {
                         icon: const Icon(Icons.card_giftcard_rounded, size: 16),
                         label: const Text('设定心愿奖励'),
                       )
-                    else
+                    else if (_section == 'habits')
                       Text(
                         '不惩罚中断，只记录每次点亮；仅支持当天打卡，打卡后不可取消。',
                         style: TextStyle(fontSize: 12, color: context.muted),
@@ -431,7 +558,14 @@ class _HabitsPageState extends State<HabitsPage> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                if (_section == 'rewards')
+                if (_section == 'hall')
+                  HabitHallPanel(
+                    controller: widget.controller,
+                    today: widget.today,
+                    onPublishPublic: () => widget.onOpenEditor(null, true),
+                    onOpenAccount: widget.onOpenAccount ?? () {},
+                  )
+                else if (_section == 'rewards')
                   RewardsTabBody(
                     controller: widget.controller,
                     busy: _busy,
@@ -440,8 +574,99 @@ class _HabitsPageState extends State<HabitsPage> {
                     onRedeemReward: widget.onRedeemReward,
                     onDeleteReward: _deleteReward,
                   )
-                else if (visible.isEmpty)
-                  Padding(
+                else ...[
+                  ListenableBuilder(
+                    listenable: widget.controller.hall,
+                    builder: (context, _) {
+                      final joined = widget.controller.hall.myItems;
+                      if (joined.isEmpty) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: Paper(
+                          shadow: false,
+                          padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Text(
+                                    '我加入的大厅打卡 (${joined.length})',
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  TextButton(
+                                    onPressed: () =>
+                                        setState(() => _section = 'hall'),
+                                    child: const Text('去大厅逛逛 →'),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              for (final item in joined)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 8,
+                                        height: 8,
+                                        decoration: BoxDecoration(
+                                          color: habitAccentColor(
+                                            item.color,
+                                            colors.brightness,
+                                          ),
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          '${item.title} · 今日 ${item.checkedInTodayCount}/${item.memberCount} 人点亮 · 坚持 ${item.myTotalDays} 天',
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontSize: 13),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      if (item.checkedInToday)
+                                        Text(
+                                          '✓ 已打卡',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: habitAccentColor(
+                                              item.color,
+                                              colors.brightness,
+                                            ),
+                                          ),
+                                        )
+                                      else
+                                        OutlinedButton(
+                                          onPressed: widget.controller.hall.busy
+                                              ? null
+                                              : () => unawaited(
+                                                  widget.controller.hall
+                                                      .checkIn(
+                                                        item.id,
+                                                        widget.today,
+                                                      ),
+                                                ),
+                                          child: const Text('一键打卡'),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  if (visible.isEmpty)
+                    Padding(
                     padding: const EdgeInsets.symmetric(vertical: 34),
                     child: Column(
                       children: [
@@ -504,6 +729,7 @@ class _HabitsPageState extends State<HabitsPage> {
                       ],
                     ],
                   ),
+                ],
               ],
             ),
           ),
@@ -950,11 +1176,15 @@ class _FootprintDayCell extends StatelessWidget {
 class HabitEditorDialog extends StatefulWidget {
   final WorkspaceController controller;
   final TodoHabit? habit;
+  final bool initialPublic;
+  final String? today;
 
   const HabitEditorDialog({
     super.key,
     required this.controller,
     this.habit,
+    this.initialPublic = false,
+    this.today,
   });
 
   @override
@@ -972,6 +1202,9 @@ class _HabitEditorDialogState extends State<HabitEditorDialog> {
   late String _frequency = widget.habit?.frequency ?? 'daily';
   late int _weeklyTarget = widget.habit?.weeklyTarget ?? 3;
   late String _status = widget.habit?.status ?? 'active';
+  late bool _isPublic = widget.habit == null && widget.initialPublic;
+  String _category = 'morning';
+  int _maxMembers = 50;
   bool _busy = false;
   String? _error;
 
@@ -987,6 +1220,35 @@ class _HabitEditorDialogState extends State<HabitEditorDialog> {
     final title = _title.text.trim();
     if (title.isEmpty) {
       setState(() => _error = '请填写习惯名称');
+      return;
+    }
+    if (widget.habit == null && _isPublic) {
+      if (!widget.controller.isLoggedIn) {
+        setState(() => _error = '发布到打卡大厅需要先登录云端账号');
+        return;
+      }
+      setState(() {
+        _busy = true;
+        _error = null;
+      });
+      final created = await widget.controller.hall.createHabit(
+        title: title,
+        note: _note.text.trim(),
+        category: _category,
+        color: _color,
+        visibility: 'public',
+        maxMembers: _maxMembers,
+        day: widget.today ?? localDay(DateTime.now()),
+      );
+      if (!mounted) return;
+      if (created != null) {
+        Navigator.of(context).pop(created.habit.id);
+      } else {
+        setState(() {
+          _busy = false;
+          _error = widget.controller.hall.error ?? '发布公开打卡失败，请稍后重试';
+        });
+      }
       return;
     }
     setState(() {
@@ -1152,67 +1414,115 @@ class _HabitEditorDialogState extends State<HabitEditorDialog> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 16),
-                JournalSelect<String>(
-                  label: '打卡节奏',
-                  value: _frequency,
-                  options: [
-                    for (final entry in habitFrequencyLabels.entries)
-                      JournalOption(entry.key, entry.value),
-                  ],
-                  onChanged: _busy
-                      ? null
-                      : (v) => setState(() => _frequency = v),
-                ),
-                if (_frequency == 'weekly') ...[
-                  const SizedBox(height: 12),
+                if (!editing) ...[
+                  const SizedBox(height: 16),
                   Text(
-                    '每周目标天数',
+                    '可见范围',
                     style: TextStyle(fontSize: 12, color: context.muted),
                   ),
                   const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (var d = 1; d <= 7; d++)
-                        InkWell(
-                          borderRadius: BorderRadius.circular(999),
-                          onTap: _busy
-                              ? null
-                              : () => setState(() => _weeklyTarget = d),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 11,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _weeklyTarget == d
-                                  ? colors.primaryContainer
-                                  : colors.surfaceContainerLow,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: _weeklyTarget == d
-                                    ? colors.primary
-                                    : colors.outlineVariant,
+                  ViewSwitch(
+                    key: const Key('habit-visibility-switch'),
+                    options: const {
+                      'private': '仅自己打卡（私密）',
+                      'public': '公开到打卡大厅',
+                    },
+                    value: _isPublic ? 'public' : 'private',
+                    enabled: !_busy,
+                    onChanged: (v) =>
+                        setState(() => _isPublic = v == 'public'),
+                  ),
+                  if (_isPublic) ...[
+                    const SizedBox(height: 12),
+                    JournalSelect<String>(
+                      label: '大厅分类',
+                      value: _category,
+                      options: [
+                        for (final c in hallCategories)
+                          JournalOption(c, hallCategoryLabels[c] ?? c),
+                      ],
+                      onChanged: _busy
+                          ? null
+                          : (v) => setState(() => _category = v),
+                    ),
+                    const SizedBox(height: 12),
+                    JournalSelect<int>(
+                      label: '人数上限',
+                      value: _maxMembers,
+                      options: const [
+                        JournalOption(50, '50 人'),
+                        JournalOption(100, '100 人'),
+                        JournalOption(0, '不限人数'),
+                      ],
+                      onChanged: _busy
+                          ? null
+                          : (v) => setState(() => _maxMembers = v),
+                    ),
+                  ],
+                ],
+                if (!_isPublic) ...[
+                  const SizedBox(height: 16),
+                  JournalSelect<String>(
+                    label: '打卡节奏',
+                    value: _frequency,
+                    options: [
+                      for (final entry in habitFrequencyLabels.entries)
+                        JournalOption(entry.key, entry.value),
+                    ],
+                    onChanged: _busy
+                        ? null
+                        : (v) => setState(() => _frequency = v),
+                  ),
+                  if (_frequency == 'weekly') ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      '每周目标天数',
+                      style: TextStyle(fontSize: 12, color: context.muted),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (var d = 1; d <= 7; d++)
+                          InkWell(
+                            borderRadius: BorderRadius.circular(999),
+                            onTap: _busy
+                                ? null
+                                : () => setState(() => _weeklyTarget = d),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 11,
+                                vertical: 6,
                               ),
-                            ),
-                            child: Text(
-                              '$d 天',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: _weeklyTarget == d
-                                    ? FontWeight.w600
-                                    : FontWeight.normal,
+                              decoration: BoxDecoration(
                                 color: _weeklyTarget == d
-                                    ? colors.onPrimaryContainer
-                                    : colors.onSurface,
+                                    ? colors.primaryContainer
+                                    : colors.surfaceContainerLow,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: _weeklyTarget == d
+                                      ? colors.primary
+                                      : colors.outlineVariant,
+                                ),
+                              ),
+                              child: Text(
+                                '$d 天',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: _weeklyTarget == d
+                                      ? FontWeight.w600
+                                      : FontWeight.normal,
+                                  color: _weeklyTarget == d
+                                      ? colors.onPrimaryContainer
+                                      : colors.onSurface,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  ],
                 ],
                 if (editing) ...[
                   const SizedBox(height: 14),

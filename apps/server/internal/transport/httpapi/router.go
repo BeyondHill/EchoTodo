@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/BeyondHill/EchoTodo/apps/server/internal/config"
+	hallapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/hall/api"
 	identityapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/identity/api"
 	teamapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/team/api"
 	workspaceapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/workspace/api"
@@ -32,6 +33,7 @@ type RouterOptions struct {
 	Identity        *identityapi.Handler
 	Workspace       *workspaceapi.Handler
 	Team            *teamapi.Handler
+	Hall            *hallapi.Handler
 }
 
 func NewRouter(opts RouterOptions) (*gin.Engine, error) {
@@ -77,12 +79,15 @@ func NewRouter(opts RouterOptions) (*gin.Engine, error) {
 		response.OK(c, gin.H{"status": "ok"})
 	})
 	router.GET("/ready", readyHandler(opts.Logger, opts.ReadyTimeout, opts.ReadinessChecks))
-	if (opts.Workspace != nil || opts.Team != nil) && opts.Identity == nil {
+	if (opts.Workspace != nil || opts.Team != nil || opts.Hall != nil) && opts.Identity == nil {
 		return nil, fmt.Errorf("protected routes require identity")
 	}
 	if opts.Identity != nil {
 		v1 := router.Group("/api/v1")
 		opts.Identity.RegisterRoutes(v1)
+		if opts.Hall != nil {
+			opts.Hall.RegisterRoutes(v1, opts.Identity.OptionalIdentity(), opts.Identity.RequireIdentity())
+		}
 		if opts.Workspace != nil || opts.Team != nil {
 			protected := v1.Group("")
 			protected.Use(opts.Identity.RequireIdentity())

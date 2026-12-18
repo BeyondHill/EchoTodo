@@ -158,61 +158,63 @@ class _AnimatedSproutLogoState extends State<AnimatedSproutLogo>
   Widget build(BuildContext context) {
     final colors = context.palette;
     final dark = colors.brightness == Brightness.dark;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => _playNudge(),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _playNudge,
-        child: AnimatedBuilder(
-          animation: Listenable.merge([_breeze, _nudge]),
-          builder: (context, child) {
-            final angle = _breeze.value * math.pi * 2;
-            final n = _nudge.value;
-            final nudgeRot = n > 0 && n < 1
-                ? math.sin(n * math.pi * 3) * (1 - n) * .12
-                : 0.0;
-            final nudgeHop = n > 0 && n < 1
-                ? -math.sin(n * math.pi) * 6.0
-                : 0.0;
-            final sway = math.sin(angle) * .045 + nudgeRot;
-            final bob = math.sin(angle * 2) * 2.0 + nudgeHop;
-            final breath = 1.0 + math.sin(angle * 2) * .018;
-            return SizedBox(
-              width: widget.size + 28,
-              height: widget.size + 18,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Positioned.fill(
-                    child: CustomPaint(
-                      painter: _MascotEchoBackdropPainter(
-                        ink: colors.primary,
-                        dark: dark,
-                        phase: _breeze.value,
+    return ExcludeSemantics(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => _playNudge(),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _playNudge,
+          child: AnimatedBuilder(
+            animation: Listenable.merge([_breeze, _nudge]),
+            builder: (context, child) {
+              final angle = _breeze.value * math.pi * 2;
+              final n = _nudge.value;
+              final nudgeRot = n > 0 && n < 1
+                  ? math.sin(n * math.pi * 3) * (1 - n) * .12
+                  : 0.0;
+              final nudgeHop = n > 0 && n < 1
+                  ? -math.sin(n * math.pi) * 6.0
+                  : 0.0;
+              final sway = math.sin(angle) * .045 + nudgeRot;
+              final bob = math.sin(angle * 2) * 2.0 + nudgeHop;
+              final breath = 1.0 + math.sin(angle * 2) * .018;
+              return SizedBox(
+                width: widget.size + 28,
+                height: widget.size + 18,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: _MascotEchoBackdropPainter(
+                          ink: colors.primary,
+                          dark: dark,
+                          phase: _breeze.value,
+                        ),
                       ),
                     ),
-                  ),
-                  Transform.translate(
-                    offset: Offset(0, bob - 4),
-                    child: Transform.rotate(
-                      angle: sway,
-                      alignment: Alignment.bottomCenter,
-                      child: Transform.scale(scale: breath, child: child),
+                    Transform.translate(
+                      offset: Offset(0, bob - 4),
+                      child: Transform.rotate(
+                        angle: sway,
+                        alignment: Alignment.bottomCenter,
+                        child: Transform.scale(scale: breath, child: child),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            );
-          },
-          child: Image.asset(
-            'assets/sprout-mascot.png',
-            width: widget.size,
-            height: widget.size,
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.medium,
-            excludeFromSemantics: true,
-            gaplessPlayback: true,
+                  ],
+                ),
+              );
+            },
+            child: Image.asset(
+              'assets/sprout-mascot.png',
+              width: widget.size,
+              height: widget.size,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.medium,
+              excludeFromSemantics: true,
+              gaplessPlayback: true,
+            ),
           ),
         ),
       ),
@@ -1483,47 +1485,49 @@ class BottomHorizonScene extends StatelessWidget {
     final dark = context.palette.brightness == Brightness.dark;
     final paper = Theme.of(context).scaffoldBackgroundColor;
     final asset = 'assets/$scene-${dark ? 'night' : 'day'}.jpg';
-    return IgnorePointer(
-      child: SizedBox(
-        height: height,
-        width: double.infinity,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Opacity(
-              opacity: dark ? .88 : .94,
-              child: AnimatedSwitcher(
-                duration: context.motion,
-                child: Image.asset(
-                  asset,
-                  key: ValueKey(asset),
-                  width: double.infinity,
-                  height: double.infinity,
-                  fit: BoxFit.cover,
-                  alignment: alignment,
-                  excludeFromSemantics: true,
-                  gaplessPlayback: true,
+    return ExcludeSemantics(
+      child: IgnorePointer(
+        child: SizedBox(
+          height: height,
+          width: double.infinity,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Opacity(
+                opacity: dark ? .88 : .94,
+                child: AnimatedSwitcher(
+                  duration: context.motion,
+                  child: Image.asset(
+                    asset,
+                    key: ValueKey(asset),
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: BoxFit.cover,
+                    alignment: alignment,
+                    excludeFromSemantics: true,
+                    gaplessPlayback: true,
+                  ),
                 ),
               ),
-            ),
-            // Long, silky top gradient so the upper sky melts invisibly into paper.
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0.0, 0.22, 0.52, 0.82, 1.0],
-                  colors: [
-                    paper,
-                    paper.withValues(alpha: .88),
-                    paper.withValues(alpha: .36),
-                    paper.withValues(alpha: .04),
-                    paper.withValues(alpha: 0),
-                  ],
+              // Long, silky top gradient so the upper sky melts invisibly into paper.
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0.0, 0.22, 0.52, 0.82, 1.0],
+                    colors: [
+                      paper,
+                      paper.withValues(alpha: .88),
+                      paper.withValues(alpha: .36),
+                      paper.withValues(alpha: .04),
+                      paper.withValues(alpha: 0),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -526,6 +526,174 @@ actor CloudClient {
         return detail
     }
 
+    func listHabitHall(day: String, category: String = "", query: String = "") async throws -> [PublicHabitSummary] {
+        var parts = ["day=\(day.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? day)"]
+        if !category.isEmpty {
+            parts.append("category=\(category.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? category)")
+        }
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            parts.append("q=\(trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? trimmed)")
+        }
+        let path = "/habit-hall?\(parts.joined(separator: "&"))"
+        if let active = currentSession() {
+            do {
+                let data: HallListData? = try await send(session: active, path: path, method: "GET", body: Optional<EmptyBody>.none)
+                return data?.items ?? []
+            } catch let err as CloudAPIError where err.status == 401 {
+                let data: HallListData? = try await raw(path: path, method: "GET", body: Optional<EmptyBody>.none, accessToken: nil)
+                return data?.items ?? []
+            }
+        }
+        let data: HallListData? = try await raw(path: path, method: "GET", body: Optional<EmptyBody>.none, accessToken: nil)
+        return data?.items ?? []
+    }
+
+    func getHabitHallDetail(habitID: String, day: String) async throws -> PublicHabitDetail {
+        let encodedID = habitID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? habitID
+        let encodedDay = day.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? day
+        let path = "/habit-hall/\(encodedID)?day=\(encodedDay)"
+        let detail: PublicHabitDetail?
+        if let active = currentSession() {
+            do {
+                detail = try await send(session: active, path: path, method: "GET", body: Optional<EmptyBody>.none)
+            } catch let err as CloudAPIError where err.status == 401 {
+                detail = try await raw(path: path, method: "GET", body: Optional<EmptyBody>.none, accessToken: nil)
+            }
+        } else {
+            detail = try await raw(path: path, method: "GET", body: Optional<EmptyBody>.none, accessToken: nil)
+        }
+        guard let detail else {
+            throw CloudAPIError(status: 500, message: "读取打卡大厅详情响应无效。")
+        }
+        return detail
+    }
+
+    func listMyHallHabits(day: String, expectedSessionID: String? = nil) async throws -> [PublicHabitSummary] {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedDay = day.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? day
+        let data: HallListData? = try await send(
+            session: active,
+            path: "/habit-hall/mine?day=\(encodedDay)",
+            method: "GET",
+            body: Optional<EmptyBody>.none
+        )
+        return data?.items ?? []
+    }
+
+    func createHallHabit(
+        title: String,
+        note: String = "",
+        category: PublicHabitCategory = .other,
+        color: HabitColor = .ocean,
+        visibility: PublicHabitVisibility = .public,
+        maxMembers: Int = 50,
+        day: String,
+        expectedSessionID: String? = nil
+    ) async throws -> PublicHabitDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        guard let detail: PublicHabitDetail = try await send(
+            session: active,
+            path: "/habit-hall",
+            method: "POST",
+            body: HallHabitCreateBody(
+                title: title,
+                note: note,
+                category: category.rawValue,
+                color: color.rawValue,
+                visibility: visibility.rawValue,
+                maxMembers: maxMembers,
+                day: day
+            )
+        ) else {
+            throw CloudAPIError(status: 500, message: "发起公开打卡响应无效。")
+        }
+        return detail
+    }
+
+    func updateHallHabitVisibility(
+        habitID: String,
+        visibility: PublicHabitVisibility,
+        day: String,
+        expectedSessionID: String? = nil
+    ) async throws -> PublicHabitDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = habitID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? habitID
+        guard let detail: PublicHabitDetail = try await send(
+            session: active,
+            path: "/habit-hall/\(encodedID)",
+            method: "PATCH",
+            body: HallHabitVisibilityBody(visibility: visibility.rawValue, day: day)
+        ) else {
+            throw CloudAPIError(status: 500, message: "更新公开打卡可见性响应无效。")
+        }
+        return detail
+    }
+
+    func deleteHallHabit(habitID: String, expectedSessionID: String? = nil) async throws {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = habitID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? habitID
+        let _: EmptyData? = try await send(
+            session: active,
+            path: "/habit-hall/\(encodedID)",
+            method: "DELETE",
+            body: Optional<EmptyBody>.none
+        )
+    }
+
+    func joinHallHabit(habitID: String, day: String, expectedSessionID: String? = nil) async throws -> PublicHabitDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = habitID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? habitID
+        guard let detail: PublicHabitDetail = try await send(
+            session: active,
+            path: "/habit-hall/\(encodedID)/join",
+            method: "POST",
+            body: TeamDayBody(day: day)
+        ) else {
+            throw CloudAPIError(status: 500, message: "加入公开打卡响应无效。")
+        }
+        return detail
+    }
+
+    func leaveHallHabit(habitID: String, expectedSessionID: String? = nil) async throws {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = habitID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? habitID
+        let _: EmptyData? = try await send(
+            session: active,
+            path: "/habit-hall/\(encodedID)/leave",
+            method: "POST",
+            body: Optional<EmptyBody>.none
+        )
+    }
+
+    func checkInHallHabit(habitID: String, day: String, expectedSessionID: String? = nil) async throws -> PublicHabitDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = habitID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? habitID
+        guard let detail: PublicHabitDetail = try await send(
+            session: active,
+            path: "/habit-hall/\(encodedID)/checkin",
+            method: "POST",
+            body: TeamDayBody(day: day)
+        ) else {
+            throw CloudAPIError(status: 500, message: "大厅打卡响应无效。")
+        }
+        return detail
+    }
+
+    func echoHallHabitCheckin(habitID: String, targetUserID: Int, day: String, expectedSessionID: String? = nil) async throws -> PublicHabitDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = habitID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? habitID
+        guard let detail: PublicHabitDetail = try await send(
+            session: active,
+            path: "/habit-hall/\(encodedID)/echo",
+            method: "POST",
+            body: HallEchoBody(targetUserId: targetUserID, day: day)
+        ) else {
+            throw CloudAPIError(status: 500, message: "送出回响响应无效。")
+        }
+        return detail
+    }
+
     private func requireSession(expectedSessionID: String?) throws -> CloudSession {
         guard let current = currentSession() else {
             throw CloudAPIError(status: 401, message: "请先登录账号。")
@@ -665,7 +833,7 @@ actor CloudClient {
             let serverMessage = (envelope.message?.isEmpty == false) ? envelope.message : nil
             let conflictMessage = path == "/auth/register"
                 ? "用户名已被使用，请换一个用户名，或切换到登录。"
-                : (path.hasPrefix("/teams") ? (serverMessage ?? "小队状态已更新，请刷新后再试。") : "云端已有更新，请重新查看云端版本并核对后操作；没有自动覆盖。")
+                : ((path.hasPrefix("/teams") || path.hasPrefix("/habit-hall")) ? (serverMessage ?? "状态已更新，请刷新后再试。") : "云端已有更新，请重新查看云端版本并核对后操作；没有自动覆盖。")
             let baseMessage: String
             switch response.statusCode {
             case 409: baseMessage = conflictMessage
@@ -738,4 +906,24 @@ private struct TeamRewardCreateBody: Encodable {
 private struct TeamRewardRedeemBody: Encodable {
     let day: String
     let note: String?
+}
+
+private struct HallHabitCreateBody: Encodable {
+    let title: String
+    let note: String
+    let category: String
+    let color: String
+    let visibility: String
+    let maxMembers: Int
+    let day: String
+}
+
+private struct HallHabitVisibilityBody: Encodable {
+    let visibility: String
+    let day: String
+}
+
+private struct HallEchoBody: Encodable {
+    let targetUserId: Int
+    let day: String
 }

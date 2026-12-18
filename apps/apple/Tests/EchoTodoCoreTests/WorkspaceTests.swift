@@ -541,6 +541,54 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(detail.tasks.first?.assigneeName, "小花")
         XCTAssertTrue(detail.rewards.first?.unlocked ?? false)
     }
+
+    func testPublicHabitDetailDecodesAndComputesHelpers() throws {
+        let json = """
+        {
+          "habit": {
+            "id": "ph_1",
+            "title": "早起喝温水",
+            "note": "一起迎接清晨",
+            "category": "morning",
+            "color": "sage",
+            "visibility": "public",
+            "maxMembers": 50,
+            "ownerUserId": 1,
+            "ownerUsername": "hua",
+            "ownerNickname": "小花",
+            "memberCount": 12,
+            "checkedInTodayCount": 4,
+            "totalCheckins": 30,
+            "joined": true,
+            "myRole": "owner",
+            "checkedInToday": true,
+            "myTotalDays": 5,
+            "createdAt": "2026-12-18T00:00:00Z",
+            "updatedAt": "2026-12-18T01:00:00Z"
+          },
+          "day": "2026-12-18",
+          "todayParticipants": [
+            {
+              "userId": 1,
+              "username": "hua",
+              "nickname": "小花",
+              "checkedAt": "2026-12-18T01:00:00Z",
+              "echoCount": 2,
+              "echoedByMe": false
+            }
+          ],
+          "myRecentCheckins": ["2026-12-18"]
+        }
+        """
+        let detail = try JSONDecoder().decode(PublicHabitDetail.self, from: Data(json.utf8))
+        XCTAssertEqual(detail.id, "ph_1")
+        XCTAssertEqual(detail.habit.categoryLabel, "早起")
+        XCTAssertEqual(detail.habit.capacityText, "12 / 50 人")
+        XCTAssertEqual(detail.habit.ownerDisplayName, "小花")
+        XCTAssertTrue(detail.habit.isOwner)
+        XCTAssertFalse(detail.habit.isFull)
+        XCTAssertEqual(detail.todayParticipants.first?.echoCount, 2)
+    }
 }
 
 private struct RefusingWrites: WorkspacePersistence {

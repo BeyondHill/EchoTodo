@@ -243,6 +243,7 @@ class MonthCalendar extends StatelessWidget {
           ),
           child: Tooltip(
             message: tooltipParts.join(' · '),
+            excludeFromSemantics: true,
             waitDuration: const Duration(milliseconds: 500),
             child: InkWell(
               key: Key('calendar-$day'),

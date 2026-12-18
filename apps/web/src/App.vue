@@ -16,9 +16,11 @@ import EntertainmentNotice from './components/EntertainmentNotice.vue';
 import { usePomodoro } from './state/usePomodoro.ts';
 import { useAccount } from './state/useAccount.ts';
 import { useTeams } from './state/useTeams.ts';
+import { useHabitHall } from './state/useHabitHall.ts';
 const store = useWorkspace();
 const account=useAccount();
 const teams=useTeams();
+const habitHall=useHabitHall();
 const route=useRoute();
 const focus=usePomodoro();
 const searching=ref(false);
@@ -69,7 +71,7 @@ const mobile:Link[]=[
 const mobileActive=computed(()=>['/today','/future','/focus'].includes(route.path)?route.path:route.path.startsWith('/projects')?'/projects':'/settings');
 const saveLabel=computed(()=>store.loading?'读取中…':store.saving?'保存中…':store.error?'尚未同步':store.mode==='migration'?'等待迁移':store.notice || (store.mode==='cloud'?'已保存到云端':'已保存在本机'));
 watch(()=>route.path,()=>{searching.value=false;window.scrollTo(0,0);});
-onMounted(() => { stopFocus=focus.startRuntime(); stopWorkspace=store.startRuntime(); stopAccount=account.startRuntime(); void store.reload(); if(account.user) void teams.refreshMyTasks(localDate()); });
+onMounted(() => { stopFocus=focus.startRuntime(); stopWorkspace=store.startRuntime(); stopAccount=account.startRuntime(); void store.reload(); if(account.user) { void teams.refreshMyTasks(localDate()); void habitHall.refreshMine(localDate()); } });
 onUnmounted(() => {stopFocus?.();stopAccount?.();stopWorkspace?.();});
 </script>
 

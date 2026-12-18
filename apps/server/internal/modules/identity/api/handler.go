@@ -74,6 +74,18 @@ func (h *Handler) RequireIdentity() gin.HandlerFunc {
 	}
 }
 
+func (h *Handler) OptionalIdentity() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		parts := strings.Fields(c.GetHeader("Authorization"))
+		if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") && len(parts[1]) <= 4096 {
+			if p, err := h.service.Authenticate(c.Request.Context(), parts[1]); err == nil {
+				c.Set(principalKey, p)
+			}
+		}
+		c.Next()
+	}
+}
+
 type registerRequest struct {
 	Username *string `json:"username"`
 	Password *string `json:"password"`

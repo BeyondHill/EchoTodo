@@ -86,12 +86,14 @@ class _WorkspacePageState extends State<WorkspacePage>
     _dayOn = _today;
     if (_controller.isLoggedIn) {
       unawaited(_controller.teams.refreshMyTasks(_today));
+      unawaited(_controller.hall.refreshMine(_today));
     }
     _clock = Timer.periodic(const Duration(seconds: 30), (_) {
       _refreshDay();
       unawaited(_controller.syncFromCloud());
       if (_controller.isLoggedIn) {
         unawaited(_controller.teams.refreshMyTasks(_today));
+        unawaited(_controller.hall.refreshMine(_today));
       }
     });
     WidgetsBinding.instance.addObserver(this);
@@ -248,7 +250,10 @@ class _WorkspacePageState extends State<WorkspacePage>
     }
   }
 
-  Future<void> _openHabit([TodoHabit? habit]) async {
+  Future<void> _openHabit([
+    TodoHabit? habit,
+    bool initialPublic = false,
+  ]) async {
     if (_busy || _dialogOpen) return;
     _dialogOpen = true;
     try {
@@ -256,8 +261,12 @@ class _WorkspacePageState extends State<WorkspacePage>
         context: context,
         barrierDismissible: false,
         reduceMotion: _controller.state.settings.reduceMotion,
-        builder: (_) =>
-            HabitEditorDialog(controller: _controller, habit: habit),
+        builder: (_) => HabitEditorDialog(
+          controller: _controller,
+          habit: habit,
+          initialPublic: initialPublic,
+          today: _today,
+        ),
       );
     } finally {
       _dialogOpen = false;
@@ -648,17 +657,20 @@ class _WorkspacePageState extends State<WorkspacePage>
                                     ),
                                   ),
                                 ),
-                              if (!_controller.ready)
-                                Expanded(
-                                  child: Center(
-                                    child: _controller.loading
-                                        ? const CircularProgressIndicator()
-                                        : const Text(
-                                            '暂时无法读取本地数据。\n原有记录未被覆盖。',
-                                            textAlign: TextAlign.center,
-                                          ),
-                                  ),
-                                )
+                                if (!_controller.ready)
+                                  Expanded(
+                                    child: Center(
+                                      child: _controller.loading
+                                          ? const ExcludeSemantics(
+                                              child:
+                                                  CircularProgressIndicator(),
+                                            )
+                                          : const Text(
+                                              '暂时无法读取本地数据。\n原有记录未被覆盖。',
+                                              textAlign: TextAlign.center,
+                                            ),
+                                    ),
+                                  )
                               else if (coast)
                                 Expanded(child: _todayPage(constraints.biggest))
                               else if (_view == 'review')
@@ -699,9 +711,11 @@ class _WorkspacePageState extends State<WorkspacePage>
                                           controller: _controller,
                                           today: _today,
                                           sideInset: sideInset,
-                                          onOpenEditor: (h) => _openHabit(h),
+                                          onOpenEditor: ([h, pub = false]) =>
+                                              _openHabit(h, pub),
                                           onOpenReward: _openReward,
                                           onRedeemReward: _redeemReward,
+                                          onOpenAccount: _openAccount,
                                         )
                                       : _view == 'teams'
                                       ? TeamsPage(
@@ -786,6 +800,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                 if (_dayOn == _today)
                   TodayHabitsStrip(
                     habits: _controller.state.habits,
+                    hall: _controller.hall,
                     day: _today,
                     enabled: !_busy,
                     onCheckIn: _checkInHabitToday,
@@ -1136,74 +1151,79 @@ class _WorkspacePageState extends State<WorkspacePage>
         ? WorkspaceRules.select(_controller.state, 'inbox', _today).length
         : 0;
     final ink = selected ? colors.onPrimaryContainer : colors.onSurface;
-    return Padding(
-      padding: EdgeInsets.only(bottom: compact ? 1 : 3),
-      child: Tooltip(
-        message: compact ? _titles[view]! : '',
-        child: Semantics(
-          selected: selected,
-          button: true,
-          child: Material(
-            color: selected ? colors.primaryContainer : Colors.transparent,
-            animationDuration: context.motion,
-            borderRadius: Journal.corners,
-            child: InkWell(
-              key: Key('nav-$view'),
-              borderRadius: Journal.corners,
-              onTap: () => setState(() {
-                _view = view;
-                _focusTaskId = null;
-                _projectId = null;
-              }),
-              child: Container(
-                height: compact ? 30 : 40,
-                padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 12),
-                child: Row(
-                  mainAxisAlignment: compact
-                      ? MainAxisAlignment.center
-                      : MainAxisAlignment.start,
-                  children: [
-                    Icon(
-                      icon,
-                      size: 19,
-                      color: selected ? colors.tertiary : context.muted,
-                    ),
-                    if (!compact) ...[
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          _titles[view]!,
-                          style: TextStyle(
-                            color: ink,
-                            fontSize: 14,
-                            fontWeight: selected
-                                ? FontWeight.w600
-                                : FontWeight.normal,
-                          ),
-                        ),
-                      ),
-                      if (inbox > 0)
-                        Text(
-                          '$inbox',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      if (view == 'habits' &&
-                          unlockedRewardsCount(_controller.state) > 0)
-                        const Icon(
-                          Icons.circle,
-                          size: 7,
-                          color: Color(0xffd49c2c),
-                        ),
-                      if (view == 'focus' && _controller.focus.state.active)
-                        Icon(Icons.circle, size: 7, color: colors.primary),
-                    ],
-                  ],
+    final item = Semantics(
+      selected: selected,
+      button: true,
+      label: compact ? _titles[view]! : null,
+      child: Material(
+        color: selected ? colors.primaryContainer : Colors.transparent,
+        animationDuration: context.motion,
+        borderRadius: Journal.corners,
+        child: InkWell(
+          key: Key('nav-$view'),
+          borderRadius: Journal.corners,
+          onTap: () => setState(() {
+            _view = view;
+            _focusTaskId = null;
+            _projectId = null;
+          }),
+          child: Container(
+            height: compact ? 30 : 40,
+            padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 12),
+            child: Row(
+              mainAxisAlignment: compact
+                  ? MainAxisAlignment.center
+                  : MainAxisAlignment.start,
+              children: [
+                Icon(
+                  icon,
+                  size: 19,
+                  color: selected ? colors.tertiary : context.muted,
                 ),
-              ),
+                if (!compact) ...[
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      _titles[view]!,
+                      style: TextStyle(
+                        color: ink,
+                        fontSize: 14,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.normal,
+                      ),
+                    ),
+                  ),
+                  if (inbox > 0)
+                    Text(
+                      '$inbox',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  if (view == 'habits' &&
+                      unlockedRewardsCount(_controller.state) > 0)
+                    const Icon(
+                      Icons.circle,
+                      size: 7,
+                      color: Color(0xffd49c2c),
+                    ),
+                  if (view == 'focus' && _controller.focus.state.active)
+                    Icon(Icons.circle, size: 7, color: colors.primary),
+                ],
+              ],
             ),
           ),
         ),
       ),
+    );
+    return Padding(
+      padding: EdgeInsets.only(bottom: compact ? 1 : 3),
+      child: compact
+          ? Tooltip(
+              message: _titles[view]!,
+              excludeFromSemantics: true,
+              child: item,
+            )
+          : item,
     );
   }
 

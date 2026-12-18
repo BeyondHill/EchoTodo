@@ -31,6 +31,13 @@ final class WorkspaceStore: ObservableObject {
     @Published private(set) var teamBusy = false
     @Published var teamError: String?
     @Published private(set) var teamNotice: String?
+    @Published private(set) var hallItems: [PublicHabitSummary] = []
+    @Published private(set) var myHallHabits: [PublicHabitSummary] = []
+    @Published private(set) var activeHallDetail: PublicHabitDetail?
+    @Published private(set) var hallLoading = false
+    @Published private(set) var hallBusy = false
+    @Published var hallError: String?
+    @Published private(set) var hallNotice: String?
 
     private var repository: WorkspaceRepository?
     private let cloudClient: CloudClient
@@ -117,6 +124,7 @@ final class WorkspaceStore: ObservableObject {
                 isReady = true
                 loadError = nil
                 Task { await refreshMyTeamTasks() }
+                Task { await refreshMyHallHabits() }
             } else {
                 try repo.load()
                 guard loadGeneration == generation, activeSessionID == nil else { return }
@@ -128,6 +136,7 @@ final class WorkspaceStore: ObservableObject {
                 loadedSessionID = nil
                 syncNotice = nil
                 clearTeams()
+                clearHallSessionState()
                 isReady = true
                 loadError = nil
             }
@@ -232,6 +241,7 @@ final class WorkspaceStore: ObservableObject {
         pendingMigration = nil
         hasConflict = false
         clearTeams()
+        clearHallSessionState()
         syncNotice = "已退出登录，恢复为本机工作区。"
         authBusy = false
         await reload()
@@ -724,6 +734,220 @@ final class WorkspaceStore: ObservableObject {
             catch { throw WorkspaceError.invalid("修改尚未保存。\n\(error.localizedDescription)") }
             workspace = repo.workspace
             lastSavedAt = Date()
+        }
+    }
+
+    // MARK: - Public Habit Hall
+
+    private func clearHallSessionState() {
+        myHallHabits = []
+        activeHallDetail = nil
+        hallError = nil
+        hallNotice = nil
+    }
+
+    func closeHallDetail() {
+        activeHallDetail = nil
+    }
+
+    private func syncHallSummary(_ summary: PublicHabitSummary) {
+        if summary.isPublic {
+            if let idx = hallItems.firstIndex(where: { $0.id == summary.id }) {
+                hallItems[idx] = summary
+            } else {
+                hallItems.insert(summary, at: 0)
+            }
+        } else {
+            hallItems.removeAll { $0.id == summary.id }
+        }
+        if summary.joined {
+            if let idx = myHallHabits.firstIndex(where: { $0.id == summary.id }) {
+                myHallHabits[idx] = summary
+            } else {
+                myHallHabits.insert(summary, at: 0)
+            }
+        } else {
+            myHallHabits.removeAll { $0.id == summary.id }
+        }
+    }
+
+    func refreshHabitHall(day: String = LocalDay.string(), category: String = "", query: String = "") async {
+        hallLoading = true
+        hallError = nil
+        defer { hallLoading = false }
+        do {
+            hallItems = try await cloudClient.listHabitHall(day: day, category: category, query: query)
+            if isLoggedIn {
+                await refreshMyHallHabits(day: day)
+            }
+        } catch {
+            hallError = error.localizedDescription
+        }
+    }
+
+    func refreshMyHallHabits(day: String = LocalDay.string()) async {
+        guard let sid = activeSessionID, isLoggedIn else {
+            myHallHabits = []
+            return
+        }
+        do {
+            let list = try await cloudClient.listMyHallHabits(day: day, expectedSessionID: sid)
+            guard activeSessionID == sid else { return }
+            myHallHabits = list
+        } catch {
+            // Keep Today/Habits responsive when offline.
+        }
+    }
+
+    func openHallHabitDetail(_ habitID: String, day: String = LocalDay.string()) async {
+        hallBusy = true
+        hallError = nil
+        defer { hallBusy = false }
+        do {
+            let detail = try await cloudClient.getHabitHallDetail(habitID: habitID, day: day)
+            activeHallDetail = detail
+            syncHallSummary(detail.habit)
+        } catch {
+            hallError = error.localizedDescription
+        }
+    }
+
+    func createHallHabit(
+        title: String,
+        note: String,
+        category: PublicHabitCategory,
+        color: HabitColor,
+        maxMembers: Int,
+        day: String = LocalDay.string()
+    ) async throws {
+        guard let sid = activeSessionID else {
+            throw WorkspaceError.invalid("发布到打卡大厅需要先登录云端账号。")
+        }
+        hallBusy = true
+        hallError = nil
+        hallNotice = nil
+        defer { hallBusy = false }
+        let detail = try await cloudClient.createHallHabit(
+            title: title,
+            note: note,
+            category: category,
+            color: color,
+            visibility: .public,
+            maxMembers: maxMembers,
+            day: day,
+            expectedSessionID: sid
+        )
+        syncHallSummary(detail.habit)
+        hallNotice = "已发布到打卡大厅，大家可以直接加入啦。"
+    }
+
+    func joinHallHabit(_ habitID: String, day: String = LocalDay.string()) async {
+        guard let sid = activeSessionID else {
+            hallError = "请先登录云端账号再加入公开打卡。"
+            return
+        }
+        hallBusy = true
+        hallError = nil
+        hallNotice = nil
+        defer { hallBusy = false }
+        do {
+            let detail = try await cloudClient.joinHallHabit(habitID: habitID, day: day, expectedSessionID: sid)
+            syncHallSummary(detail.habit)
+            if activeHallDetail?.habit.id == habitID { activeHallDetail = detail }
+            hallNotice = "已加入「\(detail.habit.title)」。"
+        } catch {
+            hallError = error.localizedDescription
+        }
+    }
+
+    func leaveHallHabit(_ habitID: String) async {
+        guard let sid = activeSessionID else { return }
+        hallBusy = true
+        hallError = nil
+        defer { hallBusy = false }
+        do {
+            try await cloudClient.leaveHallHabit(habitID: habitID, expectedSessionID: sid)
+            myHallHabits.removeAll { $0.id == habitID }
+            if activeHallDetail?.habit.id == habitID { activeHallDetail = nil }
+            await refreshHabitHall()
+            hallNotice = "已退出该公开打卡。"
+        } catch {
+            hallError = error.localizedDescription
+        }
+    }
+
+    func toggleHallHabitVisibility(_ habit: PublicHabitSummary, day: String = LocalDay.string()) async {
+        guard let sid = activeSessionID else { return }
+        hallBusy = true
+        hallError = nil
+        defer { hallBusy = false }
+        do {
+            let next: PublicHabitVisibility = habit.isPublic ? .private : .public
+            let detail = try await cloudClient.updateHallHabitVisibility(
+                habitID: habit.id,
+                visibility: next,
+                day: day,
+                expectedSessionID: sid
+            )
+            syncHallSummary(detail.habit)
+            if activeHallDetail?.habit.id == habit.id { activeHallDetail = detail }
+            hallNotice = next == .private ? "已设为不公开。" : "已重新公开到打卡大厅。"
+        } catch {
+            hallError = error.localizedDescription
+        }
+    }
+
+    func deleteHallHabit(_ habitID: String) async {
+        guard let sid = activeSessionID else { return }
+        hallBusy = true
+        hallError = nil
+        defer { hallBusy = false }
+        do {
+            try await cloudClient.deleteHallHabit(habitID: habitID, expectedSessionID: sid)
+            hallItems.removeAll { $0.id == habitID }
+            myHallHabits.removeAll { $0.id == habitID }
+            if activeHallDetail?.habit.id == habitID { activeHallDetail = nil }
+            hallNotice = "已删除该公开打卡。"
+        } catch {
+            hallError = error.localizedDescription
+        }
+    }
+
+    func checkInHallHabit(_ habitID: String, day: String = LocalDay.string()) async {
+        guard let sid = activeSessionID else {
+            hallError = "请先登录云端账号。"
+            return
+        }
+        hallBusy = true
+        hallError = nil
+        defer { hallBusy = false }
+        do {
+            let detail = try await cloudClient.checkInHallHabit(habitID: habitID, day: day, expectedSessionID: sid)
+            syncHallSummary(detail.habit)
+            if activeHallDetail?.habit.id == habitID { activeHallDetail = detail }
+            hallNotice = "已点亮今日「\(detail.habit.title)」。"
+            TaskFeedback.completed()
+        } catch {
+            hallError = error.localizedDescription
+        }
+    }
+
+    func echoHallParticipant(habitID: String, targetUserID: Int, day: String = LocalDay.string()) async {
+        guard let sid = activeSessionID else { return }
+        hallBusy = true
+        hallError = nil
+        defer { hallBusy = false }
+        do {
+            let detail = try await cloudClient.echoHallHabitCheckin(
+                habitID: habitID,
+                targetUserID: targetUserID,
+                day: day,
+                expectedSessionID: sid
+            )
+            syncHallSummary(detail.habit)
+            activeHallDetail = detail
+        } catch {
+            hallError = error.localizedDescription
         }
     }
 }

@@ -134,20 +134,29 @@ class _WindowChromeOverlayState extends State<WindowChromeOverlay> {
             : const Color(0x22253445);
         return Stack(
           children: [
-            ClipRRect(borderRadius: radius, child: widget.child),
-            if (!maximized)
-              Positioned.fill(
-                child: IgnorePointer(
+            ClipRRect(
+              key: const Key('window-chrome-body'),
+              borderRadius: radius,
+              child: widget.child,
+            ),
+            Positioned.fill(
+              key: const Key('window-chrome-border'),
+              child: IgnorePointer(
+                child: ExcludeSemantics(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       borderRadius: radius,
-                      border: Border.all(color: frameBorder, width: 1),
+                      border: maximized
+                          ? null
+                          : Border.all(color: frameBorder, width: 1),
                     ),
                   ),
                 ),
               ),
+            ),
             // Floating macOS-inspired rounded pill controls at top-right.
             Positioned(
+              key: const Key('window-chrome-controls'),
               top: 10,
               right: 12,
               child: ClipRRect(
@@ -248,29 +257,35 @@ class _WindowDotButtonState extends State<_WindowDotButton> {
   bool _hovered = false;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-    message: widget.tooltip,
-    waitDuration: const Duration(milliseconds: 500),
-    child: MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        onTap: widget.onPressed,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          width: 24,
-          height: 24,
-          decoration: BoxDecoration(
-            color: _hovered
-                ? widget.hoverFill
-                : widget.iconColor.withValues(alpha: .08),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(
-            widget.icon,
-            size: widget.iconSize,
-            color: _hovered ? widget.hoverIconColor : widget.iconColor,
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: widget.tooltip,
+    excludeSemantics: true,
+    child: Tooltip(
+      message: widget.tooltip,
+      excludeFromSemantics: true,
+      waitDuration: const Duration(milliseconds: 500),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onTap: widget.onPressed,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            width: 24,
+            height: 24,
+            decoration: BoxDecoration(
+              color: _hovered
+                  ? widget.hoverFill
+                  : widget.iconColor.withValues(alpha: .08),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              widget.icon,
+              size: widget.iconSize,
+              color: _hovered ? widget.hoverIconColor : widget.iconColor,
+            ),
           ),
         ),
       ),
