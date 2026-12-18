@@ -21,6 +21,11 @@ type Service interface {
 	Authenticate(context.Context, string) (identity.Principal, error)
 	Logout(context.Context, identity.Principal) error
 }
+
+type profileService interface {
+	UpdateNickname(context.Context, uint64, string) (identity.User, error)
+	ChangePassword(context.Context, uint64, string, string) error
+}
 type Handler struct {
 	service               Service
 	ipLimit, accountLimit *limiter
@@ -44,6 +49,8 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) {
 	auth.POST("/refresh", h.refresh)
 	group.POST("/auth/logout", h.RequireIdentity(), h.logout)
 	group.GET("/users/me", h.RequireIdentity(), func(c *gin.Context) { p, _ := CurrentPrincipal(c); response.OK(c, publicUser(p.User)) })
+	group.PATCH("/users/me", h.RequireIdentity(), h.updateProfile)
+	group.POST("/users/me/password", h.RequireIdentity(), h.changePassword)
 }
 
 const principalKey = "echotodo.auth.principal"
@@ -213,6 +220,74 @@ func (h *Handler) logout(c *gin.Context) {
 		return
 	}
 	response.NoContent(c)
+}
+
+type updateProfileRequest struct {
+	Nickname *string `json:"nickname"`
+}
+
+func (r updateProfileRequest) Validate() []response.ValidationDetail {
+	if r.Nickname == nil {
+		return []response.ValidationDetail{{Field: "nickname", Reason: "required"}}
+	}
+	if len(*r.Nickname) > 256 {
+		return []response.ValidationDetail{{Field: "nickname", Reason: "length"}}
+	}
+	return nil
+}
+
+type changePasswordRequest struct {
+	CurrentPassword *string `json:"currentPassword"`
+	NewPassword     *string `json:"newPassword"`
+}
+
+func (r changePasswordRequest) Validate() []response.ValidationDetail {
+	d := requiredText(r.CurrentPassword, "currentPassword", 72)
+	d = append(d, requiredText(r.NewPassword, "newPassword", 72)...)
+	return d
+}
+
+func (h *Handler) updateProfile(c *gin.Context) {
+	p, _ := CurrentPrincipal(c)
+	var dto updateProfileRequest
+	if err := request.BindJSON(c, &dto); err != nil {
+		response.Error(c, err)
+		return
+	}
+	ps, ok := h.service.(profileService)
+	if !ok {
+		response.Error(c, response.Internal(errors.New("profile service unavailable")))
+		return
+	}
+	user, err := ps.UpdateNickname(c.Request.Context(), p.User.ID, *dto.Nickname)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	response.OK(c, publicUser(user))
+}
+
+func (h *Handler) changePassword(c *gin.Context) {
+	p, _ := CurrentPrincipal(c)
+	var dto changePasswordRequest
+	if err := request.BindJSON(c, &dto); err != nil {
+		response.Error(c, err)
+		return
+	}
+	ps, ok := h.service.(profileService)
+	if !ok {
+		response.Error(c, response.Internal(errors.New("profile service unavailable")))
+		return
+	}
+	if err := ps.ChangePassword(c.Request.Context(), p.User.ID, *dto.CurrentPassword, *dto.NewPassword); err != nil {
+		if errors.Is(err, identity.ErrInvalidCredentials) {
+			response.Error(c, response.NewError(20004, 400, "当前密码不正确", nil))
+			return
+		}
+		writeError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"updated": true})
 }
 
 func rateLimited(c *gin.Context) {

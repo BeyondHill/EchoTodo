@@ -526,7 +526,13 @@ actor CloudClient {
         return detail
     }
 
-    func listHabitHall(day: String, category: String = "", query: String = "") async throws -> [PublicHabitSummary] {
+    func listHabitHall(
+        day: String,
+        category: String = "",
+        query: String = "",
+        sort: String = "active",
+        joinedOnly: Bool = false
+    ) async throws -> [PublicHabitSummary] {
         var parts = ["day=\(day.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? day)"]
         if !category.isEmpty {
             parts.append("category=\(category.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? category)")
@@ -534,6 +540,12 @@ actor CloudClient {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
             parts.append("q=\(trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? trimmed)")
+        }
+        if !sort.isEmpty {
+            parts.append("sort=\(sort.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? sort)")
+        }
+        if joinedOnly {
+            parts.append("joined=true")
         }
         let path = "/habit-hall?\(parts.joined(separator: "&"))"
         if let active = currentSession() {
@@ -611,9 +623,14 @@ actor CloudClient {
         return detail
     }
 
-    func updateHallHabitVisibility(
+    func updateHallHabit(
         habitID: String,
-        visibility: PublicHabitVisibility,
+        title: String? = nil,
+        note: String? = nil,
+        category: PublicHabitCategory? = nil,
+        color: HabitColor? = nil,
+        visibility: PublicHabitVisibility? = nil,
+        maxMembers: Int? = nil,
         day: String,
         expectedSessionID: String? = nil
     ) async throws -> PublicHabitDetail {
@@ -623,11 +640,33 @@ actor CloudClient {
             session: active,
             path: "/habit-hall/\(encodedID)",
             method: "PATCH",
-            body: HallHabitVisibilityBody(visibility: visibility.rawValue, day: day)
+            body: HallHabitUpdateBody(
+                title: title,
+                note: note,
+                category: category?.rawValue,
+                color: color?.rawValue,
+                visibility: visibility?.rawValue,
+                maxMembers: maxMembers,
+                day: day
+            )
         ) else {
-            throw CloudAPIError(status: 500, message: "更新公开打卡可见性响应无效。")
+            throw CloudAPIError(status: 500, message: "更新公开打卡响应无效。")
         }
         return detail
+    }
+
+    func updateHallHabitVisibility(
+        habitID: String,
+        visibility: PublicHabitVisibility,
+        day: String,
+        expectedSessionID: String? = nil
+    ) async throws -> PublicHabitDetail {
+        try await updateHallHabit(
+            habitID: habitID,
+            visibility: visibility,
+            day: day,
+            expectedSessionID: expectedSessionID
+        )
     }
 
     func deleteHallHabit(habitID: String, expectedSessionID: String? = nil) async throws {
@@ -692,6 +731,66 @@ actor CloudClient {
             throw CloudAPIError(status: 500, message: "送出回响响应无效。")
         }
         return detail
+    }
+
+    func updateProfile(nickname: String, expectedSessionID: String? = nil) async throws -> CloudUser {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        guard let user: CloudUser = try await send(
+            session: active,
+            path: "/users/me",
+            method: "PATCH",
+            body: UpdateProfileBody(nickname: nickname)
+        ) else {
+            throw CloudAPIError(status: 500, message: "更新昵称响应无效。")
+        }
+        var updated = active
+        updated.user = user
+        try? storage.writeSession(updated)
+        return user
+    }
+
+    func changePassword(currentPassword: String, newPassword: String, expectedSessionID: String? = nil) async throws {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let _: EmptyData? = try await send(
+            session: active,
+            path: "/users/me/password",
+            method: "POST",
+            body: ChangePasswordBody(currentPassword: currentPassword, newPassword: newPassword)
+        )
+    }
+
+    func listReviewNotes(expectedSessionID: String? = nil) async throws -> [String: String] {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let data: ReviewNotesData? = try await send(
+            session: active,
+            path: "/review-notes",
+            method: "GET",
+            body: Optional<EmptyBody>.none
+        )
+        return data?.notes ?? [:]
+    }
+
+    func saveReviewNote(day: String, note: String, expectedSessionID: String? = nil) async throws {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedDay = day.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? day
+        let _: EmptyData? = try await send(
+            session: active,
+            path: "/review-notes/\(encodedDay)",
+            method: "PUT",
+            body: ReviewNoteBody(note: note)
+        )
+    }
+
+    func getEchoInbox(day: String, expectedSessionID: String? = nil) async throws -> EchoInbox {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedDay = day.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? day
+        let data: EchoInbox? = try await send(
+            session: active,
+            path: "/echo-inbox?day=\(encodedDay)",
+            method: "GET",
+            body: Optional<EmptyBody>.none
+        )
+        return data ?? EchoInbox()
     }
 
     private func requireSession(expectedSessionID: String?) throws -> CloudSession {
@@ -918,12 +1017,30 @@ private struct HallHabitCreateBody: Encodable {
     let day: String
 }
 
-private struct HallHabitVisibilityBody: Encodable {
-    let visibility: String
+private struct HallHabitUpdateBody: Encodable {
+    let title: String?
+    let note: String?
+    let category: String?
+    let color: String?
+    let visibility: String?
+    let maxMembers: Int?
     let day: String
 }
 
 private struct HallEchoBody: Encodable {
     let targetUserId: Int
     let day: String
+}
+
+private struct UpdateProfileBody: Encodable {
+    let nickname: String
+}
+
+private struct ChangePasswordBody: Encodable {
+    let currentPassword: String
+    let newPassword: String
+}
+
+private struct ReviewNoteBody: Encodable {
+    let note: String
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../domain/hall.dart';
+import '../domain/planner.dart';
 import '../state/workspace_controller.dart';
 import 'habits_page.dart';
 import 'journal_theme.dart';
@@ -28,6 +29,8 @@ class HabitHallPanel extends StatefulWidget {
 
 class _HabitHallPanelState extends State<HabitHallPanel> {
   String _category = '';
+  String _sortBy = 'active';
+  bool _joinedOnly = false;
   final _search = TextEditingController();
   Timer? _debounce;
 
@@ -52,6 +55,8 @@ class _HabitHallPanelState extends State<HabitHallPanel> {
       day: widget.today,
       category: _category,
       query: _search.text,
+      sort: _sortBy,
+      joinedOnly: _joinedOnly,
     );
     if (widget.controller.isLoggedIn) {
       await widget.controller.hall.refreshMine(widget.today);
@@ -67,6 +72,8 @@ class _HabitHallPanelState extends State<HabitHallPanel> {
           day: widget.today,
           category: _category,
           query: _search.text,
+          sort: _sortBy,
+          joinedOnly: _joinedOnly,
         ),
       );
     });
@@ -151,6 +158,39 @@ class _HabitHallPanelState extends State<HabitHallPanel> {
                     widget.controller.isLoggedIn ? '发起公开打卡' : '登录后发起',
                   ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (final entry in const [
+                  ('active', '今日活跃'),
+                  ('members', '参与最多'),
+                  ('newest', '最新发布'),
+                ])
+                  ChoiceChip(
+                    label: Text(entry.$2, style: const TextStyle(fontSize: 12)),
+                    selected: _sortBy == entry.$1,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) {
+                      if (_sortBy == entry.$1) return;
+                      setState(() => _sortBy = entry.$1);
+                      unawaited(_reload());
+                    },
+                  ),
+                if (widget.controller.isLoggedIn)
+                  FilterChip(
+                    label: const Text('只看我已加入', style: TextStyle(fontSize: 12)),
+                    selected: _joinedOnly,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (v) {
+                      setState(() => _joinedOnly = v);
+                      unawaited(_reload());
+                    },
+                  ),
               ],
             ),
             if (!widget.controller.isLoggedIn) ...[
@@ -620,6 +660,25 @@ class _HallDetailDialog extends StatelessWidget {
                         TextButton(
                           onPressed: hall.busy
                               ? null
+                              : () async {
+                                  await showJournalDialog<void>(
+                                    context: context,
+                                    reduceMotion: controller
+                                        .state
+                                        .settings
+                                        .reduceMotion,
+                                    builder: (_) => _HallOwnerEditDialog(
+                                      controller: controller,
+                                      habit: item,
+                                      today: today,
+                                    ),
+                                  );
+                                },
+                          child: const Text('编辑信息'),
+                        ),
+                        TextButton(
+                          onPressed: hall.busy
+                              ? null
                               : () => unawaited(
                                   hall.updateHabit(
                                     item.id,
@@ -668,6 +727,77 @@ class _HallDetailDialog extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 16),
+                  if (item.joined) ...[
+                    const JournalRule(),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        const Text(
+                          '我的近 14 天轨迹',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const Spacer(),
+                        Text(
+                          '累计点亮 ${item.myTotalDays} 天',
+                          style: TextStyle(fontSize: 12, color: context.muted),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (var i = 13; i >= 0; i--) ...[
+                          Builder(
+                            builder: (_) {
+                              final d = shiftDay(today, -i);
+                              final checked = detail.myRecentCheckins.contains(
+                                d,
+                              );
+                              final isToday = d == today;
+                              return Tooltip(
+                                message: '$d${checked ? ' · 已打卡' : ''}',
+                                child: Container(
+                                  width: 28,
+                                  height: 28,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: checked
+                                        ? accent
+                                        : colors.surfaceContainerLow,
+                                    borderRadius: BorderRadius.circular(7),
+                                    border: Border.all(
+                                      color: isToday
+                                          ? accent
+                                          : colors.outlineVariant,
+                                      width: isToday ? 1.5 : 1,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '${int.tryParse(d.substring(8)) ?? ''}',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: checked || isToday
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                      color: checked
+                                          ? Colors.white
+                                          : colors.onSurface,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                  ],
                   const JournalRule(),
                   const SizedBox(height: 12),
                   Text(
@@ -741,6 +871,147 @@ class _HallDetailDialog extends StatelessWidget {
               ),
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+class _HallOwnerEditDialog extends StatefulWidget {
+  final WorkspaceController controller;
+  final PublicHabitSummary habit;
+  final String today;
+
+  const _HallOwnerEditDialog({
+    required this.controller,
+    required this.habit,
+    required this.today,
+  });
+
+  @override
+  State<_HallOwnerEditDialog> createState() => _HallOwnerEditDialogState();
+}
+
+class _HallOwnerEditDialogState extends State<_HallOwnerEditDialog> {
+  late final TextEditingController _title;
+  late final TextEditingController _note;
+  late String _category;
+  late String _color;
+  late int _maxMembers;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _title = TextEditingController(text: widget.habit.title);
+    _note = TextEditingController(text: widget.habit.note);
+    _category = widget.habit.category;
+    _color = widget.habit.color;
+    _maxMembers = widget.habit.maxMembers;
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final t = _title.text.trim();
+    if (t.isEmpty || _saving) return;
+    setState(() => _saving = true);
+    final updated = await widget.controller.hall.updateHabit(
+      widget.habit.id,
+      title: t,
+      note: _note.text.trim(),
+      category: _category,
+      color: _color,
+      maxMembers: _maxMembers,
+      day: widget.today,
+    );
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (updated != null) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return NoteDialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: Padding(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('编辑公开打卡信息', style: Journal.heading(19)),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _title,
+                maxLength: 100,
+                decoration: const InputDecoration(labelText: '打卡标题'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _note,
+                maxLength: 500,
+                maxLines: 2,
+                decoration: const InputDecoration(labelText: '初心说明'),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  DropdownButton<String>(
+                    value: hallCategories.contains(_category)
+                        ? _category
+                        : 'other',
+                    items: [
+                      for (final c in hallCategories)
+                        DropdownMenuItem(
+                          value: c,
+                          child: Text(hallCategoryLabels[c] ?? c),
+                        ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => _category = v);
+                    },
+                  ),
+                  DropdownButton<int>(
+                    value: [50, 100, 0].contains(_maxMembers)
+                        ? _maxMembers
+                        : 50,
+                    items: const [
+                      DropdownMenuItem(value: 50, child: Text('上限 50 人')),
+                      DropdownMenuItem(value: 100, child: Text('上限 100 人')),
+                      DropdownMenuItem(value: 0, child: Text('不限人数')),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => _maxMembers = v);
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                    child: const Text('取消'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: _saving ? null : _save,
+                    child: Text(_saving ? '保存中…' : '保存修改'),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

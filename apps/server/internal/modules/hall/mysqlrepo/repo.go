@@ -19,7 +19,7 @@ func New(db *sql.DB) *Repository {
 	return &Repository{db: db}
 }
 
-func (r *Repository) ListPublicHabits(ctx context.Context, viewerUserID uint64, day, category, query string) ([]hall.PublicHabitSummary, error) {
+func (r *Repository) ListPublicHabits(ctx context.Context, viewerUserID uint64, day, category, query, sort string, joinedOnly bool) ([]hall.PublicHabitSummary, error) {
 	var where []string
 	var args []any
 	where = append(where, "ph.deleted_at IS NULL", "ph.visibility = 'public'")
@@ -32,19 +32,26 @@ func (r *Repository) ListPublicHabits(ctx context.Context, viewerUserID uint64, 
 		where = append(where, "(ph.title LIKE ? OR ph.note LIKE ?)")
 		args = append(args, like, like)
 	}
-	return r.querySummaries(ctx, viewerUserID, day, strings.Join(where, " AND "), args, false)
+	if joinedOnly {
+		where = append(where, "EXISTS (SELECT 1 FROM public_habit_members pm WHERE pm.habit_id = ph.id AND pm.user_id = ?)")
+		args = append(args, viewerUserID)
+	}
+	orderBy := "checked_in_today_count DESC, member_count DESC, ph.created_at DESC"
+	switch sort {
+	case "members":
+		orderBy = "member_count DESC, checked_in_today_count DESC, ph.created_at DESC"
+	case "newest":
+		orderBy = "ph.created_at DESC, member_count DESC"
+	}
+	return r.querySummaries(ctx, viewerUserID, day, strings.Join(where, " AND "), args, orderBy)
 }
 
 func (r *Repository) ListMyHabits(ctx context.Context, userID uint64, day string) ([]hall.PublicHabitSummary, error) {
 	where := "ph.deleted_at IS NULL AND EXISTS (SELECT 1 FROM public_habit_members pm WHERE pm.habit_id = ph.id AND pm.user_id = ?)"
-	return r.querySummaries(ctx, userID, day, where, []any{userID}, true)
+	return r.querySummaries(ctx, userID, day, where, []any{userID}, "my_checked_today ASC, ph.created_at DESC")
 }
 
-func (r *Repository) querySummaries(ctx context.Context, viewerUserID uint64, day, whereClause string, whereArgs []any, mineOrder bool) ([]hall.PublicHabitSummary, error) {
-	orderBy := "checked_in_today_count DESC, member_count DESC, ph.created_at DESC"
-	if mineOrder {
-		orderBy = "my_checked_today ASC, ph.created_at DESC"
-	}
+func (r *Repository) querySummaries(ctx context.Context, viewerUserID uint64, day, whereClause string, whereArgs []any, orderBy string) ([]hall.PublicHabitSummary, error) {
 	sqlText := fmt.Sprintf(`
 SELECT
   ph.id, ph.title, ph.note, ph.category, ph.color, ph.visibility, ph.max_members,
@@ -98,7 +105,7 @@ LIMIT 100`, whereClause, orderBy)
 }
 
 func (r *Repository) GetHabitDetail(ctx context.Context, viewerUserID uint64, habitID, day string) (hall.PublicHabitDetail, error) {
-	items, err := r.querySummaries(ctx, viewerUserID, day, "ph.deleted_at IS NULL AND ph.id = ?", []any{habitID}, false)
+	items, err := r.querySummaries(ctx, viewerUserID, day, "ph.deleted_at IS NULL AND ph.id = ?", []any{habitID}, "ph.created_at DESC")
 	if err != nil {
 		return hall.PublicHabitDetail{}, err
 	}

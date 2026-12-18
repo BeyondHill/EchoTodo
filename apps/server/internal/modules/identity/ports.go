@@ -10,6 +10,7 @@ type UserStore interface {
 	FindUserByID(context.Context, uint64) (User, error)
 	FindUserByUsername(context.Context, string) (User, error)
 	UpdateProfile(context.Context, UpdateProfileParams) error
+	UpdatePasswordHash(context.Context, uint64, string) error
 	SetUserStatus(context.Context, SetUserStatusParams) error
 }
 

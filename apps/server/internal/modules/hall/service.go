@@ -11,7 +11,7 @@ import (
 )
 
 type Repository interface {
-	ListPublicHabits(ctx context.Context, viewerUserID uint64, day, category, query string) ([]PublicHabitSummary, error)
+	ListPublicHabits(ctx context.Context, viewerUserID uint64, day, category, query, sort string, joinedOnly bool) ([]PublicHabitSummary, error)
 	ListMyHabits(ctx context.Context, userID uint64, day string) ([]PublicHabitSummary, error)
 	GetHabitDetail(ctx context.Context, viewerUserID uint64, habitID, day string) (PublicHabitDetail, error)
 	CreateHabit(ctx context.Context, ownerUserID uint64, id, title, note, category, color, visibility string, maxMembers int) error
@@ -114,6 +114,17 @@ func validateMaxMembers(v int) (int, error) {
 	return v, nil
 }
 
+func normalizeSort(v string) string {
+	switch strings.TrimSpace(strings.ToLower(v)) {
+	case "members":
+		return "members"
+	case "newest":
+		return "newest"
+	default:
+		return "active"
+	}
+}
+
 func (s *Service) ListHall(ctx context.Context, viewerUserID uint64, in ListHallInput) ([]PublicHabitSummary, error) {
 	day, err := normalizeDay(in.Day, s.now())
 	if err != nil {
@@ -127,7 +138,10 @@ func (s *Service) ListHall(ctx context.Context, viewerUserID uint64, in ListHall
 	if utf8.RuneCountInString(q) > 60 {
 		q = string([]rune(q)[:60])
 	}
-	items, err := s.repo.ListPublicHabits(ctx, viewerUserID, day, cat, q)
+	if in.JoinedOnly && viewerUserID == 0 {
+		return []PublicHabitSummary{}, nil
+	}
+	items, err := s.repo.ListPublicHabits(ctx, viewerUserID, day, cat, q, normalizeSort(in.Sort), in.JoinedOnly)
 	if err != nil {
 		return nil, err
 	}

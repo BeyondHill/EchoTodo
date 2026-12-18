@@ -38,6 +38,10 @@ final class WorkspaceStore: ObservableObject {
     @Published private(set) var hallBusy = false
     @Published var hallError: String?
     @Published private(set) var hallNotice: String?
+    @Published private(set) var reviewNotes: [String: String] = [:]
+    @Published private(set) var echoInbox = EchoInbox()
+    @Published private(set) var inboxLoading = false
+    @Published var inboxError: String?
 
     private var repository: WorkspaceRepository?
     private let cloudClient: CloudClient
@@ -125,6 +129,8 @@ final class WorkspaceStore: ObservableObject {
                 loadError = nil
                 Task { await refreshMyTeamTasks() }
                 Task { await refreshMyHallHabits() }
+                Task { await refreshReviewNotes() }
+                Task { await refreshEchoInbox() }
             } else {
                 try repo.load()
                 guard loadGeneration == generation, activeSessionID == nil else { return }
@@ -744,6 +750,9 @@ final class WorkspaceStore: ObservableObject {
         activeHallDetail = nil
         hallError = nil
         hallNotice = nil
+        reviewNotes = [:]
+        echoInbox = EchoInbox()
+        inboxError = nil
     }
 
     func closeHallDetail() {
@@ -771,12 +780,24 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
-    func refreshHabitHall(day: String = LocalDay.string(), category: String = "", query: String = "") async {
+    func refreshHabitHall(
+        day: String = LocalDay.string(),
+        category: String = "",
+        query: String = "",
+        sort: String = "active",
+        joinedOnly: Bool = false
+    ) async {
         hallLoading = true
         hallError = nil
         defer { hallLoading = false }
         do {
-            hallItems = try await cloudClient.listHabitHall(day: day, category: category, query: query)
+            hallItems = try await cloudClient.listHabitHall(
+                day: day,
+                category: category,
+                query: query,
+                sort: sort,
+                joinedOnly: joinedOnly
+            )
             if isLoggedIn {
                 await refreshMyHallHabits(day: day)
             }
@@ -948,6 +969,126 @@ final class WorkspaceStore: ObservableObject {
             activeHallDetail = detail
         } catch {
             hallError = error.localizedDescription
+        }
+    }
+
+    func updateHallHabit(
+        _ habitID: String,
+        title: String,
+        note: String,
+        category: PublicHabitCategory,
+        color: HabitColor,
+        maxMembers: Int,
+        day: String = LocalDay.string()
+    ) async -> Bool {
+        guard let sid = activeSessionID else { return false }
+        hallBusy = true
+        hallError = nil
+        defer { hallBusy = false }
+        do {
+            let detail = try await cloudClient.updateHallHabit(
+                habitID: habitID,
+                title: title,
+                note: note,
+                category: category,
+                color: color,
+                maxMembers: maxMembers,
+                day: day,
+                expectedSessionID: sid
+            )
+            syncHallSummary(detail.habit)
+            if activeHallDetail?.habit.id == habitID { activeHallDetail = detail }
+            hallNotice = "已更新公开打卡设置。"
+            return true
+        } catch {
+            hallError = error.localizedDescription
+            return false
+        }
+    }
+
+    func updateNickname(_ nickname: String) async -> Bool {
+        guard let sid = activeSessionID, !authBusy else { return false }
+        authBusy = true
+        authError = nil
+        defer { authBusy = false }
+        do {
+            let updated = try await cloudClient.updateProfile(
+                nickname: nickname.trimmingCharacters(in: .whitespacesAndNewlines),
+                expectedSessionID: sid
+            )
+            currentUser = updated
+            syncNotice = "昵称已更新，小队与打卡大厅已同步。"
+            return true
+        } catch {
+            authError = error.localizedDescription
+            return false
+        }
+    }
+
+    func changePassword(current: String, next: String) async -> Bool {
+        guard let sid = activeSessionID, !authBusy else { return false }
+        authBusy = true
+        authError = nil
+        defer { authBusy = false }
+        do {
+            try await cloudClient.changePassword(
+                currentPassword: current,
+                newPassword: next,
+                expectedSessionID: sid
+            )
+            syncNotice = "密码已修改，下次登录请使用新密码。"
+            return true
+        } catch {
+            authError = error.localizedDescription
+            return false
+        }
+    }
+
+    func refreshReviewNotes() async {
+        guard let sid = activeSessionID, isLoggedIn else {
+            reviewNotes = [:]
+            return
+        }
+        do {
+            let notes = try await cloudClient.listReviewNotes(expectedSessionID: sid)
+            guard activeSessionID == sid else { return }
+            reviewNotes = notes
+        } catch {
+            // Keep view smooth when offline.
+        }
+    }
+
+    func saveReviewNote(day: String, note: String) async -> Bool {
+        guard let sid = activeSessionID, isLoggedIn else { return false }
+        do {
+            try await cloudClient.saveReviewNote(day: day, note: note, expectedSessionID: sid)
+            guard activeSessionID == sid else { return false }
+            if note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                reviewNotes.removeValue(forKey: day)
+            } else {
+                reviewNotes[day] = note
+            }
+            return true
+        } catch {
+            operationError = error.localizedDescription
+            return false
+        }
+    }
+
+    func refreshEchoInbox(day: String = LocalDay.string()) async {
+        guard let sid = activeSessionID, isLoggedIn else {
+            echoInbox = EchoInbox()
+            return
+        }
+        inboxLoading = true
+        inboxError = nil
+        defer { inboxLoading = false }
+        do {
+            let inbox = try await cloudClient.getEchoInbox(day: day, expectedSessionID: sid)
+            guard activeSessionID == sid else { return }
+            echoInbox = inbox
+        } catch {
+            inboxError = error.localizedDescription
         }
     }
 }

@@ -12,6 +12,7 @@ import '../domain/workspace_rules.dart';
 import '../domain/planning.dart';
 import '../domain/planner.dart';
 import 'account_dialog.dart';
+import 'echo_inbox_dialog.dart';
 import 'habits_page.dart';
 import 'note_dialog.dart';
 import 'rewards_widgets.dart';
@@ -87,13 +88,18 @@ class _WorkspacePageState extends State<WorkspacePage>
     if (_controller.isLoggedIn) {
       unawaited(_controller.teams.refreshMyTasks(_today));
       unawaited(_controller.hall.refreshMine(_today));
+      unawaited(_controller.refreshEchoInbox(day: _today));
     }
+    NativeWindowBridge.onQuickCapture = () {
+      if (mounted) unawaited(_openQuickCapture());
+    };
     _clock = Timer.periodic(const Duration(seconds: 30), (_) {
       _refreshDay();
       unawaited(_controller.syncFromCloud());
       if (_controller.isLoggedIn) {
         unawaited(_controller.teams.refreshMyTasks(_today));
         unawaited(_controller.hall.refreshMine(_today));
+        unawaited(_controller.refreshEchoInbox(day: _today));
       }
     });
     WidgetsBinding.instance.addObserver(this);
@@ -126,10 +132,138 @@ class _WorkspacePageState extends State<WorkspacePage>
 
   @override
   void dispose() {
+    NativeWindowBridge.onQuickCapture = null;
     _clock.cancel();
     _quickTitle.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  Future<void> _openEchoInbox() async {
+    if (_dialogOpen || !_controller.isLoggedIn) return;
+    _dialogOpen = true;
+    try {
+      await showJournalDialog<void>(
+        context: context,
+        reduceMotion: _controller.state.settings.reduceMotion,
+        builder: (_) => EchoInboxDialog(
+          controller: _controller,
+          onOpenHall: () => setState(() => _view = 'habits'),
+          onOpenTeams: () => setState(() => _view = 'teams'),
+        ),
+      );
+    } finally {
+      _dialogOpen = false;
+    }
+  }
+
+  Future<void> _openQuickCapture() async {
+    if (_dialogOpen || !_controller.ready) return;
+    _dialogOpen = true;
+    try {
+      final textCtrl = TextEditingController();
+      var scheduleToday = true;
+      await showJournalDialog<void>(
+        context: context,
+        reduceMotion: _controller.state.settings.reduceMotion,
+        builder: (dialogCtx) => StatefulBuilder(
+          builder: (dialogCtx, setModalState) => NoteDialog(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Padding(
+                padding: const EdgeInsets.all(22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text('快速记一件事', style: Journal.heading(19)),
+                        ),
+                        Text(
+                          'Alt+Shift+E',
+                          style: TextStyle(fontSize: 11, color: context.muted),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: textCtrl,
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        hintText: '记下此刻想做的事，回车即可保存…',
+                      ),
+                      onSubmitted: (_) async {
+                        final t = textCtrl.text.trim();
+                        if (t.isEmpty) return;
+                        final ok = await _controller.mutate(
+                          (s) => WorkspaceRules.upsertTask(
+                            s,
+                            TodoTask(
+                              id: newId(),
+                              title: t,
+                              scheduledOn: scheduleToday ? _today : null,
+                            ),
+                            DateTime.now(),
+                          ),
+                        );
+                        if (ok && dialogCtx.mounted) {
+                          Navigator.of(dialogCtx).pop();
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        ChoiceChip(
+                          label: const Text('安排到今天'),
+                          selected: scheduleToday,
+                          onSelected: (_) =>
+                              setModalState(() => scheduleToday = true),
+                        ),
+                        const SizedBox(width: 8),
+                        ChoiceChip(
+                          label: const Text('放入待安排'),
+                          selected: !scheduleToday,
+                          onSelected: (_) =>
+                              setModalState(() => scheduleToday = false),
+                        ),
+                        const Spacer(),
+                        FilledButton(
+                          onPressed: () async {
+                            final t = textCtrl.text.trim();
+                            if (t.isEmpty) return;
+                            final ok = await _controller.mutate(
+                              (s) => WorkspaceRules.upsertTask(
+                                s,
+                                TodoTask(
+                                  id: newId(),
+                                  title: t,
+                                  scheduledOn: scheduleToday ? _today : null,
+                                ),
+                                DateTime.now(),
+                              ),
+                            );
+                            if (ok && dialogCtx.mounted) {
+                              Navigator.of(dialogCtx).pop();
+                            }
+                          },
+                          child: const Text('记下'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      textCtrl.dispose();
+    } finally {
+      _dialogOpen = false;
+    }
   }
 
   Future<void> _openAccount() async {
@@ -1068,6 +1202,52 @@ class _WorkspacePageState extends State<WorkspacePage>
               ]),
             ),
             const SizedBox(height: 10),
+            if (_controller.isLoggedIn) ...[
+              InkWell(
+                key: const Key('echo-inbox-btn'),
+                borderRadius: Journal.corners,
+                onTap: _openEchoInbox,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.notifications_none_rounded,
+                        size: 17,
+                        color: colors.primary,
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text('回响动态', style: TextStyle(fontSize: 13)),
+                      ),
+                      if (_controller.unreadInboxCount > 0)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.primary,
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: Text(
+                            '${_controller.unreadInboxCount}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: colors.onPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+            ],
             const JournalRule(),
             const SizedBox(height: 12),
             Tooltip(

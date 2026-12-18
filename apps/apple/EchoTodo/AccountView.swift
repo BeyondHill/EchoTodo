@@ -7,6 +7,11 @@ struct AccountSettingsSection: View {
     @State private var username = ""
     @State private var password = ""
     @State private var nickname = ""
+    @State private var editNickname = ""
+    @State private var showChangePassword = false
+    @State private var currentPassword = ""
+    @State private var newPassword = ""
+    @State private var confirmPassword = ""
     @State private var editingServer = false
     @State private var serverInput = ""
     @State private var localMessage: String?
@@ -66,6 +71,35 @@ struct AccountSettingsSection: View {
                     NotebookHeading(title: "云端账号")
                 } footer: {
                     statusFooter
+                }
+
+                Section {
+                    HStack {
+                        TextField("显示昵称", text: $editNickname)
+                            .disabled(busy)
+                        Button("保存") {
+                            Task {
+                                localMessage = nil
+                                _ = await store.updateNickname(editNickname)
+                            }
+                        }
+                        .disabled(busy || editNickname.trimmingCharacters(in: .whitespacesAndNewlines) == user.nickname)
+                    }
+                    .onAppear { editNickname = user.nickname }
+                    .onChange(of: user.nickname) { next in editNickname = next }
+
+                    DisclosureGroup("修改密码", isExpanded: $showChangePassword) {
+                        SecureField("当前密码", text: $currentPassword).disabled(busy)
+                        SecureField("新密码（至少 8 位）", text: $newPassword).disabled(busy)
+                        SecureField("确认新密码", text: $confirmPassword).disabled(busy)
+                        Button("确认修改密码") {
+                            submitPasswordChange()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(busy || currentPassword.isEmpty || newPassword.isEmpty)
+                    }
+                } header: {
+                    NotebookHeading(title: "个人资料与安全")
                 }
             } else {
                 Section {
@@ -183,6 +217,26 @@ struct AccountSettingsSection: View {
                 ok = await store.login(username: user, password: password)
             }
             if ok { password = "" }
+        }
+    }
+
+    private func submitPasswordChange() {
+        guard newPassword.utf8.count >= 8, newPassword.utf8.count <= 72 else {
+            localMessage = "新密码需为 8–72 字节。"
+            return
+        }
+        guard newPassword == confirmPassword else {
+            localMessage = "两次输入的新密码不一致。"
+            return
+        }
+        localMessage = nil
+        Task {
+            if await store.changePassword(current: currentPassword, next: newPassword) {
+                currentPassword = ""
+                newPassword = ""
+                confirmPassword = ""
+                showChangePassword = false
+            }
         }
     }
 }

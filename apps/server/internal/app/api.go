@@ -15,6 +15,9 @@ import (
 	"github.com/BeyondHill/EchoTodo/apps/server/internal/modules/identity"
 	identityapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/identity/api"
 	identityrepo "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/identity/mysqlrepo"
+	"github.com/BeyondHill/EchoTodo/apps/server/internal/modules/journal"
+	journalapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/journal/api"
+	journalrepo "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/journal/mysqlrepo"
 	"github.com/BeyondHill/EchoTodo/apps/server/internal/modules/team"
 	teamapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/team/api"
 	teamrepo "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/team/mysqlrepo"
@@ -104,6 +107,7 @@ func NewAPI(cfg config.Config, logger *slog.Logger) (*API, error) {
 	var workspaceHandler *workspaceapi.Handler
 	var teamHandler *teamapi.Handler
 	var hallHandler *hallapi.Handler
+	var journalHandler *journalapi.Handler
 	if cfg.Auth.Enabled {
 		tokens, err := token.New([]byte(cfg.Auth.SigningKey), cfg.Auth.Issuer, cfg.Auth.Audience)
 		if err != nil {
@@ -136,12 +140,14 @@ func NewAPI(cfg config.Config, logger *slog.Logger) (*API, error) {
 		workspaceHandler = workspaceapi.NewHandler(workspace.NewService(records))
 		teamHandler = teamapi.NewHandler(team.NewService(teamrepo.New(db.SQL)))
 		hallHandler = hallapi.NewHandler(hall.NewService(hallrepo.New(db.SQL)))
+		journalHandler = journalapi.NewHandler(journal.NewService(journalrepo.New(db.SQL)))
 	}
 	router, err := httpapi.NewRouter(httpapi.RouterOptions{
 		Identity:        identityHandler,
 		Workspace:       workspaceHandler,
 		Team:            teamHandler,
 		Hall:            hallHandler,
+		Journal:         journalHandler,
 		App:             cfg.App,
 		HTTP:            cfg.HTTP,
 		Logger:          logger,

@@ -60,7 +60,7 @@ export const useHabitHall = defineStore('habitHall', () => {
     return err instanceof Error ? err.message : fallback;
   }
 
-  async function refreshHall(options?: { day?: string; category?: string; q?: string }) {
+  async function refreshHall(options?: { day?: string; category?: string; q?: string; sort?: 'active' | 'members' | 'newest'; joined?: boolean }) {
     loading.value = true;
     error.value = '';
     try {
@@ -68,6 +68,8 @@ export const useHabitHall = defineStore('habitHall', () => {
         day: options?.day ?? localDate(),
         category: options?.category,
         q: options?.q,
+        sort: options?.sort,
+        joined: options?.joined,
       });
       hallItems.value = items;
     } catch (e) {

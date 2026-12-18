@@ -9,6 +9,8 @@ import type { ParsedBackupImport } from '../domain/backupImport.ts';
 
 const account=useAccount();const workspace=useWorkspace();
 const mode=ref('login');const username=ref('');const password=ref('');const nickname=ref('');
+const editNickname=ref(account.user?.nickname ?? '');
+const showPasswordForm=ref(false);const currentPassword=ref('');const newPassword=ref('');const confirmPassword=ref('');
 const busy=ref(false);const error=ref('');const notice=ref('');
 const localBackup=ref(false);const cloudBackup=ref(false);
 const importInput=ref<HTMLInputElement|null>(null);
@@ -20,7 +22,26 @@ async function refreshBackups() {
   const id=account.user?.id;cloudBackup.value=id?!!await loadCloudBackup(id):false;
 }
 onMounted(()=>{void refreshBackups().catch(e=>{error.value=message(e);});});
-watch(()=>account.sessionId,()=>{error.value='';notice.value='';password.value='';pendingImport.value=null;void refreshBackups().catch(e=>{error.value=message(e);});});
+watch(()=>account.sessionId,()=>{error.value='';notice.value='';password.value='';currentPassword.value='';newPassword.value='';confirmPassword.value='';showPasswordForm.value=false;editNickname.value=account.user?.nickname ?? '';pendingImport.value=null;void refreshBackups().catch(e=>{error.value=message(e);});});
+watch(()=>account.user?.nickname,next=>{editNickname.value=next ?? '';});
+async function saveNickname() {
+  if(disabled.value)return;
+  error.value='';notice.value='';
+  try {await account.updateNickname(editNickname.value.trim());notice.value='昵称已更新，小队和打卡大厅将同步显示';}
+  catch(e){error.value=message(e);}
+}
+async function submitPasswordChange() {
+  if(disabled.value)return;
+  error.value='';notice.value='';
+  const newSize=new TextEncoder().encode(newPassword.value).length;
+  if(newSize<8 || newSize>72){error.value='新密码需为 8–72 个 UTF-8 字节';return;}
+  if(newPassword.value!==confirmPassword.value){error.value='两次输入的新密码不一致';return;}
+  try {
+    await account.changePassword(currentPassword.value,newPassword.value);
+    currentPassword.value='';newPassword.value='';confirmPassword.value='';showPasswordForm.value=false;
+    notice.value='密码已修改，下次登录请使用新密码';
+  } catch(e){error.value=message(e);}
+}
 async function signIn() {
   if(disabled.value)return;
   error.value='';notice.value='';const name=username.value.trim();
@@ -85,6 +106,19 @@ async function logout() {if(disabled.value)return;try {await account.logout();}c
     </form>
     <template v-else>
       <div class="account-summary"><strong>{{account.user.nickname || account.user.username}}</strong><span class="muted">@{{account.user.username}}</span><Button size="small" variant="outline" :disabled="disabled" @click="logout">退出账号</Button></div>
+      <div class="profile-box">
+        <form class="profile-row" @submit.prevent="saveNickname">
+          <label class="account-field"><span>显示昵称</span><Input v-model="editNickname" :maxlength="64" :disabled="disabled" placeholder="在打卡大厅和小队中显示的名字"/></label>
+          <Button type="submit" size="small" :disabled="disabled || editNickname.trim()===(account.user.nickname || '')">保存昵称</Button>
+          <Button type="button" size="small" variant="text" :disabled="disabled" @click="showPasswordForm=!showPasswordForm">{{showPasswordForm?'收起改密':'修改密码'}}</Button>
+        </form>
+        <form v-if="showPasswordForm" class="account-form password-form" @submit.prevent="submitPasswordChange">
+          <label class="account-field"><span>当前密码</span><Input v-model="currentPassword" type="password" autocomplete="current-password" :disabled="disabled" placeholder="输入当前密码"/></label>
+          <label class="account-field"><span>新密码</span><Input v-model="newPassword" type="password" autocomplete="new-password" :disabled="disabled" placeholder="至少 8 个字节"/></label>
+          <label class="account-field"><span>确认新密码</span><Input v-model="confirmPassword" type="password" autocomplete="new-password" :disabled="disabled" placeholder="再次输入新密码"/></label>
+          <Button type="submit" size="small" :loading="account.busy" :disabled="disabled || !currentPassword || !newPassword">确认修改密码</Button>
+        </form>
+      </div>
       <p class="cloud-summary" role="status">当前模式：{{!workspace.ready?'云端工作区读取失败':workspace.mode==='cloud'?'云端工作区':'等待迁移确认'}} · {{workspace.state.projects.length}} 个项目 · {{workspace.state.tasks.length}} 件任务</p>
       <section v-if="workspace.migration" class="migration-card" aria-labelledby="migration-heading">
         <h3 id="migration-heading">发现本机记录</h3>
@@ -115,10 +149,10 @@ async function logout() {if(disabled.value)return;try {await account.logout();}c
     <p v-if="error || account.error || workspace.error" class="form-error" role="alert">{{error || account.error || workspace.error}}</p>
     <p v-if="notice || account.notice || workspace.notice" class="muted" role="status">{{notice || workspace.notice || account.notice}}</p>
     <p v-if="!account.persistent" class="muted">此浏览器的登录仅在当前页面有效，刷新后需要重新登录。</p>
-    <p class="preview-note">云端同步包含项目、任务、每日安排和工作区设置。番茄钟记录保存在本机。</p>
+    <p class="preview-note">云端同步包含项目、任务、每日安排、个人习惯、心愿奖励、专注记录、每日感想和工作区设置。</p>
   </section>
 </template>
 
 <style scoped>
-.account-panel p{font-size:13px;line-height:1.8}.account-form{display:grid;gap:15px;max-width:420px;margin-top:22px}.account-field{display:grid;gap:7px;font-size:13px}.account-form>.t-button{justify-self:start}.account-summary,.account-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:20px}.account-summary .t-button{margin-left:auto}.cloud-summary,.migration-card{background:var(--sidebar);padding:12px 15px;border-radius:8px}.migration-card{margin-top:16px;border:1px solid #e2e4dd}.migration-card h3{margin:0 0 8px}.backup-actions{padding-top:10px;border-top:1px solid var(--line)}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.account-panel p{font-size:13px;line-height:1.8}.account-form{display:grid;gap:15px;max-width:420px;margin-top:22px}.account-field{display:grid;gap:7px;font-size:13px}.account-form>.t-button{justify-self:start}.account-summary,.account-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:20px}.account-summary .t-button{margin-left:auto}.profile-box{margin-top:14px;padding:14px 16px;border-radius:10px;background:var(--sidebar);border:1px solid var(--line)}.profile-row{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px}.profile-row .account-field{flex:1;min-width:200px}.password-form{margin-top:14px;padding-top:14px;border-top:1px dashed var(--line)}.cloud-summary,.migration-card{background:var(--sidebar);padding:12px 15px;border-radius:8px}.migration-card{margin-top:16px;border:1px solid #e2e4dd}.migration-card h3{margin:0 0 8px}.backup-actions{padding-top:10px;border-top:1px solid var(--line)}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 </style>

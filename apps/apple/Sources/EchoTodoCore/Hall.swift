@@ -89,3 +89,42 @@ public struct PublicHabitDetail: Codable, Equatable, Identifiable, Sendable {
 public struct HallListData: Codable, Equatable, Sendable {
     public let items: [PublicHabitSummary]
 }
+
+public enum HallSortOption: String, CaseIterable, Sendable {
+    case active
+    case members
+    case newest
+
+    public var label: String {
+        switch self {
+        case .active: return "今日活跃"
+        case .members: return "参与最多"
+        case .newest: return "最新发布"
+        }
+    }
+}
+
+public struct EchoInboxItem: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let source: String
+    public let title: String
+    public let actorName: String
+    public let message: String
+    public let habitId: String?
+    public let teamId: String?
+    public let createdAt: String
+}
+
+public struct EchoInbox: Codable, Equatable, Sendable {
+    public let todayReceivedCount: Int
+    public let items: [EchoInboxItem]
+
+    public init(todayReceivedCount: Int = 0, items: [EchoInboxItem] = []) {
+        self.todayReceivedCount = todayReceivedCount
+        self.items = items
+    }
+}
+
+public struct ReviewNotesData: Codable, Equatable, Sendable {
+    public let notes: [String: String]
+}

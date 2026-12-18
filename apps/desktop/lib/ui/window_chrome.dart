@@ -8,6 +8,8 @@ import 'journal_theme.dart';
 class NativeWindowBridge {
   static const _channel = MethodChannel('dev.echotodo/window');
   static final ValueNotifier<bool> maximized = ValueNotifier<bool>(false);
+  static final ValueNotifier<bool> minimizeToTray = ValueNotifier<bool>(true);
+  static VoidCallback? onQuickCapture;
   static bool _listening = false;
 
   static bool get isWindows => !kIsWeb && Platform.isWindows;
@@ -18,8 +20,25 @@ class NativeWindowBridge {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'maximizedChanged' && call.arguments is bool) {
         maximized.value = call.arguments as bool;
+      } else if (call.method == 'quickCapture') {
+        onQuickCapture?.call();
       }
     });
+  }
+
+  static Future<void> setMinimizeToTray(bool enabled) async {
+    minimizeToTray.value = enabled;
+    if (!isWindows) return;
+    try {
+      await _channel.invokeMethod<bool>('setMinimizeToTray', enabled);
+    } catch (_) {}
+  }
+
+  static Future<void> exitApp() async {
+    if (!isWindows) return;
+    try {
+      await _channel.invokeMethod<void>('exitApp');
+    } catch (_) {}
   }
 
   static Future<void> startDrag() async {

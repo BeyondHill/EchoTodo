@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import '../domain/echoes.dart';
 import '../domain/focus.dart';
 import '../domain/habits.dart';
+import '../domain/journal.dart';
 import '../domain/models.dart';
 import '../domain/planner.dart';
 import '../state/workspace_controller.dart';
+import 'echo_card_dialog.dart';
 import 'journal_theme.dart';
 import 'journal_widgets.dart';
 import 'note_dialog.dart';
@@ -97,7 +99,9 @@ class _ReviewPageState extends State<ReviewPage> {
             ),
             const SizedBox(height: 16),
             Text(
-              '点击编辑 · 仅保存在本机',
+              widget.controller.isCloudMode
+                  ? '点击编辑 · 自动同步到当前云端账号'
+                  : '点击编辑 · 保存在本机',
               style: TextStyle(color: context.muted, fontSize: 11),
             ),
           ],
@@ -290,7 +294,7 @@ class _ReviewPageState extends State<ReviewPage> {
                     '/ ${habitSummary.total} 项',
                   ),
                 _stat(
-                  '本机专注',
+                  controller.isCloudMode ? '累计专注' : '本机专注',
                   ready ? '$minutes' : '—',
                   ready ? '分钟 · ${records.length} 轮' : '',
                 ),
@@ -373,17 +377,91 @@ class _ReviewPageState extends State<ReviewPage> {
                     Text('周 / 月回顾趋势', style: Journal.heading(19)),
                   ],
                 ),
-                SegmentedButton<String>(
-                  segments: [
-                    const ButtonSegment(value: 'week', label: Text('近 7 天')),
-                    ButtonSegment(
-                      value: 'month',
-                      label: Text('本月 ${monthly.month}'),
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () {
+                        final note =
+                            (widget.controller.state.reviewNotes[day] ?? '')
+                                .trim();
+                        showJournalDialog<void>(
+                          context: context,
+                          reduceMotion:
+                              widget.controller.state.settings.reduceMotion,
+                          builder: (_) => _trendSpan == 'week'
+                              ? EchoCardDialog(
+                                  badge: '近 7 天回响',
+                                  title:
+                                      '这一周，完成了 ${weekly.totalCompleted} 件实事',
+                                  subtitle: note.isNotEmpty
+                                      ? note
+                                      : '一步一步记下，逐件完成，时间终会给你回响。',
+                                  metrics: [
+                                    EchoCardMetric(
+                                      '完成任务',
+                                      '${weekly.totalCompleted} 件',
+                                    ),
+                                    EchoCardMetric(
+                                      '推进天数',
+                                      '${weekly.activeDays} / 7 天',
+                                    ),
+                                    EchoCardMetric(
+                                      '累计专注',
+                                      '${weekly.totalFocusMinutes} 分钟',
+                                    ),
+                                  ],
+                                  footerDate:
+                                      '${weekly.days.first.day} ~ $day',
+                                  fileStem: 'echotodo-week-$day',
+                                )
+                              : EchoCardDialog(
+                                  badge: '月度回响 · ${monthly.month}',
+                                  title:
+                                      '本月共完成 ${monthly.totalCompleted} 件事项',
+                                  subtitle: note.isNotEmpty
+                                      ? note
+                                      : '把大目标拆成每天能完成的小步骤，就会看见远方。',
+                                  metrics: [
+                                    EchoCardMetric(
+                                      '本月完成',
+                                      '${monthly.totalCompleted} 件',
+                                    ),
+                                    EchoCardMetric(
+                                      '推进天数',
+                                      '${monthly.activeDays} 天',
+                                    ),
+                                    EchoCardMetric(
+                                      '成果纪念',
+                                      '${monthly.milestonesCount} 项',
+                                    ),
+                                    EchoCardMetric(
+                                      '累计专注',
+                                      '${monthly.totalFocusMinutes} 分钟',
+                                    ),
+                                  ],
+                                  footerDate: monthly.month,
+                                  fileStem: 'echotodo-month-${monthly.month}',
+                                ),
+                        );
+                      },
+                      icon: const Icon(Icons.photo_camera_back_outlined, size: 16),
+                      label: const Text('生成纪念卡'),
+                    ),
+                    SegmentedButton<String>(
+                      segments: [
+                        const ButtonSegment(value: 'week', label: Text('近 7 天')),
+                        ButtonSegment(
+                          value: 'month',
+                          label: Text('本月 ${monthly.month}'),
+                        ),
+                      ],
+                      selected: {_trendSpan},
+                      onSelectionChanged: (v) =>
+                          setState(() => _trendSpan = v.first),
                     ),
                   ],
-                  selected: {_trendSpan},
-                  onSelectionChanged: (v) =>
-                      setState(() => _trendSpan = v.first),
                 ),
               ],
             ),
@@ -543,7 +621,10 @@ class _ReviewPageState extends State<ReviewPage> {
 
   Widget _milestonesSection(BuildContext context) {
     final colors = context.palette;
-    final items = echoMilestones(widget.controller.state);
+    final items = [
+      ...echoMilestones(widget.controller.state),
+      ...hallEchoMilestones(widget.controller.hall.myItems),
+    ];
     return Material(
       key: const Key('echo-milestones-card'),
       color: colors.surface,
@@ -656,6 +737,69 @@ class _ReviewPageState extends State<ReviewPage> {
                                         fontSize: 11,
                                         color: context.muted,
                                       ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    IconButton(
+                                      tooltip: '保存纪念卡 PNG',
+                                      visualDensity: VisualDensity.compact,
+                                      constraints: const BoxConstraints(),
+                                      padding: const EdgeInsets.all(2),
+                                      icon: const Icon(
+                                        Icons.download_outlined,
+                                        size: 15,
+                                      ),
+                                      onPressed: () {
+                                        final badge = item.kind == 'project'
+                                            ? '项目竣工回响'
+                                            : item.kind == 'habit'
+                                            ? '习惯坚持回响'
+                                            : item.kind == 'reward'
+                                            ? '心愿兑现回响'
+                                            : '阶段成果回响';
+                                        showJournalDialog<void>(
+                                          context: context,
+                                          reduceMotion: widget
+                                              .controller
+                                              .state
+                                              .settings
+                                              .reduceMotion,
+                                          builder: (_) => EchoCardDialog(
+                                            badge: badge,
+                                            title: item.title,
+                                            subtitle:
+                                                item.note ??
+                                                '每一件认真完成的事，都是写给未来的回响。',
+                                            metrics: [
+                                              if (item.kind == 'habit')
+                                                EchoCardMetric(
+                                                  '累计坚持',
+                                                  '${item.completedCount} 天',
+                                                )
+                                              else if (item.kind == 'reward')
+                                                EchoCardMetric(
+                                                  '达成目标',
+                                                  item.projectTitle ?? '心愿达成',
+                                                )
+                                              else
+                                                EchoCardMetric(
+                                                  '完成事项',
+                                                  '${item.completedCount} 件',
+                                                ),
+                                              if (item.spanDays != null)
+                                                EchoCardMetric(
+                                                  '跨越天数',
+                                                  '${item.spanDays} 天',
+                                                ),
+                                            ],
+                                            footerDate:
+                                                item.achievedOn.isEmpty
+                                                ? day
+                                                : item.achievedOn,
+                                            fileStem:
+                                                'echotodo-milestone-${item.id}',
+                                          ),
+                                        );
+                                      },
                                     ),
                                   ],
                                 ),

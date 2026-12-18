@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../domain/cloud_sync.dart';
+import '../domain/focus.dart';
+import '../domain/journal.dart';
 import '../domain/models.dart';
 import '../storage/cloud_client.dart';
 import '../storage/session_storage.dart';
@@ -45,6 +48,11 @@ class WorkspaceController extends ChangeNotifier {
   int _pendingWrites = 0;
   bool closing = false;
   bool _lastWriteSucceeded = true;
+  bool _focusSyncing = false;
+  EchoInbox echoInbox = const EchoInbox();
+  bool inboxLoading = false;
+  String? inboxError;
+  DateTime? _inboxReadAt;
 
   WorkspaceController(
     this.repository, {
@@ -52,6 +60,7 @@ class WorkspaceController extends ChangeNotifier {
     LocalReviewNotesStorage? reviewNotesStorage,
   }) {
     focus = FocusController(repository);
+    focus.onRecordsAdded = _pushFocusRecordsToCloud;
     _reviewNotes =
         reviewNotesStorage ?? LocalReviewNotesStorage(repository.directory);
     if (cloudClient != null) {
@@ -70,6 +79,12 @@ class WorkspaceController extends ChangeNotifier {
   String get apiBaseUrl => _cloud.baseUrl;
   bool get isLoggedIn => _session != null;
   bool get isCloudMode => syncMode == WorkspaceSyncMode.cloud;
+  int get unreadInboxCount {
+    if (!isLoggedIn) return 0;
+    final cutoff = _inboxReadAt;
+    if (cutoff == null) return echoInbox.items.length;
+    return echoInbox.items.where((i) => i.createdAt.isAfter(cutoff)).length;
+  }
 
   void _onSessionUpdated(CloudSession? next) {
     final changed = _session?.id != next?.id;
@@ -77,6 +92,9 @@ class WorkspaceController extends ChangeNotifier {
     if (changed && next == null) {
       teams.clear();
       hall.clearUserState();
+      echoInbox = const EchoInbox();
+      inboxError = null;
+      _inboxReadAt = null;
     }
     _publish();
   }
@@ -109,14 +127,34 @@ class WorkspaceController extends ChangeNotifier {
   Future<Workspace> _withLocalReviewNotes(
     Workspace remote,
     String? userId,
+    String? activeSessionId,
   ) async {
-    final notes = await _reviewNotes.load(_cloud.baseUrl, userId);
-    return remote.copyWith(reviewNotes: notes);
+    final local = await _reviewNotes.load(_cloud.baseUrl, userId);
+    final merged = {...local};
+    if (activeSessionId != null) {
+      try {
+        final cloudNotes = await _cloud.listReviewNotes(
+          expectedSessionId: activeSessionId,
+        );
+        for (final entry in cloudNotes.entries) {
+          if (entry.value.trim().isNotEmpty) {
+            merged[entry.key] = entry.value;
+          }
+        }
+      } catch (_) {
+        /* keep local review notes when offline or mock omits endpoint */
+      }
+    }
+    return remote.copyWith(reviewNotes: merged);
   }
 
   Future<void> _selectCloud(ServerSnapshot snapshot, String activeSessionId) async {
     final activeUser = _session?.user.id;
-    final hydrated = await _withLocalReviewNotes(snapshot.workspace, activeUser);
+    final hydrated = await _withLocalReviewNotes(
+      snapshot.workspace,
+      activeUser,
+      activeSessionId,
+    );
     _assertSession(activeSessionId);
     state = hydrated;
     _cloudContext = _CloudContext(sessionId: activeSessionId, snapshot: snapshot);
@@ -199,6 +237,11 @@ class WorkspaceController extends ChangeNotifier {
         notice = null;
       }
       await focus.reload();
+      if (_session != null && isCloudMode) {
+        unawaited(_syncFocusWithCloud());
+        unawaited(refreshEchoInbox());
+        unawaited(hall.refreshMine(localDay(DateTime.now())));
+      }
     } catch (e) {
       if (_loadGeneration == generation) {
         error = _message(e);
@@ -340,12 +383,138 @@ class WorkspaceController extends ChangeNotifier {
       _cloudContext = null;
       pendingMigration = null;
       hasConflict = false;
+      echoInbox = const EchoInbox();
+      inboxError = null;
+      _inboxReadAt = null;
       notice = '已退出登录，恢复为本机工作区';
     } finally {
       authBusy = false;
       _publish();
     }
     await reload();
+  }
+
+  Future<bool> updateNickname(String nickname) async {
+    final sid = sessionId;
+    if (sid == null || authBusy || closing) return false;
+    authBusy = true;
+    authError = null;
+    notice = null;
+    _publish();
+    try {
+      final updated = await _cloud.updateProfile(
+        nickname.trim(),
+        expectedSessionId: sid,
+      );
+      if (sessionId == sid && _session != null) {
+        _session = CloudSession(
+          id: _session!.id,
+          user: updated,
+          tokens: _session!.tokens,
+        );
+      }
+      notice = '昵称已更新，小队与打卡大厅已同步';
+      return true;
+    } catch (e) {
+      authError = _message(e);
+      return false;
+    } finally {
+      authBusy = false;
+      _publish();
+    }
+  }
+
+  Future<bool> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final sid = sessionId;
+    if (sid == null || authBusy || closing) return false;
+    authBusy = true;
+    authError = null;
+    notice = null;
+    _publish();
+    try {
+      await _cloud.changePassword(
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+        expectedSessionId: sid,
+      );
+      notice = '密码已修改，下次登录请使用新密码';
+      return true;
+    } catch (e) {
+      authError = _message(e);
+      return false;
+    } finally {
+      authBusy = false;
+      _publish();
+    }
+  }
+
+  Future<void> _pushFocusRecordsToCloud(List<FocusRecord> added) async {
+    final sid = sessionId;
+    if (sid == null || added.isEmpty) return;
+    try {
+      await _cloud.mergeFocusSessions(added, expectedSessionId: sid);
+    } catch (_) {
+      /* offline-tolerant; will merge on next reload */
+    }
+  }
+
+  Future<void> _syncFocusWithCloud() async {
+    final sid = sessionId;
+    if (sid == null || _focusSyncing || !focus.ready) return;
+    _focusSyncing = true;
+    try {
+      final local = focus.state.records;
+      final remote = local.isEmpty
+          ? await _cloud.listFocusSessions(expectedSessionId: sid)
+          : await _cloud.mergeFocusSessions(
+              local.length > 500 ? local.sublist(local.length - 500) : local,
+              expectedSessionId: sid,
+            );
+      if (sessionId != sid) return;
+      final merged = mergeFocusRecords(focus.state.records, remote);
+      await focus.replaceRecordsFromMerge(merged);
+    } catch (_) {
+      /* ignore when offline or mock server omits /focus-sessions */
+    } finally {
+      _focusSyncing = false;
+    }
+  }
+
+  Future<void> refreshEchoInbox({String? day}) async {
+    final sid = sessionId;
+    if (sid == null) {
+      echoInbox = const EchoInbox();
+      _publish();
+      return;
+    }
+    inboxLoading = true;
+    inboxError = null;
+    _publish();
+    try {
+      final data = await _cloud.getEchoInbox(
+        day ?? localDay(DateTime.now()),
+        expectedSessionId: sid,
+      );
+      if (sessionId != sid) return;
+      echoInbox = data;
+    } catch (e) {
+      if (sessionId == sid) {
+        inboxError = _message(e);
+      }
+    } finally {
+      inboxLoading = false;
+      _publish();
+    }
+  }
+
+  void markInboxRead() {
+    _inboxReadAt = echoInbox.items.isNotEmpty
+        ? echoInbox.items.first.createdAt
+        : DateTime.now().toUtc();
+    _publish();
   }
 
   Future<bool> updateApiBaseUrl(String rawUrl) async {
@@ -660,7 +829,24 @@ class WorkspaceController extends ChangeNotifier {
               candidate.reviewNotes,
             );
             state = current.copyWith(reviewNotes: candidate.reviewNotes);
-            notice = '每日回顾已保存在本机';
+            var cloudSaved = false;
+            try {
+              final changedDays = <String>{
+                ...current.reviewNotes.keys,
+                ...candidate.reviewNotes.keys,
+              }.where((d) => current.reviewNotes[d] != candidate.reviewNotes[d]);
+              for (final d in changedDays) {
+                await _cloud.saveReviewNote(
+                  d,
+                  candidate.reviewNotes[d] ?? '',
+                  expectedSessionId: activeSessionId,
+                );
+              }
+              cloudSaved = true;
+            } catch (_) {
+              /* local review note is already safely persisted */
+            }
+            notice = cloudSaved ? '每日回顾已同步到云端' : '每日回顾已保存在本机';
           }
         } else {
           state = await repository.save(candidate, current.revision);

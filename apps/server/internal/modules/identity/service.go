@@ -220,6 +220,66 @@ func (s *Service) Logout(ctx context.Context, principal Principal) error {
 	return s.sessions.RevokeFamily(ctx, principal.User.ID, principal.FamilyID)
 }
 
+func (s *Service) UpdateNickname(ctx context.Context, userID uint64, nickname string) (User, error) {
+	if userID == 0 {
+		return User{}, ErrUnauthenticated
+	}
+	trimmed := strings.TrimSpace(nickname)
+	if !utf8.ValidString(trimmed) || utf8.RuneCountInString(trimmed) > 64 {
+		return User{}, &ValidationError{Field: "nickname", Reason: "length"}
+	}
+	existing, err := s.users.FindUserByID(ctx, userID)
+	if err != nil {
+		if errors.Is(err, ErrUserNotFound) {
+			return User{}, ErrUnauthenticated
+		}
+		return User{}, err
+	}
+	if err := s.users.UpdateProfile(ctx, UpdateProfileParams{ID: userID, Nickname: trimmed, Avatar: existing.Avatar}); err != nil {
+		return User{}, err
+	}
+	updated, err := s.users.FindUserByID(ctx, userID)
+	if err != nil {
+		return User{}, err
+	}
+	updated.PasswordHash = ""
+	return updated, nil
+}
+
+func (s *Service) ChangePassword(ctx context.Context, userID uint64, currentPassword, newPassword string) error {
+	if userID == 0 {
+		return ErrUnauthenticated
+	}
+	if len(currentPassword) < 8 || len(currentPassword) > 72 || !utf8.ValidString(currentPassword) {
+		return ErrInvalidCredentials
+	}
+	if len(newPassword) < 8 || len(newPassword) > 72 || !utf8.ValidString(newPassword) {
+		return &ValidationError{Field: "newPassword", Reason: "length"}
+	}
+	if err := s.acquirePassword(ctx); err != nil {
+		return err
+	}
+	defer s.releasePassword()
+	user, err := s.users.FindUserByID(ctx, userID)
+	if err != nil {
+		if errors.Is(err, ErrUserNotFound) {
+			return ErrUnauthenticated
+		}
+		return err
+	}
+	if user.Status != UserStatusActive {
+		return ErrUnauthenticated
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(currentPassword)); err != nil {
+		return ErrInvalidCredentials
+	}
+	nextHash, err := bcrypt.GenerateFromPassword([]byte(newPassword), s.options.BcryptCost)
+	if err != nil {
+		return fmt.Errorf("hash password: %w", err)
+	}
+	return s.users.UpdatePasswordHash(ctx, userID, string(nextHash))
+}
+
 func (s *Service) issue(userID uint64, family string, now, expiry time.Time) (TokenPair, RefreshSession, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {

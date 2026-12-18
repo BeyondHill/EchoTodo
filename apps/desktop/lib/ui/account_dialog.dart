@@ -6,6 +6,7 @@ import '../domain/cloud_sync.dart';
 import '../state/workspace_controller.dart';
 import 'journal_theme.dart';
 import 'note_dialog.dart';
+import 'window_chrome.dart';
 
 class AccountDialog extends StatefulWidget {
   final WorkspaceController controller;
@@ -19,12 +20,18 @@ class _AccountDialogState extends State<AccountDialog> {
   final _username = TextEditingController();
   final _password = TextEditingController();
   final _nickname = TextEditingController();
+  final _editNickname = TextEditingController();
+  final _currentPassword = TextEditingController();
+  final _newPassword = TextEditingController();
+  final _confirmPassword = TextEditingController();
   late final TextEditingController _serverUrl;
   final _importInput = TextEditingController();
   bool _registerMode = false;
+  bool _showPasswordForm = false;
   bool _editingServer = false;
   bool _importing = false;
   String? _localMessage;
+  String? _syncedUserId;
   ({
     String sourceLabel,
     ParsedBackupImport parsed,
@@ -39,6 +46,8 @@ class _AccountDialogState extends State<AccountDialog> {
   void initState() {
     super.initState();
     _serverUrl = TextEditingController(text: _c.apiBaseUrl);
+    _editNickname.text = _c.user?.nickname ?? '';
+    _syncedUserId = _c.user?.id;
   }
 
   @override
@@ -46,9 +55,47 @@ class _AccountDialogState extends State<AccountDialog> {
     _username.dispose();
     _password.dispose();
     _nickname.dispose();
+    _editNickname.dispose();
+    _currentPassword.dispose();
+    _newPassword.dispose();
+    _confirmPassword.dispose();
     _serverUrl.dispose();
     _importInput.dispose();
     super.dispose();
+  }
+
+  Future<void> _saveNickname() async {
+    setState(() => _localMessage = null);
+    await _c.updateNickname(_editNickname.text.trim());
+  }
+
+  Future<void> _submitChangePassword() async {
+    final cur = _currentPassword.text;
+    final next = _newPassword.text;
+    if (cur.isEmpty || next.isEmpty) {
+      setState(() => _localMessage = '请输入当前密码和新密码');
+      return;
+    }
+    if (next.length < 8) {
+      setState(() => _localMessage = '新密码至少 8 位');
+      return;
+    }
+    if (next != _confirmPassword.text) {
+      setState(() => _localMessage = '两次输入的新密码不一致');
+      return;
+    }
+    setState(() => _localMessage = null);
+    final ok = await _c.changePassword(
+      currentPassword: cur,
+      newPassword: next,
+    );
+    if (!mounted) return;
+    if (ok) {
+      _currentPassword.clear();
+      _newPassword.clear();
+      _confirmPassword.clear();
+      setState(() => _showPasswordForm = false);
+    }
   }
 
   Future<void> _submitAuth() async {
@@ -224,7 +271,7 @@ class _AccountDialogState extends State<AccountDialog> {
                   ],
                 ),
                 Text(
-                  '未登录保存在本机；登录后任务、项目与工作区设置自动同步云端，番茄钟与每日一句仍保存在本机。',
+                  '未登录保存在本机；登录后任务、项目、打卡、心愿、专注记录、每日感想与工作区设置均自动同步云端。',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const SizedBox(height: 14),
@@ -268,6 +315,26 @@ class _AccountDialogState extends State<AccountDialog> {
                 const SizedBox(height: 12),
                 const JournalRule(),
                 const SizedBox(height: 12),
+                if (NativeWindowBridge.isWindows) ...[
+                  ValueListenableBuilder<bool>(
+                    valueListenable: NativeWindowBridge.minimizeToTray,
+                    builder: (context, enabled, _) => SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        '关闭窗口时最小化到系统托盘',
+                        style: TextStyle(fontSize: 13.5),
+                      ),
+                      subtitle: const Text(
+                        '全局快捷键 Alt + Shift + E 随时唤起快速记录',
+                        style: TextStyle(fontSize: 11.5),
+                      ),
+                      value: enabled,
+                      onChanged: (v) => NativeWindowBridge.setMinimizeToTray(v),
+                    ),
+                  ),
+                  const JournalRule(),
+                  const SizedBox(height: 12),
+                ],
                 _serverSection(context, busy),
               ],
             ),
@@ -279,6 +346,10 @@ class _AccountDialogState extends State<AccountDialog> {
 
   Widget _signedInSection(BuildContext context, bool busy) {
     final user = _c.user!;
+    if (_syncedUserId != user.id) {
+      _syncedUserId = user.id;
+      _editNickname.text = user.nickname;
+    }
     final migration = _c.pendingMigration;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -304,6 +375,73 @@ class _AccountDialogState extends State<AccountDialog> {
             ),
           ],
         ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _editNickname,
+                enabled: !busy,
+                decoration: const InputDecoration(
+                  isDense: true,
+                  labelText: '显示昵称',
+                  hintText: '在打卡大厅与小队中显示',
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton(
+              onPressed: busy ? null : _saveNickname,
+              child: const Text('保存昵称'),
+            ),
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () => setState(() => _showPasswordForm = !_showPasswordForm),
+              child: Text(_showPasswordForm ? '收起改密' : '改密码'),
+            ),
+          ],
+        ),
+        if (_showPasswordForm) ...[
+          const SizedBox(height: 10),
+          TextField(
+            controller: _currentPassword,
+            enabled: !busy,
+            obscureText: true,
+            decoration: const InputDecoration(
+              isDense: true,
+              labelText: '当前密码',
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _newPassword,
+            enabled: !busy,
+            obscureText: true,
+            decoration: const InputDecoration(
+              isDense: true,
+              labelText: '新密码（至少 8 位）',
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _confirmPassword,
+            enabled: !busy,
+            obscureText: true,
+            decoration: const InputDecoration(
+              isDense: true,
+              labelText: '确认新密码',
+            ),
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton(
+              onPressed: busy ? null : _submitChangePassword,
+              child: const Text('确认修改密码'),
+            ),
+          ),
+        ],
         const SizedBox(height: 14),
         if (_c.syncMode == WorkspaceSyncMode.migration && migration != null) ...[
           Container(

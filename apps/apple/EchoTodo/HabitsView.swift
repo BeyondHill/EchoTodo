@@ -161,6 +161,8 @@ struct HabitsView: View {
     @State private var deletingReward: TodoReward?
     @State private var hallCategory: String = ""
     @State private var hallQuery: String = ""
+    @State private var hallSort: HallSortOption = .active
+    @State private var hallJoinedOnly: Bool = false
 
     private var today: String { LocalDay.string() }
 
@@ -294,7 +296,15 @@ struct HabitsView: View {
             .navigationTitle("打卡")
             .onChange(of: tab) { newTab in
                 if newTab == .hall {
-                    Task { await store.refreshHabitHall(day: today, category: hallCategory, query: hallQuery) }
+                    Task {
+                        await store.refreshHabitHall(
+                            day: today,
+                            category: hallCategory,
+                            query: hallQuery,
+                            sort: hallSort.rawValue,
+                            joinedOnly: hallJoinedOnly
+                        )
+                    }
                 }
             }
             .toolbar {
@@ -415,13 +425,65 @@ struct HabitsView: View {
                     TextField("搜索公开打卡标题或初心…", text: $hallQuery)
                         .textFieldStyle(.roundedBorder)
                         .onSubmit {
-                            Task { await store.refreshHabitHall(day: today, category: hallCategory, query: hallQuery) }
+                            Task {
+                                await store.refreshHabitHall(
+                                    day: today,
+                                    category: hallCategory,
+                                    query: hallQuery,
+                                    sort: hallSort.rawValue,
+                                    joinedOnly: hallJoinedOnly
+                                )
+                            }
                         }
                     Button("搜索") {
-                        Task { await store.refreshHabitHall(day: today, category: hallCategory, query: hallQuery) }
+                        Task {
+                            await store.refreshHabitHall(
+                                day: today,
+                                category: hallCategory,
+                                query: hallQuery,
+                                sort: hallSort.rawValue,
+                                joinedOnly: hallJoinedOnly
+                            )
+                        }
                     }
                     .buttonStyle(.bordered)
                     .disabled(store.hallLoading)
+                }
+
+                HStack(spacing: 10) {
+                    Picker("排序", selection: $hallSort) {
+                        ForEach(HallSortOption.allCases, id: \.self) { opt in
+                            Text(opt.label).tag(opt)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: hallSort) { next in
+                        Task {
+                            await store.refreshHabitHall(
+                                day: today,
+                                category: hallCategory,
+                                query: hallQuery,
+                                sort: next.rawValue,
+                                joinedOnly: hallJoinedOnly
+                            )
+                        }
+                    }
+                }
+
+                if store.isLoggedIn {
+                    Toggle("只看我已加入", isOn: $hallJoinedOnly)
+                        .font(.caption)
+                        .onChange(of: hallJoinedOnly) { next in
+                            Task {
+                                await store.refreshHabitHall(
+                                    day: today,
+                                    category: hallCategory,
+                                    query: hallQuery,
+                                    sort: hallSort.rawValue,
+                                    joinedOnly: next
+                                )
+                            }
+                        }
                 }
 
                 if let err = store.hallError, !err.isEmpty {
@@ -482,7 +544,15 @@ struct HabitsView: View {
         let active = hallCategory == value
         return Button {
             hallCategory = value
-            Task { await store.refreshHabitHall(day: today, category: value, query: hallQuery) }
+            Task {
+                await store.refreshHabitHall(
+                    day: today,
+                    category: value,
+                    query: hallQuery,
+                    sort: hallSort.rawValue,
+                    joinedOnly: hallJoinedOnly
+                )
+            }
         } label: {
             Text(label)
                 .font(.caption.weight(active ? .semibold : .regular))
@@ -805,9 +875,16 @@ struct HallHabitDetailSheet: View {
     let day: String
 
     @State private var confirmDelete = false
+    @State private var editingOwnerHabit = false
+    @State private var editTitle = ""
+    @State private var editNote = ""
+    @State private var editCategory: PublicHabitCategory = .life
+    @State private var editColor: HabitColor = .ocean
+    @State private var editMaxMembers = 50
 
     private var habit: PublicHabitSummary { detail.habit }
     private var accent: Color { habit.habitColor.swiftUIColor }
+    private var recent14Days: [String] { HabitRules.recentDays(endingOn: day, count: 14) }
 
     var body: some View {
         NavigationStack {
@@ -862,6 +939,31 @@ struct HallHabitDetailSheet: View {
                     }
                 }
 
+                if habit.joined {
+                    Section("我的近 14 天轨迹（累计 \(habit.myTotalDays) 天）") {
+                        let checkedSet = Set(detail.myRecentCheckins)
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 6) {
+                            ForEach(recent14Days, id: \.self) { d in
+                                let checked = checkedSet.contains(d)
+                                let isToday = d == day
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .fill(checked ? accent : NotebookTheme.page)
+                                        .frame(height: 26)
+                                        .overlay {
+                                            RoundedRectangle(cornerRadius: 6)
+                                                .stroke(isToday ? accent : (checked ? accent : NotebookTheme.line), lineWidth: isToday ? 1.6 : 1)
+                                        }
+                                    Text(String(Int(d.suffix(2)) ?? 0))
+                                        .font(.caption2.monospacedDigit().weight(checked || isToday ? .semibold : .regular))
+                                        .foregroundStyle(checked ? .white : (isToday ? accent : NotebookTheme.pencil))
+                                }
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+
                 Section("今日打卡墙（\(detail.todayParticipants.count) 人）") {
                     if detail.todayParticipants.isEmpty {
                         Text("今天还没有人点亮，来做第一个开启回响的人吧。")
@@ -902,6 +1004,50 @@ struct HallHabitDetailSheet: View {
                 if habit.joined {
                     Section("管理") {
                         if habit.isOwner {
+                            Button(editingOwnerHabit ? "收起编辑" : "编辑公开打卡信息") {
+                                if !editingOwnerHabit {
+                                    editTitle = habit.title
+                                    editNote = habit.note
+                                    editCategory = PublicHabitCategory(rawValue: habit.category) ?? .other
+                                    editColor = habit.habitColor
+                                    editMaxMembers = habit.maxMembers
+                                }
+                                editingOwnerHabit.toggle()
+                            }
+                            .disabled(store.hallBusy)
+
+                            if editingOwnerHabit {
+                                TextField("标题", text: $editTitle)
+                                TextField("初心说明", text: $editNote, axis: .vertical)
+                                Picker("分类", selection: $editCategory) {
+                                    ForEach(PublicHabitCategory.allCases, id: \.self) { cat in
+                                        Text(cat.label).tag(cat)
+                                    }
+                                }
+                                Picker("人数上限", selection: $editMaxMembers) {
+                                    Text("50 人").tag(50)
+                                    Text("100 人").tag(100)
+                                    Text("不限人数").tag(0)
+                                }
+                                Button("保存修改") {
+                                    Task {
+                                        if await store.updateHallHabit(
+                                            habit.id,
+                                            title: editTitle.trimmingCharacters(in: .whitespacesAndNewlines),
+                                            note: editNote.trimmingCharacters(in: .whitespacesAndNewlines),
+                                            category: editCategory,
+                                            color: editColor,
+                                            maxMembers: editMaxMembers,
+                                            day: day
+                                        ) {
+                                            editingOwnerHabit = false
+                                        }
+                                    }
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(store.hallBusy || editTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            }
+
                             Button(habit.isPublic ? "改为不公开（仅已加入成员可见）" : "重新公开到打卡大厅") {
                                 Task { await store.toggleHallHabitVisibility(habit, day: day) }
                             }

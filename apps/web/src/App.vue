@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import SearchDialog from './components/SearchDialog.vue';
+import EchoInboxDialog from './components/EchoInboxDialog.vue';
 import TaskReminders from './components/TaskReminders.vue';
 import TaskForm from './components/TaskForm.vue';
 import type { Task } from './domain/model.ts';
@@ -17,16 +18,20 @@ import { usePomodoro } from './state/usePomodoro.ts';
 import { useAccount } from './state/useAccount.ts';
 import { useTeams } from './state/useTeams.ts';
 import { useHabitHall } from './state/useHabitHall.ts';
+import { useJournal } from './state/useJournal.ts';
 const store = useWorkspace();
 const account=useAccount();
 const teams=useTeams();
 const habitHall=useHabitHall();
+const journal=useJournal();
 const route=useRoute();
 const focus=usePomodoro();
 const searching=ref(false);
+const inboxOpen=ref(false);
+const mobileMenuOpen=ref(false);
 const editing=shallowRef<Task>();
 const shortcut=navigator.platform.includes('Mac')?'⌘ K':'Ctrl K';
-watch(()=>account.sessionId,()=>{searching.value=false;editing.value=undefined;});
+watch(()=>account.sessionId,()=>{searching.value=false;inboxOpen.value=false;mobileMenuOpen.value=false;editing.value=undefined;});
 function openTask(task:Task) {
   searching.value=false;
   editing.value=task;
@@ -63,15 +68,16 @@ const tools:Link[]=[
   {path:'/review',icon:'review',label:'每日回顾'},
 ];
 const mobile:Link[]=[
-  navigation[0],{path:'/future?layout=month',icon:'calendar',label:'日历'},
+  navigation[0],
+  {path:'/habits',icon:'done',label:'打卡'},
   {path:'/focus',icon:'focus',label:'专注'},
-  {path:'/projects',icon:'projects',label:'项目'},
+  {path:'/review',icon:'review',label:'回顾'},
   {path:'/settings',icon:'grid',label:'我的'},
 ];
-const mobileActive=computed(()=>['/today','/future','/focus'].includes(route.path)?route.path:route.path.startsWith('/projects')?'/projects':'/settings');
+const mobileActive=computed(()=>['/today','/habits','/focus','/review'].includes(route.path)?route.path:'/settings');
 const saveLabel=computed(()=>store.loading?'读取中…':store.saving?'保存中…':store.error?'尚未同步':store.mode==='migration'?'等待迁移':store.notice || (store.mode==='cloud'?'已保存到云端':'已保存在本机'));
-watch(()=>route.path,()=>{searching.value=false;window.scrollTo(0,0);});
-onMounted(() => { stopFocus=focus.startRuntime(); stopWorkspace=store.startRuntime(); stopAccount=account.startRuntime(); void store.reload(); if(account.user) { void teams.refreshMyTasks(localDate()); void habitHall.refreshMine(localDate()); } });
+watch(()=>route.path,()=>{searching.value=false;mobileMenuOpen.value=false;window.scrollTo(0,0);});
+onMounted(() => { stopFocus=focus.startRuntime(); stopWorkspace=store.startRuntime(); stopAccount=account.startRuntime(); void store.reload(); if(account.user) { void teams.refreshMyTasks(localDate()); void habitHall.refreshMine(localDate()); void journal.refreshInbox(localDate()); } });
 onUnmounted(() => {stopFocus?.();stopAccount?.();stopWorkspace?.();});
 </script>
 
@@ -102,6 +108,11 @@ onUnmounted(() => {stopFocus?.();stopAccount?.();stopWorkspace?.();});
       </nav>
       <div class="nav-sketch" aria-hidden="true"></div>
       <div class="nav-foot">
+        <button v-if="account.user" type="button" class="side-item echo-inbox-trigger" @click="inboxOpen=true">
+          <UiIcon name="bell"/>
+          <span>回响动态</span>
+          <span v-if="journal.unreadCount" class="echo-unread-dot" :title="`${journal.unreadCount} 条未读动态`">{{journal.unreadCount}}</span>
+        </button>
         <div class="nav-foot-actions">
           <RouterLink to="/settings" class="side-item"><UiIcon name="settings"/>设置与账号</RouterLink>
           <button class="plain-icon" :title="resolved==='dark'?'切到浅色模式':'切到深色模式'" :aria-label="resolved==='dark'?'切到浅色模式':'切到深色模式'" @click="choose(resolved==='dark'?'light':'dark')"><UiIcon :name="resolved==='dark'?'sun':'moon'"/></button>
@@ -109,6 +120,42 @@ onUnmounted(() => {stopFocus?.();stopAccount?.();stopWorkspace?.();});
         <span class="save-label" aria-live="polite"><i :class="{warn:store.error || store.mode==='migration'}"></i>{{account.user?'@'+account.user.username+' · ':''}}{{saveLabel}}</span>
       </div>
     </aside>
+    <header class="mobile-topbar">
+      <button type="button" class="plain-icon" aria-label="展开导航菜单" @click="mobileMenuOpen=true"><UiIcon name="list"/></button>
+      <RouterLink to="/today" class="mobile-brand">
+        <img src="./assets/sprout.svg" width="26" height="26" alt="">
+        <strong>回响</strong>
+      </RouterLink>
+      <div class="mobile-topbar-actions">
+        <button v-if="account.user" type="button" class="plain-icon mobile-inbox-btn" aria-label="回响动态" @click="inboxOpen=true">
+          <UiIcon name="bell"/>
+          <span v-if="journal.unreadCount" class="mobile-unread-pip"></span>
+        </button>
+        <button type="button" class="plain-icon" aria-label="全局搜索" :disabled="!store.ready" @click="searching=true"><UiIcon name="search"/></button>
+        <button type="button" class="plain-icon" aria-label="切换主题" @click="choose(resolved==='dark'?'light':'dark')"><UiIcon :name="resolved==='dark'?'sun':'moon'"/></button>
+      </div>
+    </header>
+    <div v-if="mobileMenuOpen" class="mobile-drawer-backdrop" @click.self="mobileMenuOpen=false">
+      <aside class="mobile-drawer" aria-label="移动导航抽屉">
+        <div class="mobile-drawer-head">
+          <span class="mobile-brand"><img src="./assets/sprout.svg" width="28" height="28" alt=""><strong>回响 EchoTodo</strong></span>
+          <button type="button" class="plain-icon" aria-label="关闭菜单" @click="mobileMenuOpen=false">×</button>
+        </div>
+        <nav class="mobile-drawer-nav">
+          <RouterLink v-for="item in navigation" :key="item.path" :to="item.path" class="side-item">
+            <UiIcon :name="item.icon"/>{{item.label}}
+            <span v-if="item.path==='/inbox' && inbox" class="nav-count">{{inbox}}</span>
+          </RouterLink>
+          <RouterLink v-for="item in tools" :key="item.path" :to="item.path" class="side-item">
+            <UiIcon :name="item.icon"/>{{item.label}}
+            <span v-if="item.path==='/habits' && unlockedRewards" class="nav-count">{{unlockedRewards}}</span>
+          </RouterLink>
+          <RouterLink to="/projects" class="side-item"><UiIcon name="projects"/>我的项目</RouterLink>
+          <RouterLink v-for="p in projects" :key="p.id" :to="'/projects/'+encodeURIComponent(p.id)" class="side-item sub-item"><i></i><span class="truncate">{{p.title}}</span></RouterLink>
+          <RouterLink to="/settings" class="side-item"><UiIcon name="settings"/>设置与账号</RouterLink>
+        </nav>
+      </aside>
+    </div>
     <nav class="mobile-tabs" aria-label="主导航">
       <RouterLink v-for="item in mobile" :key="item.path" :to="item.path" :class="{selected:mobileActive===item.path.split('?')[0]}">
         <UiIcon :name="item.icon"/>{{item.label}}
@@ -126,6 +173,7 @@ onUnmounted(() => {stopFocus?.();stopAccount?.();stopWorkspace?.();});
       <div v-if="store.notice || store.saving" role="status" class="mobile-save">{{saveLabel}}</div>
     </main>
     <SearchDialog v-if="searching && store.ready" @close="searching=false" @edit="openTask"/>
+    <EchoInboxDialog v-if="inboxOpen && account.user" @close="inboxOpen=false"/>
     <TaskForm v-if="editing" :task="editing" :projects="store.state.projects" @close="editing=undefined" @saved="editing=undefined"/>
   </div>
 </template>

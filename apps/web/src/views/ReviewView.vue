@@ -5,11 +5,16 @@ import { dailyReview, shiftDay } from '../domain/planner.ts';
 import { dailyHabitSummary } from '../domain/habits.ts';
 import { echoMilestones, monthlyEchoSummary, weeklyEchoTrend } from '../domain/echoes.ts';
 import type { EchoMilestone } from '../domain/echoes.ts';
+import { exportEchoCardPng } from '../domain/echoCard.ts';
+import { hallEchoMilestones } from '../domain/journal.ts';
 import type { Task } from '../domain/model.ts';
 import { focusSummary } from '../domain/pomodoro.ts';
 import { useWorkspace } from '../state/useWorkspace.ts';
 import { useAccount } from '../state/useAccount.ts';
 import { usePomodoro } from '../state/usePomodoro.ts';
+import { useHabitHall } from '../state/useHabitHall.ts';
+import { useJournal } from '../state/useJournal.ts';
+import { useTheme } from '../state/useTheme.ts';
 import TaskForm from '../components/TaskForm.vue';
 import BottomHorizonScene from '../components/BottomHorizonScene.vue';
 
@@ -17,6 +22,9 @@ const router=useRouter();
 const store=useWorkspace();
 const account=useAccount();
 const focus=usePomodoro();
+const habitHall=useHabitHall();
+const journal=useJournal();
+const { resolved: resolvedTheme }=useTheme();
 const selected=ref('');
 const trendSpan=ref<'week'|'month'>('week');
 const day=computed(()=>selected.value || focus.today);
@@ -27,7 +35,10 @@ const summary=computed(()=>focusSummary(focus.state.records,day.value));
 const focusRecords=computed(()=>focus.ready && !focus.error ? focus.state.records : []);
 const weekly=computed(()=>weeklyEchoTrend(store.state.tasks,focusRecords.value,day.value));
 const monthly=computed(()=>monthlyEchoSummary(store.state,focusRecords.value,day.value));
-const milestones=computed(()=>echoMilestones(store.state));
+const milestones=computed(()=>[
+  ...echoMilestones(store.state),
+  ...hallEchoMilestones(habitHall.myItems),
+]);
 const groups=computed(()=>[
   {name:'当天完成',items:review.value.completed,empty:'当天还没有完成记录。'},
   {name:'仍未完成',items:review.value.pending,empty:'当天计划中没有待办事项。'},
@@ -63,8 +74,14 @@ const noteKey=computed(()=>JSON.stringify(['echotodo-review-v1',import.meta.env.
 const note=ref('');
 const message=ref('');
 const unavailable=ref(false);
-watch(noteKey,key=>{
-  note.value='';message.value='';unavailable.value=false;
+let cloudNoteTimer: ReturnType<typeof setTimeout>|undefined;
+watch([noteKey, ()=>journal.cloudReviewNotes[day.value]],([key, cloudVal])=>{
+  clearTimeout(cloudNoteTimer);
+  message.value='';unavailable.value=false;
+  if(account.user && typeof cloudVal==='string') {
+    note.value=cloudVal;
+    return;
+  }
   try {note.value=localStorage.getItem(key) ?? '';}
   catch {unavailable.value=true;message.value='无法读取，请检查浏览器存储权限';}
 },{immediate:true,flush:'sync'});
@@ -72,8 +89,71 @@ function saveNote() {
   try {
     if(note.value) localStorage.setItem(noteKey.value,note.value);
     else localStorage.removeItem(noteKey.value);
-    message.value='已保存在此浏览器';
+    message.value=account.user?'已保存，正在同步云端…':'已保存在此浏览器';
   } catch {message.value='未能保存，请先复制文字并检查浏览器存储';}
+  if(account.user) {
+    const targetDay=day.value;
+    const text=note.value;
+    clearTimeout(cloudNoteTimer);
+    cloudNoteTimer=setTimeout(async()=>{
+      try {
+        await journal.saveCloudReviewNote(targetDay,text);
+        if(day.value===targetDay) message.value='已保存到云端';
+      } catch {
+        if(day.value===targetDay) message.value='已保存在本机，云端同步稍后重试';
+      }
+    }, 500);
+  }
+}
+function exportTrendCard() {
+  const dark = resolvedTheme.value === 'dark';
+  if(trendSpan.value==='week') {
+    exportEchoCardPng({
+      badge: '近 7 天回响',
+      title: `这一周，完成了 ${weekly.value.totalCompleted} 件实事`,
+      subtitle: note.value.trim() || '一步一步记下，逐件完成，时间终会给你回响。',
+      metrics: [
+        { label: '完成任务', value: `${weekly.value.totalCompleted} 件` },
+        { label: '推进天数', value: `${weekly.value.activeDays} / 7 天` },
+        { label: '累计专注', value: `${weekly.value.totalFocusMinutes} 分钟` },
+      ],
+      footerDate: `${weekly.value.days[0]?.day ?? day.value} ~ ${day.value}`,
+      fileName: `echotodo-week-${day.value}.png`,
+      dark,
+    });
+  } else {
+    exportEchoCardPng({
+      badge: `月度回响 · ${monthly.value.month}`,
+      title: `本月共完成 ${monthly.value.totalCompleted} 件事项`,
+      subtitle: note.value.trim() || '把大目标拆成每天能完成的小步骤，就会看见远方。',
+      metrics: [
+        { label: '本月完成', value: `${monthly.value.totalCompleted} 件` },
+        { label: '推进天数', value: `${monthly.value.activeDays} 天` },
+        { label: '成果纪念', value: `${monthly.value.milestonesCount} 项` },
+        { label: '累计专注', value: `${monthly.value.totalFocusMinutes} 分钟` },
+      ],
+      footerDate: monthly.value.month,
+      fileName: `echotodo-month-${monthly.value.month}.png`,
+      dark,
+    });
+  }
+}
+function exportMilestoneCard(item:EchoMilestone) {
+  const badge = item.kind==='project'?'项目竣工回响':item.kind==='habit'?'习惯坚持回响':item.kind==='reward'?'心愿兑现回响':'阶段成果回响';
+  const metrics = item.kind==='habit'
+    ? [{ label: '累计坚持', value: `${item.completedCount} 天` }, ...(item.spanDays?[{ label: '跨越天数', value: `${item.spanDays} 天` }]:[])]
+    : item.kind==='reward'
+      ? [{ label: '达成目标', value: item.projectTitle || '心愿达成' }, { label: '兑现日期', value: item.achievedOn || day.value }]
+      : [{ label: '完成事项', value: `${item.completedCount} 件` }, ...(item.spanDays?[{ label: '历时天数', value: `${item.spanDays} 天` }]:[])];
+  exportEchoCardPng({
+    badge,
+    title: item.title,
+    subtitle: item.note || '每一件认真完成的事，都是写给未来的回响。',
+    metrics,
+    footerDate: item.achievedOn || day.value,
+    fileName: `echotodo-milestone-${item.id}.png`,
+    dark: resolvedTheme.value === 'dark',
+  });
 }
 </script>
 
@@ -91,7 +171,7 @@ function saveNote() {
       <div><small>实际完成</small><span><b>{{review.completed.length}}</b> 件</span></div>
       <div><small>计划中待办</small><span><b>{{review.pending.length}}</b> 件</span></div>
       <div v-if="habitSummary.total"><small>当天打卡</small><span><b>{{habitSummary.checked}}</b> / {{habitSummary.total}} 项</span></div>
-      <div><small>本机专注</small><span v-if="focus.ready && !focus.error"><b>{{summary.minutes}}</b> 分钟 · {{summary.rounds}} 轮</span><span v-else>—</span></div>
+      <div><small>{{account.user?'累计专注':'本机专注'}}</small><span v-if="focus.ready && !focus.error"><b>{{summary.minutes}}</b> 分钟 · {{summary.rounds}} 轮</span><span v-else>—</span></div>
     </div>
     <div class="review-body">
       <div>
@@ -110,9 +190,9 @@ function saveNote() {
       </div>
       <aside class="review-note">
         <label class="field"><span>留给明天的一句话</span>
-          <textarea v-model="note" rows="5" maxlength="500" placeholder="今天有什么收获？明天从哪里开始？" :disabled="unavailable" @input="saveNote"></textarea>
+          <textarea v-model="note" rows="5" maxlength="2000" placeholder="今天有什么收获？明天从哪里开始？" :disabled="unavailable" @input="saveNote"></textarea>
         </label>
-        <small role="status">{{message || '自动保存到此浏览器，不随账号同步'}}</small>
+        <small role="status">{{message || (account.user?'自动同步到当前云端账号':'自动保存到此浏览器')}}</small>
       </aside>
     </div>
 
@@ -122,9 +202,12 @@ function saveNote() {
           <p class="eyebrow">念念不忘，必有回响</p>
           <h2 id="echo-trend-heading">周 / 月回顾趋势</h2>
         </div>
-        <div class="echo-tabs" role="tablist" aria-label="回顾周期">
-          <button type="button" role="tab" :aria-selected="trendSpan==='week'" :class="{active:trendSpan==='week'}" @click="trendSpan='week'">近 7 天</button>
-          <button type="button" role="tab" :aria-selected="trendSpan==='month'" :class="{active:trendSpan==='month'}" @click="trendSpan='month'">本月（{{monthly.month}}）</button>
+        <div class="echo-head-actions">
+          <button type="button" class="text-button" @click="exportTrendCard">保存纪念卡 PNG</button>
+          <div class="echo-tabs" role="tablist" aria-label="回顾周期">
+            <button type="button" role="tab" :aria-selected="trendSpan==='week'" :class="{active:trendSpan==='week'}" @click="trendSpan='week'">近 7 天</button>
+            <button type="button" role="tab" :aria-selected="trendSpan==='month'" :class="{active:trendSpan==='month'}" @click="trendSpan='month'">本月（{{monthly.month}}）</button>
+          </div>
         </div>
       </header>
 
@@ -184,16 +267,21 @@ function saveNote() {
         </div>
       </header>
       <div v-if="milestones.length" class="echo-milestone-grid">
-        <button
+        <div
           v-for="item in milestones"
           :key="`${item.kind}-${item.id}`"
-          type="button"
           class="echo-milestone-card"
+          role="button"
+          tabindex="0"
           @click="openMilestone(item)"
+          @keydown.enter.prevent="openMilestone(item)"
         >
           <div class="echo-milestone-top">
             <span class="echo-badge" :class="item.kind">{{item.kind==='project'?'项目回响':item.kind==='habit'?'习惯回响':item.kind==='reward'?'心愿回响':'阶段回响'}}</span>
-            <small>{{item.achievedOn || '已达成'}}</small>
+            <div class="echo-milestone-right">
+              <small>{{item.achievedOn || '已达成'}}</small>
+              <button type="button" class="card-save-btn" title="保存纪念卡 PNG" @click.stop="exportMilestoneCard(item)">存图</button>
+            </div>
           </div>
           <strong>{{item.title}}</strong>
           <p class="muted">
@@ -211,7 +299,7 @@ function saveNote() {
               <template v-if="item.kind==='stage' && item.projectTitle"> · {{item.projectTitle}}</template>
             </template>
           </p>
-        </button>
+        </div>
       </div>
       <p v-else class="muted">念念不忘，必有回响。完成一个跨天总任务、项目，累计打卡达到 7 / 21 / 50 / 100 天，或兑现心愿奖励后，这里会为你留下温暖的成果纪念。</p>
     </section>
@@ -226,6 +314,10 @@ function saveNote() {
 .echo-panel-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
 .echo-panel-head h2{margin:4px 0 0;font-family:var(--font-journal);font-size:20px}
 .echo-panel-head h2 small{font-size:13px;color:var(--muted);font-weight:400;margin-left:4px}
+.echo-head-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.echo-milestone-right{display:flex;align-items:center;gap:8px}
+.card-save-btn{border:1px solid var(--line);background:var(--surface);color:var(--accent);font:inherit;font-size:11px;padding:2px 8px;border-radius:999px;cursor:pointer}
+.card-save-btn:hover{border-color:var(--accent);background:var(--accent-soft)}
 .echo-tabs{display:inline-flex;gap:4px;padding:3px;border-radius:9px;background:var(--page);border:1px solid var(--line)}
 .echo-tabs button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;padding:6px 12px;border-radius:7px;cursor:pointer}
 .echo-tabs button.active{background:var(--accent-soft);color:var(--accent);font-weight:600}

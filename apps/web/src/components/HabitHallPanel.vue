@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { HABIT_COLOR_HEX } from '../domain/habits.ts';
+import { shiftDay } from '../domain/planner.ts';
 import {
   HALL_CATEGORIES,
   HALL_CATEGORY_LABELS,
@@ -9,7 +10,7 @@ import {
   hallDisplayName,
   isHallHabitFull,
 } from '../domain/hall.ts';
-import type { PublicHabitSummary } from '../domain/hall.ts';
+import type { PublicHabitCategory, PublicHabitSummary } from '../domain/hall.ts';
 import { useAccount } from '../state/useAccount.ts';
 import { useHabitHall } from '../state/useHabitHall.ts';
 import AnimatedSprout from './AnimatedSprout.vue';
@@ -28,11 +29,43 @@ const account = useAccount();
 const hall = useHabitHall();
 
 const category = ref<string>('');
+const sortBy = ref<'active' | 'members' | 'newest'>('active');
+const joinedOnly = ref(false);
 const query = ref('');
+const editingOwnerHabit = ref(false);
+const editTitle = ref('');
+const editNote = ref('');
+const editCategory = ref<PublicHabitCategory>('life');
+const editColor = ref('ocean');
+const editMaxMembers = ref(50);
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
+const COLOR_OPTIONS: { key: string; label: string }[] = [
+  { key: 'ocean', label: '海风蓝' },
+  { key: 'amber', label: '暖光琥珀' },
+  { key: 'terracotta', label: '陶土暖红' },
+  { key: 'sage', label: '松叶绿' },
+  { key: 'lavender', label: '晚风紫' },
+];
+
+const last14Days = computed(() => {
+  const days: string[] = [];
+  for (let i = 13; i >= 0; i--) {
+    days.push(shiftDay(props.day, -i));
+  }
+  return days;
+});
+
+const myCheckinSet = computed(() => new Set(hall.activeDetail?.myRecentCheckins ?? []));
+
 async function reload() {
-  await hall.refreshHall({ day: props.day, category: category.value, q: query.value });
+  await hall.refreshHall({
+    day: props.day,
+    category: category.value,
+    q: query.value,
+    sort: sortBy.value,
+    joined: joinedOnly.value,
+  });
   if (account.user) {
     await hall.refreshMine(props.day);
   }
@@ -42,14 +75,57 @@ onMounted(() => {
   void reload();
 });
 
-watch(category, () => {
-  void hall.refreshHall({ day: props.day, category: category.value, q: query.value });
+watch([category, sortBy, joinedOnly], () => {
+  void hall.refreshHall({
+    day: props.day,
+    category: category.value,
+    q: query.value,
+    sort: sortBy.value,
+    joined: joinedOnly.value,
+  });
 });
+
+watch(
+  () => hall.activeDetail?.habit.id,
+  () => {
+    editingOwnerHabit.value = false;
+  },
+);
+
+function startOwnerEdit(item: PublicHabitSummary) {
+  editTitle.value = item.title;
+  editNote.value = item.note;
+  editCategory.value = (item.category as PublicHabitCategory) || 'other';
+  editColor.value = item.color || 'ocean';
+  editMaxMembers.value = item.maxMembers;
+  editingOwnerHabit.value = true;
+}
+
+async function saveOwnerEdit(item: PublicHabitSummary) {
+  if (!editTitle.value.trim()) return;
+  const updated = await hall.updateHabit(item.id, {
+    title: editTitle.value.trim(),
+    note: editNote.value.trim(),
+    category: editCategory.value,
+    color: editColor.value,
+    maxMembers: editMaxMembers.value,
+    day: props.day,
+  });
+  if (updated) {
+    editingOwnerHabit.value = false;
+  }
+}
 
 function onSearchInput() {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => {
-    void hall.refreshHall({ day: props.day, category: category.value, q: query.value });
+    void hall.refreshHall({
+      day: props.day,
+      category: category.value,
+      q: query.value,
+      sort: sortBy.value,
+      joined: joinedOnly.value,
+    });
   }, 260);
 }
 
@@ -131,6 +207,18 @@ function formatTime(iso: string): string {
           刷新
         </button>
       </div>
+    </div>
+
+    <div class="hall-subbar">
+      <div class="hall-sort-pills" role="group" aria-label="排序方式">
+        <button type="button" class="sort-chip" :class="{ active: sortBy === 'active' }" @click="sortBy = 'active'">今日活跃</button>
+        <button type="button" class="sort-chip" :class="{ active: sortBy === 'members' }" @click="sortBy = 'members'">参与最多</button>
+        <button type="button" class="sort-chip" :class="{ active: sortBy === 'newest' }" @click="sortBy = 'newest'">最新发布</button>
+      </div>
+      <label v-if="account.user" class="hall-joined-toggle">
+        <input v-model="joinedOnly" type="checkbox" />
+        <span>只看我已加入</span>
+      </label>
     </div>
 
     <div v-if="!account.user" class="hall-guest-tip">
@@ -269,6 +357,14 @@ function formatTime(iso: string): string {
                 type="button"
                 class="text-button"
                 :disabled="hall.busy"
+                @click="editingOwnerHabit ? (editingOwnerHabit = false) : startOwnerEdit(hall.activeDetail.habit)"
+              >
+                {{ editingOwnerHabit ? '取消编辑' : '编辑信息' }}
+              </button>
+              <button
+                type="button"
+                class="text-button"
+                :disabled="hall.busy"
                 @click="handleToggleVisibility(hall.activeDetail.habit)"
               >
                 {{ hall.activeDetail.habit.visibility === 'public' ? '设为不公开' : '重新公开到大厅' }}
@@ -293,6 +389,69 @@ function formatTime(iso: string): string {
             </button>
           </div>
         </div>
+
+        <form
+          v-if="editingOwnerHabit && hall.activeDetail.habit.myRole === 'owner'"
+          class="owner-edit-box"
+          @submit.prevent="saveOwnerEdit(hall.activeDetail.habit)"
+        >
+          <label class="owner-field">
+            <span>标题</span>
+            <input v-model="editTitle" type="text" maxlength="100" required />
+          </label>
+          <label class="owner-field">
+            <span>初心说明</span>
+            <textarea v-model="editNote" rows="2" maxlength="500"></textarea>
+          </label>
+          <div class="owner-row">
+            <label class="owner-field">
+              <span>分类</span>
+              <select v-model="editCategory">
+                <option v-for="cat in HALL_CATEGORIES" :key="cat" :value="cat">{{ HALL_CATEGORY_LABELS[cat] }}</option>
+              </select>
+            </label>
+            <label class="owner-field">
+              <span>色标</span>
+              <select v-model="editColor">
+                <option v-for="c in COLOR_OPTIONS" :key="c.key" :value="c.key">{{ c.label }}</option>
+              </select>
+            </label>
+            <label class="owner-field">
+              <span>人数上限</span>
+              <select v-model.number="editMaxMembers">
+                <option :value="50">50 人</option>
+                <option :value="100">100 人</option>
+                <option :value="0">不限人数</option>
+              </select>
+            </label>
+          </div>
+          <div class="owner-edit-actions">
+            <button type="submit" class="button" :disabled="hall.busy || !editTitle.trim()">保存修改</button>
+            <button type="button" class="button secondary" @click="editingOwnerHabit = false">取消</button>
+          </div>
+        </form>
+
+        <section
+          v-if="hall.activeDetail.habit.joined"
+          class="hall-recent-strip"
+          :style="{ '--habit-accent': HABIT_COLOR_HEX[hall.activeDetail.habit.color] ?? '#285e89' }"
+        >
+          <div class="hall-recent-head">
+            <h3>我的近 14 天轨迹</h3>
+            <small class="muted">累计点亮 {{ hall.activeDetail.habit.myTotalDays }} 天</small>
+          </div>
+          <div class="hall-recent-grid">
+            <div
+              v-for="d in last14Days"
+              :key="d"
+              class="hall-recent-cell"
+              :class="{ checked: myCheckinSet.has(d), today: d === day }"
+              :title="`${d}${myCheckinSet.has(d) ? ' · 已打卡' : ''}`"
+            >
+              <span>{{ Number(d.slice(-2)) }}</span>
+            </div>
+          </div>
+        </section>
 
         <section class="hall-wall">
           <h3>今日点亮墙（{{ hall.activeDetail.todayParticipants.length }}）</h3>
@@ -414,8 +573,121 @@ function formatTime(iso: string): string {
 }
 .hall-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 14px;
+}
+.hall-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.hall-sort-pills {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sort-chip {
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.sort-chip.active {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.hall-joined-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.owner-edit-box {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--page);
+  border: 1px solid var(--line);
+}
+.owner-field {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.owner-field input,
+.owner-field textarea,
+.owner-field select {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+.owner-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px;
+}
+.owner-edit-actions {
+  display: flex;
+  gap: 8px;
+}
+.hall-recent-strip {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--page);
+  border: 1px solid var(--line);
+}
+.hall-recent-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.hall-recent-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.hall-recent-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.hall-recent-cell {
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  display: grid;
+  place-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.hall-recent-cell.today {
+  border-color: var(--habit-accent, var(--accent));
+  font-weight: 600;
+}
+.hall-recent-cell.checked {
+  background: var(--habit-accent, var(--accent));
+  border-color: var(--habit-accent, var(--accent));
+  color: #fff;
+  font-weight: 600;
 }
 .hall-card {
   padding: 16px 18px;

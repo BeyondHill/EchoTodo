@@ -588,6 +588,29 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertTrue(detail.habit.isOwner)
         XCTAssertFalse(detail.habit.isFull)
         XCTAssertEqual(detail.todayParticipants.first?.echoCount, 2)
+
+        let hallMilestones = EchoAnalytics.hallMilestones(from: [detail.habit])
+        XCTAssertTrue(hallMilestones.isEmpty)
+
+        let inboxJSON = """
+        {
+          "todayReceivedCount": 1,
+          "items": [
+            {
+              "id": "hall:ph_1:2026-12-18:2",
+              "source": "hall_echo",
+              "title": "早起喝温水",
+              "actorName": "阿青",
+              "message": "给你的「早起喝温水」打卡送来了一份回响 ✨",
+              "habitId": "ph_1",
+              "createdAt": "2026-12-18T02:00:00Z"
+            }
+          ]
+        }
+        """
+        let inbox = try JSONDecoder().decode(EchoInbox.self, from: Data(inboxJSON.utf8))
+        XCTAssertEqual(inbox.todayReceivedCount, 1)
+        XCTAssertEqual(inbox.items.first?.actorName, "阿青")
     }
 }
 

@@ -5,6 +5,7 @@
 #include <flutter/encodable_value.h>
 #include <flutter/flutter_view_controller.h>
 #include <flutter/method_channel.h>
+#include <shellapi.h>
 
 #include <memory>
 
@@ -25,16 +26,25 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  void SetupTrayIcon(HWND hwnd);
+  void RemoveTrayIcon();
+  void ShowTrayMenu(HWND hwnd);
+  void RestoreFromTray(HWND hwnd);
+
   // The project to run.
   flutter::DartProject project_;
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
 
-  // Native window control channel for borderless titlebar interactions.
+  // Native window control channel for borderless titlebar, tray & hotkey interactions.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       window_channel_;
   bool last_maximized_ = false;
+  NOTIFYICONDATAW tray_icon_{};
+  bool tray_added_ = false;
+  bool minimize_to_tray_ = true;
+  bool allow_real_close_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

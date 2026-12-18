@@ -54,10 +54,13 @@ func requiredUserID(c *gin.Context) (uint64, bool) {
 }
 
 func (h *Handler) listHall(c *gin.Context) {
+	joined := c.Query("joined") == "true" || c.Query("joined") == "1"
 	items, err := h.service.ListHall(c.Request.Context(), optionalUserID(c), hall.ListHallInput{
-		Day:      c.Query("day"),
-		Category: c.Query("category"),
-		Query:    c.Query("q"),
+		Day:        c.Query("day"),
+		Category:   c.Query("category"),
+		Query:      c.Query("q"),
+		Sort:       c.Query("sort"),
+		JoinedOnly: joined,
 	})
 	if err != nil {
 		writeError(c, err)

@@ -1,15 +1,18 @@
 import { defineStore } from 'pinia';
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { categoryMinutes, completeSession, elapsedTime, emptyFocusState, focusSummary, pauseSession, remainingTime, resetSession, resumeSession, startSession, stopSession, updateFocusSettings } from '../domain/pomodoro.ts';
 import type { FocusMode, FocusSettings, FocusState } from '../domain/pomodoro.ts';
 import type { TaskCategory } from '../domain/model.ts';
 import { localDate } from '../domain/views.ts';
 import { loadFocusState, saveFocusState } from '../storage/database.ts';
 import { entertainmentBudget, entertainmentNeedsConfirmation } from '../domain/activity.ts';
+import { fromCloudFocusRecord, mergeFocusRecords, toCloudFocusRecord } from '../domain/journal.ts';
+import { useAccount } from './useAccount.ts';
 import { useWorkspace } from './useWorkspace.ts';
 
 export const usePomodoro=defineStore('pomodoro',()=>{
   const workspace=useWorkspace();
+  const account=useAccount();
   const state=shallowRef<FocusState>(emptyFocusState());
   const now=ref(Date.now());
   const ready=ref(false);
@@ -35,6 +38,38 @@ export const usePomodoro=defineStore('pomodoro',()=>{
   let chain:Promise<void>=Promise.resolve();
   let channel:BroadcastChannel|undefined;
   let refreshPending=false;
+  let cloudSyncing=false;
+
+  async function syncRecordsWithCloud(recordsToPush?: FocusState['records']) {
+    const sid=account.sessionId;
+    if(!sid || !account.user || cloudSyncing)return;
+    cloudSyncing=true;
+    try {
+      const payload=(recordsToPush ?? state.value.records).slice(-500).map(toCloudFocusRecord);
+      const remoteRaw=payload.length
+        ? await account.client.mergeFocusSessions(payload,sid)
+        : await account.client.listFocusSessions(sid);
+      if(account.sessionId!==sid)return;
+      const remote=remoteRaw.map(fromCloudFocusRecord);
+      const merged=mergeFocusRecords(state.value.records,remote);
+      if(merged.length!==state.value.records.length && ready.value && !saving.value) {
+        const previous=state.value;
+        state.value=await saveFocusState({...previous,records:merged},previous.revision);
+        notice.value='专注记录已与云端同步';
+      }
+    } catch {
+      /* keep local focus timer fully responsive when offline */
+    } finally {
+      cloudSyncing=false;
+    }
+  }
+
+  watch(()=>account.sessionId,sid=>{
+    if(sid && account.user && ready.value) {
+      void syncRecordsWithCloud();
+    }
+  });
+
   async function reload() {
     if(saving.value){refreshPending=true;return;}
     if(loading.value)return;
@@ -43,6 +78,9 @@ export const usePomodoro=defineStore('pomodoro',()=>{
     catch(e){error.value=e instanceof Error?e.message:'无法读取番茄钟';}
     finally{loading.value=false;}
     tick();
+    if(account.sessionId && account.user && ready.value) {
+      void syncRecordsWithCloud();
+    }
   }
   function mutate(change:(current:FocusState)=>FocusState):Promise<void> {
     const operation=chain.then(async()=>{
@@ -55,8 +93,12 @@ export const usePomodoro=defineStore('pomodoro',()=>{
         const candidate=change(completeSession(previous,Date.now()));
         state.value=await saveFocusState(candidate,previous.revision);
         now.value=Date.now();
-        notice.value='已保存在此浏览器';
+        notice.value=account.user?'已保存并同步云端':'已保存在此浏览器';
         channel?.postMessage(state.value.revision);
+        if(state.value.records.length>previous.records.length && account.user) {
+          const added=state.value.records.slice(previous.records.length);
+          void syncRecordsWithCloud(added);
+        }
       }catch(e){error.value=e instanceof Error?e.message:'番茄钟保存失败，修改尚未保存';throw e;}
       finally{saving.value=false;if(refreshPending){refreshPending=false;void reload();}}
     });

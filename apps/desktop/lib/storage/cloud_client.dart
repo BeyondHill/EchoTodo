@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import '../domain/cloud_sync.dart';
+import '../domain/focus.dart';
 import '../domain/hall.dart';
+import '../domain/journal.dart';
 import '../domain/models.dart';
 import '../domain/teams.dart';
 import 'session_storage.dart';
@@ -717,11 +719,15 @@ class CloudClient {
     required String day,
     String category = '',
     String query = '',
+    String sort = 'active',
+    bool joinedOnly = false,
   }) async {
     final params = <String, String>{
       'day': day,
       if (category.isNotEmpty) 'category': category,
       if (query.trim().isNotEmpty) 'q': query.trim(),
+      if (sort.isNotEmpty) 'sort': sort,
+      if (joinedOnly) 'joined': 'true',
     };
     final qs = Uri(queryParameters: params).query;
     final path = '/habit-hall?$qs';
@@ -910,6 +916,99 @@ class CloudClient {
         method: 'POST',
         body: {'targetUserId': targetUserId, 'day': day},
       ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<CloudUser> updateProfile(
+    String nickname, {
+    String? expectedSessionId,
+  }) => _authenticated((s) async {
+    final user = CloudUser.fromJson(
+      await _send(s, '/users/me', method: 'PATCH', body: {'nickname': nickname}),
+    );
+    final latest = session;
+    if (latest == null || latest.id != s.id) {
+      throw _accountChanged();
+    }
+    await _persist(
+      CloudSession(id: latest.id, user: user, tokens: latest.tokens),
+    );
+    return user;
+  }, expectedSessionId: expectedSessionId);
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    String? expectedSessionId,
+  }) => _authenticated((s) async {
+    await _send(
+      s,
+      '/users/me/password',
+      method: 'POST',
+      body: {
+        'currentPassword': currentPassword,
+        'newPassword': newPassword,
+      },
+    );
+  }, expectedSessionId: expectedSessionId);
+
+  Future<List<FocusRecord>> listFocusSessions({String? expectedSessionId}) =>
+      _authenticated((s) async {
+        final data = await _send(s, '/focus-sessions');
+        if (data is! Map<String, dynamic> || data['records'] is! List) {
+          return const [];
+        }
+        return (data['records'] as List).map(FocusRecord.fromJson).toList();
+      }, expectedSessionId: expectedSessionId);
+
+  Future<List<FocusRecord>> mergeFocusSessions(
+    List<FocusRecord> records, {
+    String? expectedSessionId,
+  }) => _authenticated((s) async {
+    final data = await _send(
+      s,
+      '/focus-sessions',
+      method: 'PUT',
+      body: {'records': records.map((r) => r.toJson()).toList()},
+    );
+    if (data is! Map<String, dynamic> || data['records'] is! List) {
+      return const [];
+    }
+    return (data['records'] as List).map(FocusRecord.fromJson).toList();
+  }, expectedSessionId: expectedSessionId);
+
+  Future<Map<String, String>> listReviewNotes({String? expectedSessionId}) =>
+      _authenticated((s) async {
+        final data = await _send(s, '/review-notes');
+        if (data is! Map<String, dynamic> || data['notes'] is! Map) {
+          return const {};
+        }
+        return {
+          for (final e in (data['notes'] as Map).entries)
+            e.key.toString(): e.value.toString(),
+        };
+      }, expectedSessionId: expectedSessionId);
+
+  Future<void> saveReviewNote(
+    String day,
+    String note, {
+    String? expectedSessionId,
+  }) => _authenticated((s) async {
+    await _send(
+      s,
+      '/review-notes/${Uri.encodeComponent(day)}',
+      method: 'PUT',
+      body: {'note': note},
+    );
+  }, expectedSessionId: expectedSessionId);
+
+  Future<EchoInbox> getEchoInbox(
+    String day, {
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => EchoInbox.fromJson(
+      await _send(s, '/echo-inbox?day=${Uri.encodeQueryComponent(day)}'),
     ),
     expectedSessionId: expectedSessionId,
   );

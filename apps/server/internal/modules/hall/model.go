@@ -61,9 +61,11 @@ type PublicHabitDetail struct {
 }
 
 type ListHallInput struct {
-	Day      string
-	Category string
-	Query    string
+	Day        string
+	Category   string
+	Query      string
+	Sort       string
+	JoinedOnly bool
 }
 
 type CreateHabitInput struct {

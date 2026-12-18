@@ -106,6 +106,28 @@ enum EchoAnalytics {
         return diff >= 0 ? diff + 1 : nil
     }
 
+    static func hallMilestones(from myHallHabits: [PublicHabitSummary]) -> [EchoMilestone] {
+        let tiers = [100, 50, 21, 7]
+        var result: [EchoMilestone] = []
+        for habit in myHallHabits {
+            guard let tier = tiers.first(where: { habit.myTotalDays >= $0 }) else { continue }
+            result.append(
+                EchoMilestone(
+                    id: "hall-\(habit.id)",
+                    kind: .habit,
+                    title: "\(habit.title)（大厅共行 · 满 \(tier) 天）",
+                    projectId: nil,
+                    projectTitle: nil,
+                    achievedOn: String(habit.updatedAt.prefix(10)),
+                    completedCount: habit.myTotalDays,
+                    spanDays: nil,
+                    note: habit.note.isEmpty ? nil : habit.note
+                )
+            )
+        }
+        return result
+    }
+
     static func milestones(in workspace: Workspace, timeZone: TimeZone = .current) -> [EchoMilestone] {
         let projectsByID = Dictionary(uniqueKeysWithValues: workspace.projects.map { ($0.id, $0) })
         let parents = Set(workspace.tasks.compactMap(\.parentId))

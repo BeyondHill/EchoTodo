@@ -3,6 +3,7 @@ import type { ServerSnapshot, ServerWorkspace } from '../domain/serverWorkspace.
 import type { WorkspaceChanges } from '../domain/workspaceChanges.ts';
 import type { MyTeamTaskItem, TeamDetail, TeamSummary } from '../domain/teams.ts';
 import type { PublicHabitCategory, PublicHabitDetail, PublicHabitSummary, PublicHabitVisibility } from '../domain/hall.ts';
+import type { CloudFocusRecord, EchoInbox } from '../domain/journal.ts';
 export interface User {id:string;username:string;nickname:string}
 export interface Tokens {accessToken:string;refreshToken:string;accessExpiresAt:string;refreshExpiresAt:string;tokenType:string}
 export interface Session {id:string;user:User;tokens:Tokens}
@@ -57,8 +58,8 @@ export function createServerClient(options:ClientOptions) {
     try {envelope=await response.json();} catch {throw new ApiError(response.status,'服务端响应无法读取，请稍后重试');}
     if(!response.ok || envelope?.code!==0) {
       const serverMsg=envelope?.message || '';
-      const conflictMessage=path==='/auth/register'?'用户名已被使用，请换一个用户名，或切换到登录':path.startsWith('/teams') && serverMsg?serverMsg:'云端已有更新，请重新查看云端版本并核对后操作；没有自动覆盖';
-      const message=response.status===409?conflictMessage:response.status===401?'登录已失效，请重新登录':response.status===429?'操作过于频繁，请稍后再试':serverMsg || '服务端操作失败';
+      const conflictMessage=path==='/auth/register'?'用户名已被使用，请换一个用户名，或切换到登录':(path.startsWith('/teams') || path.startsWith('/habit-hall')) && serverMsg?serverMsg:'云端已有更新，请重新查看云端版本并核对后操作；没有自动覆盖';
+      const message=response.status===409?conflictMessage:response.status===401?(path==='/users/me/password' && serverMsg?serverMsg:'登录已失效，请重新登录'):response.status===429?'操作过于频繁，请稍后再试':serverMsg || '服务端操作失败';
       const fields=Array.isArray(envelope?.details)?envelope.details.map(d=>d.field).join('、'):'';
       throw new ApiError(response.status,message+(fields?`（${fields}）`:''));
     }
@@ -131,6 +132,16 @@ export function createServerClient(options:ClientOptions) {
       },current.id);
     },
     logout:(expectedSessionId?:string):Promise<void>=>authenticated(async s=>{await send(s,'/auth/logout','POST');invalidate(s);},expectedSessionId),
+    updateProfile:(nickname:string,expectedSessionId?:string):Promise<User>=>authenticated(async s=>{
+      const user=readUser(await send(s,'/users/me','PATCH',{nickname}));
+      const latest=session();
+      if(!latest || latest.id!==s.id)throw accountChanged();
+      persist({...latest,user});
+      return user;
+    },expectedSessionId),
+    changePassword:(currentPassword:string,newPassword:string,expectedSessionId?:string):Promise<void>=>authenticated(async s=>{
+      await send(s,'/users/me/password','POST',{currentPassword,newPassword});
+    },expectedSessionId),
     getWorkspace:(expectedSessionId?:string):Promise<ServerSnapshot>=>authenticated(async s=>readServerSnapshot(await send(s,'/workspace')),expectedSessionId),
     importWorkspace,
     saveWorkspace:importWorkspace,
@@ -155,10 +166,12 @@ export function createServerClient(options:ClientOptions) {
     createTeamReward:(teamId:string,input:{title:string;note?:string;targetKind:'habit_checkins'|'tasks_done';habitId?:string|null;targetCount:number;day:string},expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,`/teams/${encodeURIComponent(teamId)}/rewards`,'POST',input),expectedSessionId),
     redeemTeamReward:(teamId:string,rewardId:string,input:{day:string;note?:string},expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,`/teams/${encodeURIComponent(teamId)}/rewards/${encodeURIComponent(rewardId)}/redeem`,'POST',input),expectedSessionId),
     deleteTeamReward:(teamId:string,rewardId:string,day:string,expectedSessionId?:string):Promise<TeamDetail>=>authenticated(async s=>send<TeamDetail>(s,`/teams/${encodeURIComponent(teamId)}/rewards/${encodeURIComponent(rewardId)}?day=${encodeURIComponent(day)}`,'DELETE'),expectedSessionId),
-    listHabitHall:async (input:{day:string;category?:string;q?:string}):Promise<PublicHabitSummary[]>=>{
+    listHabitHall:async (input:{day:string;category?:string;q?:string;sort?:'active'|'members'|'newest';joined?:boolean}):Promise<PublicHabitSummary[]>=>{
       const qs=new URLSearchParams({day:input.day});
       if(input.category)qs.set('category',input.category);
       if(input.q?.trim())qs.set('q',input.q.trim());
+      if(input.sort)qs.set('sort',input.sort);
+      if(input.joined)qs.set('joined','true');
       const path=`/habit-hall?${qs.toString()}`;
       const current=session();
       if(current) {
@@ -184,5 +197,10 @@ export function createServerClient(options:ClientOptions) {
     leaveHallHabit:(habitId:string,expectedSessionId?:string):Promise<void>=>authenticated(async s=>{await send(s,`/habit-hall/${encodeURIComponent(habitId)}/leave`,'POST');},expectedSessionId),
     checkInHallHabit:(habitId:string,day:string,expectedSessionId?:string):Promise<PublicHabitDetail>=>authenticated(async s=>send<PublicHabitDetail>(s,`/habit-hall/${encodeURIComponent(habitId)}/checkin`,'POST',{day}),expectedSessionId),
     echoHallHabitCheckin:(habitId:string,input:{targetUserId:number;day:string},expectedSessionId?:string):Promise<PublicHabitDetail>=>authenticated(async s=>send<PublicHabitDetail>(s,`/habit-hall/${encodeURIComponent(habitId)}/echo`,'POST',input),expectedSessionId),
+    listFocusSessions:(expectedSessionId?:string):Promise<CloudFocusRecord[]>=>authenticated(async s=>(await send<{records:CloudFocusRecord[]}>(s,'/focus-sessions')).records ?? [],expectedSessionId),
+    mergeFocusSessions:(records:CloudFocusRecord[],expectedSessionId?:string):Promise<CloudFocusRecord[]>=>authenticated(async s=>(await send<{records:CloudFocusRecord[]}>(s,'/focus-sessions','PUT',{records})).records ?? [],expectedSessionId),
+    listReviewNotes:(expectedSessionId?:string):Promise<Record<string,string>>=>authenticated(async s=>(await send<{notes:Record<string,string>}>(s,'/review-notes')).notes ?? {},expectedSessionId),
+    saveReviewNote:(day:string,note:string,expectedSessionId?:string):Promise<void>=>authenticated(async s=>{await send(s,`/review-notes/${encodeURIComponent(day)}`,'PUT',{note});},expectedSessionId),
+    getEchoInbox:(day:string,expectedSessionId?:string):Promise<EchoInbox>=>authenticated(async s=>send<EchoInbox>(s,`/echo-inbox?day=${encodeURIComponent(day)}`),expectedSessionId),
   };
 }

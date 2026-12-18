@@ -59,7 +59,15 @@ func (m *memoryUsers) FindUserByUsername(_ context.Context, name string) (identi
 	}
 	return m.user, nil
 }
-func (m *memoryUsers) UpdateProfile(context.Context, identity.UpdateProfileParams) error { return nil }
+func (m *memoryUsers) UpdateProfile(_ context.Context, p identity.UpdateProfileParams) error {
+	m.user.Nickname = p.Nickname
+	m.user.Avatar = p.Avatar
+	return nil
+}
+func (m *memoryUsers) UpdatePasswordHash(_ context.Context, _ uint64, hash string) error {
+	m.user.PasswordHash = hash
+	return nil
+}
 func (m *memoryUsers) SetUserStatus(_ context.Context, p identity.SetUserStatusParams) error {
 	m.user.Status = p.Status
 	return nil
@@ -413,5 +421,30 @@ func TestRefreshInFinalFractionalSecondReturnsUnauthorized(t *testing.T) {
 	now = pair.RefreshExpiresAt.Truncate(time.Second).Add(50 * time.Millisecond)
 	if pair, err := s.Refresh(context.Background(), pair.RefreshToken); !errors.Is(err, identity.ErrUnauthenticated) || pair.AccessToken != "" {
 		t.Fatalf("final second refresh: returned token=%t, error=%v", pair.AccessToken != "", err)
+	}
+}
+
+func TestUpdateNicknameAndChangePassword(t *testing.T) {
+	s, users, _ := setup(t, identity.Options{})
+	register(t, s)
+	u := users.user
+	updated, err := s.UpdateNickname(context.Background(), u.ID, "  新昵称  ")
+	if err != nil {
+		t.Fatalf("update nickname: %v", err)
+	}
+	if updated.Nickname != "新昵称" {
+		t.Fatalf("got nickname %q, want 新昵称", updated.Nickname)
+	}
+	if err := s.ChangePassword(context.Background(), u.ID, "wrong-password-1", "new-password-123"); !errors.Is(err, identity.ErrInvalidCredentials) {
+		t.Fatalf("expected invalid credentials, got %v", err)
+	}
+	if err := s.ChangePassword(context.Background(), u.ID, " password ", "new-password-123"); err != nil {
+		t.Fatalf("change password: %v", err)
+	}
+	if _, err := s.Login(context.Background(), u.Username, " password "); !errors.Is(err, identity.ErrInvalidCredentials) {
+		t.Fatalf("old password should no longer work, got %v", err)
+	}
+	if _, err := s.Login(context.Background(), u.Username, "new-password-123"); err != nil {
+		t.Fatalf("new password login failed: %v", err)
 	}
 }

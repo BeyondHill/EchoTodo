@@ -11,6 +11,9 @@ struct EchoesView: View {
     @State private var span: TrendSpan = .week
     @State private var selectedDay: String?
     @State private var editingTask: TodoTask?
+    @State private var showingInbox = false
+    @State private var noteDraft = ""
+    @State private var noteSavedNotice: String?
 
     private var today: String { LocalDay.string() }
     private var activeDay: String { selectedDay ?? today }
@@ -19,6 +22,7 @@ struct EchoesView: View {
         let weekly = EchoAnalytics.weeklyTrend(in: store.workspace, endingOn: today)
         let monthly = EchoAnalytics.monthlySummary(in: store.workspace, monthDay: today)
         let milestones = EchoAnalytics.milestones(in: store.workspace)
+            + EchoAnalytics.hallMilestones(from: store.myHallHabits)
         let dayCompleted = EchoAnalytics.completedTasks(in: store.workspace, on: activeDay)
         let habitSummary = HabitRules.dailySummary(in: store.workspace, on: activeDay)
 
@@ -156,6 +160,39 @@ struct EchoesView: View {
                     }
                 }
 
+                if store.isLoggedIn {
+                    Section {
+                        TextField("留给明天的一句话…", text: $noteDraft, axis: .vertical)
+                            .lineLimit(2...5)
+                        HStack {
+                            if let notice = noteSavedNotice {
+                                Text(notice)
+                                    .font(.caption)
+                                    .foregroundStyle(NotebookTheme.pencil)
+                            }
+                            Spacer()
+                            Button("保存感想") {
+                                Task {
+                                    if await store.saveReviewNote(day: activeDay, note: noteDraft) {
+                                        noteSavedNotice = "已同步到云端"
+                                    }
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    } header: {
+                        NotebookHeading(title: "\(activeDay == today ? "今日" : activeDay) 回顾感想")
+                    }
+                    .onAppear {
+                        noteDraft = store.reviewNotes[activeDay] ?? ""
+                    }
+                    .onChange(of: activeDay) { nextDay in
+                        noteDraft = store.reviewNotes[nextDay] ?? ""
+                        noteSavedNotice = nil
+                    }
+                }
+
                 Section {
                     if milestones.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
@@ -196,6 +233,20 @@ struct EchoesView: View {
             .scrollContentBackground(.hidden)
             .background(NotebookTheme.page)
             .navigationTitle("回响")
+            .toolbar {
+                if store.isLoggedIn {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            showingInbox = true
+                        } label: {
+                            Label("回响动态", systemImage: store.echoInbox.todayReceivedCount > 0 ? "bell.badge" : "bell")
+                        }
+                    }
+                }
+            }
+            .sheet(isPresented: $showingInbox) {
+                EchoInboxSheet()
+            }
             .sheet(item: $editingTask) { TaskEditorView(task: $0) }
         }
     }
@@ -259,5 +310,58 @@ struct EchoesView: View {
             parts.append(projectTitle)
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+@MainActor
+struct EchoInboxSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let err = store.inboxError {
+                    Text(err).font(.caption).foregroundStyle(.red)
+                }
+                if store.inboxLoading && store.echoInbox.items.isEmpty {
+                    ProgressView("正在读取回响动态…")
+                } else if store.echoInbox.items.isEmpty {
+                    Text("暂时还没有新的动态。加入公开打卡或小队后，伙伴送来的回响会安静停在这里。")
+                        .font(.subheadline)
+                        .foregroundStyle(NotebookTheme.pencil)
+                } else {
+                    ForEach(store.echoInbox.items) { item in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(item.source == "hall_echo" ? "大厅回响" : (item.title.isEmpty ? "小队动态" : item.title))
+                                    .font(.caption2.weight(.semibold))
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(NotebookTheme.accent.opacity(0.14), in: Capsule())
+                                    .foregroundStyle(NotebookTheme.accent)
+                                Text(item.actorName)
+                                    .font(.subheadline.weight(.semibold))
+                                Spacer()
+                            }
+                            Text(item.message)
+                                .font(.caption)
+                                .foregroundStyle(NotebookTheme.pencil)
+                        }
+                        .padding(.vertical, 3)
+                    }
+                }
+            }
+            .navigationTitle("回响动态")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+            .task {
+                await store.refreshEchoInbox()
+            }
+        }
     }
 }

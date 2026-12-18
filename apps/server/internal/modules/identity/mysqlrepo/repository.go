@@ -16,11 +16,12 @@ import (
 const duplicateEntryErrorNumber uint16 = 1062
 
 type Repository struct {
+	db      database.DBTX
 	queries *sqlc.Queries
 }
 
 func New(exec database.DBTX) *Repository {
-	return &Repository{queries: sqlc.New(exec)}
+	return &Repository{db: exec, queries: sqlc.New(exec)}
 }
 
 func (r *Repository) CreateUser(ctx context.Context, params identity.CreateUserParams) (identity.User, error) {
@@ -68,6 +69,14 @@ func (r *Repository) UpdateProfile(ctx context.Context, params identity.UpdatePr
 		Nickname: params.Nickname,
 		Avatar:   params.Avatar,
 	})
+	if err != nil {
+		return translateError(err)
+	}
+	return ensureAffected(result)
+}
+
+func (r *Repository) UpdatePasswordHash(ctx context.Context, userID uint64, passwordHash string) error {
+	result, err := r.db.ExecContext(ctx, `UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?`, passwordHash, userID)
 	if err != nil {
 		return translateError(err)
 	}

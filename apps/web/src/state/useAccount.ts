@@ -40,6 +40,8 @@ export const useAccount=defineStore('account',()=>{
     catch(e) {throw new Error(`账号已创建，但登录未完成：${e instanceof Error?e.message:'请切换到登录重试'}`);}
   });}
   function logout() {const expectedSessionId=sessionId.value;return perform(async()=>{await client.logout(expectedSessionId);notice.value='已退出账号，本地记录仍保留';});}
+  function updateNickname(nickname:string) {const expectedSessionId=sessionId.value;return perform(async()=>{await client.updateProfile(nickname,expectedSessionId);notice.value='昵称已更新';});}
+  function changePassword(currentPassword:string,newPassword:string) {const expectedSessionId=sessionId.value;return perform(async()=>{await client.changePassword(currentPassword,newPassword,expectedSessionId);notice.value='密码已修改，下次登录请使用新密码';});}
   function startRuntime() {
     const changed=(event:StorageEvent)=>{
       if(event.key===storageKey || event.key===null) {
@@ -51,5 +53,5 @@ export const useAccount=defineStore('account',()=>{
     void perform(()=>client.restore()).catch(()=>{});
     return ()=>window.removeEventListener('storage',changed);
   }
-  return {user,sessionId,busy,error,notice,persistent,client,login,register,logout,startRuntime};
+  return {user,sessionId,busy,error,notice,persistent,client,login,register,logout,updateNickname,changePassword,startRuntime};
 });

@@ -23,7 +23,7 @@ func newFakeRepo() *fakeRepo {
 	}
 }
 
-func (f *fakeRepo) ListPublicHabits(_ context.Context, viewer uint64, day, category, _ string) ([]PublicHabitSummary, error) {
+func (f *fakeRepo) ListPublicHabits(_ context.Context, viewer uint64, day, category, _, _ string, joinedOnly bool) ([]PublicHabitSummary, error) {
 	var out []PublicHabitSummary
 	for _, h := range f.habits {
 		if h.Visibility != "public" {
@@ -32,7 +32,11 @@ func (f *fakeRepo) ListPublicHabits(_ context.Context, viewer uint64, day, categ
 		if category != "" && h.Category != category {
 			continue
 		}
-		out = append(out, f.hydrate(h, viewer, day))
+		summary := f.hydrate(h, viewer, day)
+		if joinedOnly && !summary.Joined {
+			continue
+		}
+		out = append(out, summary)
 	}
 	return out, nil
 }

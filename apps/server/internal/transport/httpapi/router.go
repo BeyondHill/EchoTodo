@@ -11,6 +11,7 @@ import (
 	"github.com/BeyondHill/EchoTodo/apps/server/internal/config"
 	hallapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/hall/api"
 	identityapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/identity/api"
+	journalapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/journal/api"
 	teamapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/team/api"
 	workspaceapi "github.com/BeyondHill/EchoTodo/apps/server/internal/modules/workspace/api"
 	platformmetrics "github.com/BeyondHill/EchoTodo/apps/server/internal/platform/metrics"
@@ -34,6 +35,7 @@ type RouterOptions struct {
 	Workspace       *workspaceapi.Handler
 	Team            *teamapi.Handler
 	Hall            *hallapi.Handler
+	Journal         *journalapi.Handler
 }
 
 func NewRouter(opts RouterOptions) (*gin.Engine, error) {
@@ -79,7 +81,7 @@ func NewRouter(opts RouterOptions) (*gin.Engine, error) {
 		response.OK(c, gin.H{"status": "ok"})
 	})
 	router.GET("/ready", readyHandler(opts.Logger, opts.ReadyTimeout, opts.ReadinessChecks))
-	if (opts.Workspace != nil || opts.Team != nil || opts.Hall != nil) && opts.Identity == nil {
+	if (opts.Workspace != nil || opts.Team != nil || opts.Hall != nil || opts.Journal != nil) && opts.Identity == nil {
 		return nil, fmt.Errorf("protected routes require identity")
 	}
 	if opts.Identity != nil {
@@ -88,7 +90,7 @@ func NewRouter(opts RouterOptions) (*gin.Engine, error) {
 		if opts.Hall != nil {
 			opts.Hall.RegisterRoutes(v1, opts.Identity.OptionalIdentity(), opts.Identity.RequireIdentity())
 		}
-		if opts.Workspace != nil || opts.Team != nil {
+		if opts.Workspace != nil || opts.Team != nil || opts.Journal != nil {
 			protected := v1.Group("")
 			protected.Use(opts.Identity.RequireIdentity())
 			if opts.Workspace != nil {
@@ -96,6 +98,9 @@ func NewRouter(opts RouterOptions) (*gin.Engine, error) {
 			}
 			if opts.Team != nil {
 				opts.Team.RegisterRoutes(protected)
+			}
+			if opts.Journal != nil {
+				opts.Journal.RegisterRoutes(protected)
 			}
 		}
 	}

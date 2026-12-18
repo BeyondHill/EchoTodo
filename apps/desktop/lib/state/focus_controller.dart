@@ -7,6 +7,7 @@ import '../storage/workspace_repository.dart';
 class FocusController extends ChangeNotifier {
   final WorkspaceRepository repository;
   final DateTime Function() now;
+  Future<void> Function(List<FocusRecord> added)? onRecordsAdded;
   FocusState state = FocusState.empty();
   bool ready = false, loading = false, saving = false, closing = false;
   String? error;
@@ -55,9 +56,16 @@ class FocusController extends ChangeNotifier {
     _publish();
     final operation = _chain.then((_) async {
       try {
+        final previousCount = state.records.length;
         final next = change(state);
-        if (!identical(next, state))
+        if (!identical(next, state)) {
           state = await repository.saveFocus(next, state.revision);
+          if (state.records.length > previousCount) {
+            final added = state.records.sublist(previousCount);
+            final hook = onRecordsAdded;
+            if (hook != null) unawaited(hook(added));
+          }
+        }
         error = null;
         _failedChange = null;
         return true;
@@ -85,6 +93,20 @@ class FocusController extends ChangeNotifier {
   Future<bool> stop() => _change((s) => s.stop(now()));
   Future<bool> settings(int focus, int rest) =>
       _change((s) => s.settings(focus, rest));
+
+  Future<void> replaceRecordsFromMerge(List<FocusRecord> merged) async {
+    if (!ready || loading || saving || closing) return;
+    if (merged.length == state.records.length) return;
+    await _change(
+      (s) => FocusState(
+        revision: s.revision,
+        focusMinutes: s.focusMinutes,
+        breakMinutes: s.breakMinutes,
+        session: s.session,
+        records: merged,
+      ),
+    );
+  }
   Future<void> retry() async {
     final change = _failedChange;
     if (ready && change != null) {

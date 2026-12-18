@@ -64,6 +64,8 @@ class HallController extends ChangeNotifier {
     required String day,
     String category = '',
     String query = '',
+    String sort = 'active',
+    bool joinedOnly = false,
   }) async {
     loading = true;
     error = null;
@@ -73,6 +75,8 @@ class HallController extends ChangeNotifier {
         day: day,
         category: category,
         query: query,
+        sort: sort,
+        joinedOnly: joinedOnly,
       );
     } catch (e) {
       error = _err(e);
