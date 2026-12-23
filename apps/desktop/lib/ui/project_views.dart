@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../domain/models.dart';
 import '../domain/projects.dart';
 import '../domain/workspace_rules.dart';
@@ -14,6 +15,41 @@ const projectStatusLabels = {
   'completed': '已完成',
   'archived': '已归档',
 };
+
+class AccentStripCard extends StatelessWidget {
+  final Color accent;
+  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry? margin;
+  final Widget child;
+
+  const AccentStripCard({
+    super.key,
+    required this.accent,
+    this.padding = const EdgeInsets.all(14),
+    this.margin,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.palette;
+    return Container(
+      margin: margin,
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(left: BorderSide(color: accent, width: 4)),
+        ),
+        child: Padding(padding: padding, child: child),
+      ),
+    );
+  }
+}
 
 class ProjectOverviewStrip extends StatelessWidget {
   final WorkspaceController controller;
@@ -74,19 +110,10 @@ class ProjectOverviewStrip extends StatelessWidget {
         ? '今天截止'
         : '剩 ${health.daysRemaining} 天';
 
-    return Container(
+    return AccentStripCard(
+      accent: accent,
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border(
-          left: BorderSide(color: accent, width: 4),
-          top: BorderSide(color: colors.outlineVariant),
-          right: BorderSide(color: colors.outlineVariant),
-          bottom: BorderSide(color: colors.outlineVariant),
-        ),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -407,7 +434,40 @@ class _KanbanColumn extends StatelessWidget {
         task.dueOn != null &&
         task.dueOn!.compareTo(today) < 0;
     final stageName = task.parentId != null ? stageNames[task.parentId] : null;
-    final card = Container(
+    final dragFeedback = Material(
+      elevation: 8,
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(11),
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 260),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(color: colors.primary, width: 1.4),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.drag_indicator_rounded, size: 16, color: colors.primary),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                task.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurface,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLow,
@@ -421,19 +481,53 @@ class _KanbanColumn extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          InkWell(
-            onTap: () => onEdit(task),
-            child: Text(
-              '${task.important ? '★ ' : ''}${task.title}',
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-                decoration: task.status == 'done'
-                    ? TextDecoration.lineThrough
-                    : null,
-                color: task.status == 'done' ? context.muted : colors.onSurface,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () => onEdit(task),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Text(
+                      '${task.important ? '★ ' : ''}${task.title}',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        decoration: task.status == 'done'
+                            ? TextDecoration.lineThrough
+                            : null,
+                        color: task.status == 'done'
+                            ? context.muted
+                            : colors.onSurface,
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 4),
+              Draggable<TodoTask>(
+                data: task,
+                maxSimultaneousDrags: busy ? 0 : 1,
+                dragAnchorStrategy: pointerDragAnchorStrategy,
+                feedback: dragFeedback,
+                child: Tooltip(
+                  message: '拖到其他列',
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.grab,
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: Icon(
+                        Icons.drag_indicator_rounded,
+                        size: 16,
+                        color: context.muted,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
           if (stageName != null || task.dueOn != null) ...[
             const SizedBox(height: 5),
@@ -474,16 +568,6 @@ class _KanbanColumn extends StatelessWidget {
           ),
         ],
       ),
-    );
-    return Draggable<TodoTask>(
-      data: task,
-      feedback: Material(
-        elevation: 6,
-        borderRadius: BorderRadius.circular(11),
-        child: SizedBox(width: 240, child: card),
-      ),
-      childWhenDragging: Opacity(opacity: 0.4, child: card),
-      child: card,
     );
   }
 
@@ -732,23 +816,10 @@ class _ProjectRoadmapViewState extends State<ProjectRoadmapView> {
     Color accent,
     bool completedProject,
   ) {
-    final colors = context.palette;
     final ctrl = _ctrlFor(item.stage.id);
-    return Container(
+    return AccentStripCard(
+      accent: item.overdue ? const Color(0xFFC06A4B) : accent,
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border(
-          left: BorderSide(
-            color: item.overdue ? const Color(0xFFC06A4B) : accent,
-            width: 4,
-          ),
-          top: BorderSide(color: colors.outlineVariant),
-          right: BorderSide(color: colors.outlineVariant),
-          bottom: BorderSide(color: colors.outlineVariant),
-        ),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -996,6 +1067,269 @@ class _ProjectNotesCardState extends State<ProjectNotesCard> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class InviteCollaborateDialog extends StatefulWidget {
+  final WorkspaceController controller;
+  final TodoProject project;
+  final String today;
+  final VoidCallback onOpenAccount;
+  final void Function(String teamId, String projectId) onOpenTeamProject;
+
+  const InviteCollaborateDialog({
+    super.key,
+    required this.controller,
+    required this.project,
+    required this.today,
+    required this.onOpenAccount,
+    required this.onOpenTeamProject,
+  });
+
+  @override
+  State<InviteCollaborateDialog> createState() =>
+      _InviteCollaborateDialogState();
+}
+
+class _InviteCollaborateDialogState extends State<InviteCollaborateDialog> {
+  String _targetTeamId = '__new__';
+  bool _archiveLocal = false;
+  bool _copied = false;
+  String? _error;
+  ({String teamId, String projectId, String inviteCode, String teamName})?
+  _result;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.controller.isLoggedIn && widget.controller.teams.teams.isEmpty) {
+      Future.microtask(() => widget.controller.teams.refreshAll(widget.today));
+    }
+  }
+
+  Future<void> _start() async {
+    setState(() => _error = null);
+    final allTasks = widget.controller.state.tasks
+        .where((t) => t.projectId == widget.project.id)
+        .toList();
+    final stageNames = {
+      for (final t in allTasks)
+        if (t.kind == 'stage') t.id: t.title,
+    };
+    final actionable = actionableProjectTasks(
+      widget.controller.state.tasks,
+      widget.project.id,
+    ).take(100);
+    final initialTasks = [
+      for (final t in actionable)
+        {
+          'title': t.title,
+          'stageTitle': t.parentId != null ? (stageNames[t.parentId] ?? '') : '',
+          'status': t.status,
+          if (t.dueOn != null) 'dueOn': t.dueOn,
+        },
+    ];
+    final created = await widget.controller.teams.launchCollaborativeProject(
+      existingTeamId: _targetTeamId == '__new__' ? null : _targetTeamId,
+      newTeamName: widget.project.title,
+      title: widget.project.title,
+      description: widget.project.description,
+      color: widget.project.color,
+      startOn: widget.project.startOn,
+      dueOn: widget.project.dueOn,
+      notes: widget.project.notes,
+      initialTasks: initialTasks,
+      day: widget.today,
+    );
+    if (!mounted) return;
+    if (created == null) {
+      setState(
+        () => _error = widget.controller.teams.error ?? '转为协作项目失败',
+      );
+      return;
+    }
+    if (_archiveLocal && widget.project.status != 'archived') {
+      await widget.controller.mutate(
+        (s) => WorkspaceRules.upsertProject(
+          s,
+          widget.project.copyWith(status: 'archived'),
+        ),
+      );
+    }
+    if (!mounted) return;
+    setState(() => _result = created);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.controller.teams,
+      builder: (context, _) {
+        final colors = context.palette;
+        final busy = widget.controller.teams.busy || widget.controller.saving;
+        if (!widget.controller.isLoggedIn) {
+          return AlertDialog(
+            title: Text('邀请别人一起做', style: Journal.heading(22)),
+            content: const SizedBox(
+              width: 420,
+              child: Text('邀请朋友协作需要先登录云端账号，登录后会生成 6 位邀请码供朋友加入。'),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('稍后再说'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  widget.onOpenAccount();
+                },
+                child: const Text('前往登录'),
+              ),
+            ],
+          );
+        }
+
+        if (_result != null) {
+          final res = _result!;
+          return AlertDialog(
+            title: Text('✨ 邀请朋友加入协作', style: Journal.heading(22)),
+            content: SizedBox(
+              width: 450,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '已将「${widget.project.title}」同步到协作组「${res.teamName}」。把下方 6 位邀请码发给朋友，他们在「小队 → 输入邀请码加入」即可一起认领任务与推进看板！',
+                    style: TextStyle(fontSize: 13.5, color: context.muted),
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: colors.primaryContainer.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: colors.primary),
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          '6 位协作邀请码',
+                          style: TextStyle(fontSize: 12, color: context.muted),
+                        ),
+                        const SizedBox(height: 6),
+                        SelectableText(
+                          res.inviteCode,
+                          style: TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 6,
+                            color: colors.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            await Clipboard.setData(
+                              ClipboardData(text: res.inviteCode),
+                            );
+                            if (!mounted) return;
+                            setState(() => _copied = true);
+                          },
+                          icon: Icon(
+                            _copied ? Icons.check_rounded : Icons.copy_rounded,
+                            size: 16,
+                          ),
+                          label: Text(_copied ? '已复制 ✓' : '复制邀请码'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('留在当前页'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  widget.onOpenTeamProject(res.teamId, res.projectId);
+                },
+                child: const Text('进入多人协作看板 →'),
+              ),
+            ],
+          );
+        }
+
+        final options = <JournalOption<String>>[
+          JournalOption(
+            '__new__',
+            '＋ 自动新建同名协作组「${widget.project.title}」（推荐）',
+          ),
+          for (final t in widget.controller.teams.teams)
+            JournalOption(t.id, '放入已有小队：${t.name}（${t.memberCount}人）'),
+        ];
+
+        return AlertDialog(
+          title: Text('邀请别人一起做', style: Journal.heading(22)),
+          content: SizedBox(
+            width: 460,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '会把「${widget.project.title}」以及当前所有阶段、任务和完成状态一键同步为多人协作项目，并生成 6 位邀请码。',
+                  style: TextStyle(fontSize: 13.5, color: context.muted),
+                ),
+                const SizedBox(height: 16),
+                JournalSelect<String>(
+                  label: '放到哪个协作组？',
+                  value: options.any((o) => o.value == _targetTeamId)
+                      ? _targetTeamId
+                      : '__new__',
+                  options: options,
+                  onChanged: busy
+                      ? null
+                      : (v) => setState(() => _targetTeamId = v),
+                ),
+                const SizedBox(height: 10),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _archiveLocal,
+                  onChanged: busy
+                      ? null
+                      : (v) => setState(() => _archiveLocal = v ?? false),
+                  title: const Text(
+                    '转为多人协作后，归档当前个人副本（避免两边重复）',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                ),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(_error!, style: TextStyle(color: colors.error)),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: busy ? null : () => Navigator.of(context).pop(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: busy ? null : _start,
+              child: Text(busy ? '正在创建…' : '开启多人协作并生成邀请码'),
+            ),
+          ],
+        );
+      },
     );
   }
 }

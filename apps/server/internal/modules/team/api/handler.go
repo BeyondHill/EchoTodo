@@ -358,8 +358,10 @@ func (h *Handler) echoHabitCheckin(c *gin.Context) {
 }
 
 type initialProjectTaskDTO struct {
-	Title      string `json:"title"`
-	StageTitle string `json:"stageTitle"`
+	Title      string  `json:"title"`
+	StageTitle string  `json:"stageTitle"`
+	Status     string  `json:"status"`
+	DueOn      *string `json:"dueOn"`
 }
 
 type createProjectRequest struct {
@@ -385,7 +387,7 @@ func (h *Handler) createProject(c *gin.Context) {
 	}
 	initTasks := make([]team.InitialProjectTask, 0, len(req.InitialTasks))
 	for _, it := range req.InitialTasks {
-		initTasks = append(initTasks, team.InitialProjectTask{Title: it.Title, StageTitle: it.StageTitle})
+		initTasks = append(initTasks, team.InitialProjectTask{Title: it.Title, StageTitle: it.StageTitle, Status: it.Status, DueOn: it.DueOn})
 	}
 	detail, err := h.service.CreateProject(c.Request.Context(), uid, c.Param("teamId"), team.CreateProjectInput{
 		Title:        req.Title,

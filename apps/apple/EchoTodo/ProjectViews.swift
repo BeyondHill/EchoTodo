@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 private enum ProjectFilterOption: String, CaseIterable {
     case active = "进行中"
@@ -202,6 +203,7 @@ struct ProjectDetailView: View {
     @State private var layout: ProjectDetailLayout = .list
     @State private var editingTask: TodoTask?
     @State private var editingProject: TodoProject?
+    @State private var showingInviteCollab = false
     @State private var creatingReward = false
     @State private var editingReward: TodoReward?
     @State private var redeemingReward: TodoReward?
@@ -289,6 +291,8 @@ struct ProjectDetailView: View {
                         } label: { Image(systemName: "plus") }
                         .disabled(project.status == .completed)
                         .accessibilityLabel("添加项目任务")
+                        Button { showingInviteCollab = true } label: { Image(systemName: "person.badge.plus") }
+                            .accessibilityLabel("邀请协作")
                         Button { editingProject = project } label: { Image(systemName: "slider.horizontal.3") }
                             .accessibilityLabel("项目设置")
                     }
@@ -300,6 +304,11 @@ struct ProjectDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editingTask) { TaskEditorView(task: $0) }
         .sheet(item: $editingProject) { ProjectEditorView(project: $0) }
+        .sheet(isPresented: $showingInviteCollab) {
+            if let project {
+                InviteCollaborateSheet(project: project)
+            }
+        }
         .sheet(isPresented: $creatingReward) {
             RewardEditorView(reward: nil, defaultTargetKind: .project, defaultTargetID: projectID)
         }
@@ -460,12 +469,16 @@ struct ProjectEditorView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @Environment(\.dismiss) private var dismiss
     @State private var draft: TodoProject
+    @State private var isTeamMode = false
+    @State private var targetTeamID = "__new__"
     @State private var templateID = "blank"
     @State private var hasStart = false
     @State private var startDate = Date()
     @State private var hasDue = false
     @State private var dueDate = Date()
     @State private var error: String?
+    @State private var createdInviteCode: String?
+    @State private var createdTeamName: String?
 
     private var isNew: Bool { !store.workspace.projects.contains { $0.id == draft.id } }
 
@@ -483,85 +496,279 @@ struct ProjectEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                if isNew {
-                    Section("手帐模板") {
-                        Picker("选择模板", selection: $templateID) {
-                            ForEach(ProjectTemplates.all) { tpl in
-                                Text(tpl.name).tag(tpl.id)
-                            }
-                        }
-                        .onChange(of: templateID) { _, newValue in
-                            if let tpl = ProjectTemplates.all.first(where: { $0.id == newValue }) {
-                                draft.color = tpl.defaultColor
-                            }
-                        }
-                        if let tpl = ProjectTemplates.all.first(where: { $0.id == templateID }) {
-                            Text(tpl.summary)
-                                .font(.caption)
-                                .foregroundStyle(NotebookTheme.pencil)
-                        }
-                    }
-                }
-                Section("项目") {
-                    TextField("项目名称", text: $draft.title, axis: .vertical)
-                    TextField("说明（可选）", text: $draft.description, axis: .vertical).lineLimit(2...5)
-                    Picker("主题色标", selection: $draft.color) {
-                        ForEach(HabitColor.allCases, id: \.self) { c in
-                            Text(c.label).tag(c)
-                        }
-                    }
-                    Picker("项目状态", selection: $draft.status) {
-                        ForEach(ProjectStatus.allCases, id: \.self) { Text($0.label).tag($0) }
-                    }
-                }
-                Section("计划起止日期（可选）") {
-                    Toggle("设置开始日期", isOn: $hasStart)
-                    if hasStart {
-                        DatePicker("开始日期", selection: $startDate, displayedComponents: .date)
-                    }
-                    Toggle("设置目标截止", isOn: $hasDue)
-                    if hasDue {
-                        DatePicker("目标截止", selection: $dueDate, displayedComponents: .date)
-                    }
-                }
-                Section("项目备忘 / 结项复盘（可选）") {
-                    TextField("随时记录里程碑、参考资料或结项心得", text: $draft.notes, axis: .vertical)
-                        .lineLimit(3...6)
-                }
-                Section {
-                    Text("暂歇和归档保留任务，随时可以恢复。只有全部任务完成后，才可以结束项目。")
+            if let code = createdInviteCode {
+                VStack(spacing: 16) {
+                    Image(systemName: "person.3.fill")
+                        .font(.system(size: 40))
+                        .foregroundStyle(NotebookTheme.accent)
+                    Text("✨ 多人协作项目已创建")
+                        .font(.headline)
+                    Text("已在「\(createdTeamName ?? draft.title)」中创建。把下方 6 位邀请码发给朋友，他们在「小队 → 输入邀请码」即可加入！")
+                        .font(.footnote)
                         .foregroundStyle(NotebookTheme.pencil)
+                        .multilineTextAlignment(.center)
+                    Text(code)
+                        .font(.system(size: 32, weight: .bold, design: .monospaced))
+                        .kerning(5)
+                        .foregroundStyle(NotebookTheme.accent)
+                    Button("复制邀请码") {
+                        UIPasteboard.general.string = code
+                    }
+                    .buttonStyle(.borderedProminent)
+                    Button("完成") { dismiss() }
+                        .buttonStyle(.bordered)
                 }
-            }
-            .scrollContentBackground(.hidden)
-            .background(NotebookTheme.page)
-            .navigationTitle(isNew ? "新建项目" : "项目设置")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(store.isSaving ? "保存中…" : "保存") {
-                        var candidate = draft
-                        candidate.startOn = hasStart ? LocalDay.string(from: startDate) : nil
-                        candidate.dueOn = hasDue ? LocalDay.string(from: dueDate) : nil
-                        Task {
-                            do {
-                                try await store.save(candidate, templateID: isNew ? templateID : nil)
-                                dismiss()
-                            } catch {
-                                self.error = error.localizedDescription
+                .padding(24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(NotebookTheme.page)
+            } else {
+                Form {
+                    if isNew {
+                        Section("协作方式") {
+                            Picker("类型", selection: $isTeamMode) {
+                                Text("个人项目").tag(false)
+                                Text("多人协作（可拉别人）").tag(true)
+                            }
+                            .pickerStyle(.segmented)
+                            if isTeamMode {
+                                if !store.isLoggedIn {
+                                    Text("创建多人协作项目需要先登录云端账号。")
+                                        .font(.caption)
+                                        .foregroundStyle(.red)
+                                } else {
+                                    Picker("协作组归属", selection: $targetTeamID) {
+                                        Text("＋ 自动新建同名协作组并生成邀请码").tag("__new__")
+                                        ForEach(store.teams) { t in
+                                            Text("放入小队：\(t.name)").tag(t.id)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Section("手帐模板") {
+                            Picker("选择模板", selection: $templateID) {
+                                ForEach(ProjectTemplates.all) { tpl in
+                                    Text(tpl.name).tag(tpl.id)
+                                }
+                            }
+                            .onChange(of: templateID) { _, newValue in
+                                if let tpl = ProjectTemplates.all.first(where: { $0.id == newValue }) {
+                                    draft.color = tpl.defaultColor
+                                }
+                            }
+                            if let tpl = ProjectTemplates.all.first(where: { $0.id == templateID }) {
+                                Text(tpl.summary)
+                                    .font(.caption)
+                                    .foregroundStyle(NotebookTheme.pencil)
                             }
                         }
                     }
-                    .disabled(store.isSaving || draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Section("项目") {
+                        TextField("项目名称", text: $draft.title, axis: .vertical)
+                        TextField("说明（可选）", text: $draft.description, axis: .vertical).lineLimit(2...5)
+                        Picker("主题色标", selection: $draft.color) {
+                            ForEach(HabitColor.allCases, id: \.self) { c in
+                                Text(c.label).tag(c)
+                            }
+                        }
+                        if !isNew || !isTeamMode {
+                            Picker("项目状态", selection: $draft.status) {
+                                ForEach(ProjectStatus.allCases, id: \.self) { Text($0.label).tag($0) }
+                            }
+                        }
+                    }
+                    Section("计划起止日期（可选）") {
+                        Toggle("设置开始日期", isOn: $hasStart)
+                        if hasStart {
+                            DatePicker("开始日期", selection: $startDate, displayedComponents: .date)
+                        }
+                        Toggle("设置目标截止", isOn: $hasDue)
+                        if hasDue {
+                            DatePicker("目标截止", selection: $dueDate, displayedComponents: .date)
+                        }
+                    }
+                    Section("项目备忘 / 结项复盘（可选）") {
+                        TextField("随时记录里程碑、参考资料或结项心得", text: $draft.notes, axis: .vertical)
+                            .lineLimit(3...6)
+                    }
+                    Section {
+                        Text(isNew && isTeamMode
+                             ? "创建后会生成 6 位邀请码，朋友加入后即可共同认领任务与推进看板。"
+                             : "暂歇和归档保留任务，随时可以恢复。只有全部任务完成后，才可以结束项目。")
+                            .foregroundStyle(NotebookTheme.pencil)
+                    }
                 }
+                .scrollContentBackground(.hidden)
+                .background(NotebookTheme.page)
+                .navigationTitle(isNew ? "新建项目" : "项目设置")
+                .navigationBarTitleDisplayMode(.inline)
+                .task {
+                    if isNew && store.isLoggedIn && store.teams.isEmpty {
+                        await store.refreshTeams()
+                    }
+                }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button((store.isSaving || store.teamBusy) ? "保存中…" : (isNew && isTeamMode ? "创建并生成邀请码" : "保存")) {
+                            var candidate = draft
+                            candidate.startOn = hasStart ? LocalDay.string(from: startDate) : nil
+                            candidate.dueOn = hasDue ? LocalDay.string(from: dueDate) : nil
+                            Task {
+                                if isNew && isTeamMode {
+                                    let res = await store.launchCollaborativeProject(
+                                        existingTeamID: targetTeamID == "__new__" ? nil : targetTeamID,
+                                        newTeamName: candidate.title,
+                                        title: candidate.title,
+                                        description: candidate.description,
+                                        color: candidate.color,
+                                        startOn: candidate.startOn,
+                                        dueOn: candidate.dueOn,
+                                        notes: candidate.notes,
+                                        initialTasks: ProjectTemplates.initialTeamTasks(templateID: templateID)
+                                    )
+                                    if let res {
+                                        createdInviteCode = res.inviteCode
+                                        createdTeamName = res.teamName
+                                    } else {
+                                        self.error = store.teamError ?? "创建协作项目失败。"
+                                    }
+                                    return
+                                }
+                                do {
+                                    try await store.save(candidate, templateID: isNew ? templateID : nil)
+                                    dismiss()
+                                } catch {
+                                    self.error = error.localizedDescription
+                                }
+                            }
+                        }
+                        .disabled(
+                            store.isSaving || store.teamBusy
+                                || draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                || (isNew && isTeamMode && !store.isLoggedIn)
+                        )
+                    }
+                }
+                .saveFailureAlert($error)
+                .interactiveDismissDisabled()
             }
-            .saveFailureAlert($error)
-            .interactiveDismissDisabled()
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(22)
+    }
+}
+
+@MainActor
+private struct InviteCollaborateSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    let project: TodoProject
+    @State private var targetTeamID = "__new__"
+    @State private var archiveLocal = false
+    @State private var error: String?
+    @State private var inviteCode: String?
+    @State private var teamName: String?
+
+    var body: some View {
+        NavigationStack {
+            if !store.isLoggedIn {
+                VStack(spacing: 14) {
+                    Text("邀请别人一起做").font(.headline)
+                    Text("请先在「设置」中登录云端账号，登录后会生成 6 位邀请码供朋友加入。")
+                        .font(.footnote)
+                        .foregroundStyle(NotebookTheme.pencil)
+                        .multilineTextAlignment(.center)
+                    Button("好的") { dismiss() }.buttonStyle(.borderedProminent)
+                }
+                .padding(24)
+            } else if let code = inviteCode {
+                VStack(spacing: 16) {
+                    Image(systemName: "person.3.fill")
+                        .font(.system(size: 40))
+                        .foregroundStyle(NotebookTheme.accent)
+                    Text("✨ 已开启多人协作").font(.headline)
+                    Text("已将「\(project.title)」同步到「\(teamName ?? project.title)」。把 6 位邀请码发给朋友，即可一起认领任务和推进看板！")
+                        .font(.footnote)
+                        .foregroundStyle(NotebookTheme.pencil)
+                        .multilineTextAlignment(.center)
+                    Text(code)
+                        .font(.system(size: 32, weight: .bold, design: .monospaced))
+                        .kerning(5)
+                        .foregroundStyle(NotebookTheme.accent)
+                    Button("复制邀请码") {
+                        UIPasteboard.general.string = code
+                    }
+                    .buttonStyle(.borderedProminent)
+                    Button("完成") { dismiss() }.buttonStyle(.bordered)
+                }
+                .padding(24)
+            } else {
+                Form {
+                    Section {
+                        Text("会把「\(project.title)」及当前阶段、任务和完成状态一键同步为多人协作项目，并生成 6 位邀请码。")
+                            .font(.footnote)
+                            .foregroundStyle(NotebookTheme.pencil)
+                        Picker("放到哪个协作组？", selection: $targetTeamID) {
+                            Text("＋ 自动新建同名协作组「\(project.title)」").tag("__new__")
+                            ForEach(store.teams) { t in
+                                Text("放入已有小队：\(t.name)").tag(t.id)
+                            }
+                        }
+                        Toggle("转为协作后归档当前个人副本", isOn: $archiveLocal)
+                    }
+                }
+                .navigationTitle("邀请别人一起做")
+                .navigationBarTitleDisplayMode(.inline)
+                .task {
+                    if store.teams.isEmpty { await store.refreshTeams() }
+                }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(store.teamBusy ? "处理中…" : "生成邀请码") {
+                            Task {
+                                let all = store.workspace.tasks.filter { $0.projectId == project.id }
+                                let stageMap = Dictionary(uniqueKeysWithValues: all.filter { $0.kind == .stage }.map { ($0.id, $0.title) })
+                                let actionable = ProjectAnalytics.actionableTasks(in: store.workspace, projectID: project.id).prefix(100)
+                                let initTasks = actionable.map {
+                                    InitialProjectTaskInput(
+                                        title: $0.title,
+                                        stageTitle: $0.parentId.flatMap { stageMap[$0] } ?? "",
+                                        status: $0.status.rawValue,
+                                        dueOn: $0.dueOn
+                                    )
+                                }
+                                let res = await store.launchCollaborativeProject(
+                                    existingTeamID: targetTeamID == "__new__" ? nil : targetTeamID,
+                                    newTeamName: project.title,
+                                    title: project.title,
+                                    description: project.description,
+                                    color: project.color,
+                                    startOn: project.startOn,
+                                    dueOn: project.dueOn,
+                                    notes: project.notes,
+                                    initialTasks: initTasks
+                                )
+                                guard let res else {
+                                    error = store.teamError ?? "开启多人协作失败。"
+                                    return
+                                }
+                                if archiveLocal && project.status != .archived {
+                                    var archived = project
+                                    archived.status = .archived
+                                    try? await store.save(archived)
+                                }
+                                inviteCode = res.inviteCode
+                                teamName = res.teamName
+                            }
+                        }
+                        .disabled(store.teamBusy)
+                    }
+                }
+                .saveFailureAlert($error)
+            }
+        }
     }
 }

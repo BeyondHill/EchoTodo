@@ -29,6 +29,7 @@ import RewardBanner from '../components/RewardBanner.vue';
 import RewardDialog from '../components/RewardDialog.vue';
 import RedeemRewardDialog from '../components/RedeemRewardDialog.vue';
 import ProjectPanel from '../components/ProjectPanel.vue';
+import InviteCollaborateDialog from '../components/InviteCollaborateDialog.vue';
 import { useTeams } from '../state/useTeams.ts';
 import { useHabitHall } from '../state/useHabitHall.ts';
 import { usePomodoro } from '../state/usePomodoro.ts';
@@ -202,6 +203,7 @@ const editedTask = ref<Task>();
 const parentTask = ref<Task>();
 const projectForm = ref(false);
 const editedProject = ref<Project>();
+const collabDialog = ref(false);
 const rewardForm = ref(false);
 const editedReward = ref<Reward|null>(null);
 const redeemingReward = ref<Reward|null>(null);
@@ -315,6 +317,7 @@ const viewScenePosition = computed(() => {
       <div class="heading-actions">
         <button v-if="view==='today' && !isToday" type="button" class="text-button" @click="selectDay(today)">回到今天</button>
         <button v-if="view==='project' && project && !projectReward && project.status!=='archived'" class="button secondary" :disabled="store.saving" @click="openProjectReward()">🎁 设完工奖励</button>
+        <button v-if="view==='project' && project" class="button secondary" :disabled="store.saving" @click="collabDialog=true">👥 邀请协作</button>
         <button v-if="view==='project' && project" class="button secondary" @click="openProject(project)">项目设置</button>
         <button v-if="view!=='settings'" class="button create-task" aria-label="添加任务" :disabled="store.saving || (view==='project' && !project) || !!projectIssue" @click="openTask()">
           <UiIcon name="plus"/><span>添加任务</span>
@@ -484,6 +487,7 @@ const viewScenePosition = computed(() => {
   </div>
   <TaskForm v-if="taskForm" :task="editedTask" :parent="parentTask" :project-id="project?.id" :scheduled-on="view==='today'||isMonth?selectedOn:undefined" :projects="store.state.projects" @close="taskForm=false" @saved="taskForm=false"/>
   <ProjectPanel v-if="projectForm" :project="editedProject" @close="projectForm=false" @saved="projectSaved"/>
+  <InviteCollaborateDialog v-if="collabDialog && project" :project="project" @close="collabDialog=false"/>
   <RewardDialog v-if="rewardForm && project" :reward="editedReward" default-target-kind="project" :default-target-id="project.id" @close="rewardForm=false" @saved="rewardForm=false"/>
   <RedeemRewardDialog v-if="redeemingReward" :reward="redeemingReward" @close="redeemingReward=null" @redeemed="redeemingReward=null"/>
 </template>

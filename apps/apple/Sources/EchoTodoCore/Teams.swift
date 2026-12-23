@@ -84,6 +84,15 @@ struct TeamHabit: Codable, Equatable, Identifiable {
 struct InitialProjectTaskInput: Encodable, Equatable {
     let title: String
     let stageTitle: String
+    let status: String?
+    let dueOn: String?
+
+    init(title: String, stageTitle: String, status: String? = nil, dueOn: String? = nil) {
+        self.title = title
+        self.stageTitle = stageTitle
+        self.status = status
+        self.dueOn = dueOn
+    }
 }
 
 struct TeamProject: Codable, Equatable, Identifiable {

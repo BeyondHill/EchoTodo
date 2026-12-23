@@ -1219,10 +1219,24 @@ func (r *Repository) CreateProject(ctx context.Context, userID uint64, teamID, p
 			return team.TeamDetail{}, &team.ValidationError{Field: "tasks", Reason: "limit", Message: "小队任务数量将超出上限"}
 		}
 		for i, it := range input.InitialTasks {
+			st := it.Status
+			if st == "" {
+				st = "todo"
+			}
+			var taskDue any
+			if it.DueOn != nil {
+				taskDue = *it.DueOn
+			}
+			var compBy any
+			var compAt any
+			if st == "done" {
+				compBy = userID
+				compAt = time.Now().UTC()
+			}
 			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO team_tasks (id, team_id, project_id, title, note, stage_title, status, created_by)
-				VALUES (?, ?, ?, ?, '', ?, 'todo', ?)
-			`, initialTaskIDs[i], teamID, projectID, it.Title, it.StageTitle, userID); err != nil {
+				INSERT INTO team_tasks (id, team_id, project_id, title, note, stage_title, status, due_on, completed_by_user_id, completed_at, created_by)
+				VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?)
+			`, initialTaskIDs[i], teamID, projectID, it.Title, it.StageTitle, st, taskDue, compBy, compAt, userID); err != nil {
 				return team.TeamDetail{}, err
 			}
 		}

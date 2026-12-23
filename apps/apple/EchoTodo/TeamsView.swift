@@ -453,6 +453,11 @@ struct TeamsView: View {
                     Button("← 返回项目列表") { selectedProjectID = nil }
                         .font(.caption.weight(.semibold))
                     Spacer()
+                    Button("👥 邀请(\(detail.team.inviteCode))") {
+                        UIPasteboard.general.string = detail.team.inviteCode
+                        copiedCode = true
+                    }
+                    .font(.caption.weight(.semibold))
                     Button("编辑") { editingTeamProject = proj }
                         .font(.caption)
                 }

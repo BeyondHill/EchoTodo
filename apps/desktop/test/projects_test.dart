@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:echotodo_desktop/domain/backup_transfer.dart';
 import 'package:echotodo_desktop/domain/focus.dart';
@@ -5,6 +6,7 @@ import 'package:echotodo_desktop/domain/models.dart';
 import 'package:echotodo_desktop/domain/projects.dart';
 import 'package:echotodo_desktop/domain/teams.dart';
 import 'package:echotodo_desktop/domain/workspace_rules.dart';
+import 'package:echotodo_desktop/ui/project_views.dart';
 
 void main() {
   test('project new fields validate cleanly and parse legacy backups', () {
@@ -142,5 +144,22 @@ void main() {
     });
     expect(task.isDoing, isTrue);
     expect(task.stageTitle, '开发实现');
+  });
+
+  testWidgets('AccentStripCard renders cleanly without uniform border exception', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: AccentStripCard(
+            accent: Color(0xFF4B728F),
+            child: Text('测试卡片'),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('测试卡片'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

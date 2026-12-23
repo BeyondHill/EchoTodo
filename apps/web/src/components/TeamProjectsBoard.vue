@@ -231,6 +231,19 @@ watch(
   { immediate: true },
 );
 
+const copiedInvite = ref(false);
+async function copyTeamInviteCode() {
+  try {
+    await navigator.clipboard.writeText(props.detail.team.inviteCode);
+    copiedInvite.value = true;
+    setTimeout(() => {
+      copiedInvite.value = false;
+    }, 2000);
+  } catch {
+    /* ignore clipboard permission */
+  }
+}
+
 async function saveNotes() {
   if (!activeProject.value) return;
   await teams.updateProject(props.detail.team.id, activeProject.value.id, { notes: notesDraft.value }, props.today);
@@ -293,6 +306,9 @@ async function saveNotes() {
         <div class="tp-detail-top">
           <button type="button" class="text-button" @click="selectedProjectId = null">← 返回项目列表</button>
           <div class="tp-detail-actions">
+            <button type="button" class="button secondary" @click="copyTeamInviteCode">
+              👥 邀请成员 · {{ detail.team.inviteCode }}（{{ copiedInvite ? '已复制' : '复制' }}）
+            </button>
             <button type="button" class="button secondary" :disabled="teams.busy" @click="openEditProject(activeProject)">
               项目设置
             </button>

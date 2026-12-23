@@ -369,6 +369,14 @@ class _WorkspacePageState extends State<WorkspacePage>
     }
   }
 
+  void _openTeamProject(String teamId, String projectId) {
+    setState(() {
+      _pendingTeamId = teamId;
+      _pendingTeamProjectId = projectId;
+      _view = 'teams';
+    });
+  }
+
   Future<void> _openProject([TodoProject? project]) async {
     if (_busy || _dialogOpen) return;
     _dialogOpen = true;
@@ -377,14 +385,38 @@ class _WorkspacePageState extends State<WorkspacePage>
         context: context,
         barrierDismissible: false,
         reduceMotion: _controller.state.settings.reduceMotion,
-        builder: (_) =>
-            ProjectEditor(controller: _controller, project: project),
+        builder: (_) => ProjectEditor(
+          controller: _controller,
+          project: project,
+          onOpenTeamProject: _openTeamProject,
+        ),
       );
       if (id != null && mounted)
         setState(() {
           _view = 'project';
           _projectId = id;
         });
+    } finally {
+      _dialogOpen = false;
+    }
+  }
+
+  Future<void> _openInviteCollaborate(TodoProject project) async {
+    if (_busy || _dialogOpen) return;
+    _dialogOpen = true;
+    try {
+      await showJournalDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        reduceMotion: _controller.state.settings.reduceMotion,
+        builder: (_) => InviteCollaborateDialog(
+          controller: _controller,
+          project: project,
+          today: _today,
+          onOpenAccount: _openAccount,
+          onOpenTeamProject: _openTeamProject,
+        ),
+      );
     } finally {
       _dialogOpen = false;
     }
@@ -1524,6 +1556,14 @@ class _WorkspacePageState extends State<WorkspacePage>
                   icon: const Icon(Icons.card_giftcard_outlined, size: 15),
                   label: const Text('设完工奖励'),
                 ),
+              OutlinedButton.icon(
+                key: const Key('project-invite-collab'),
+                onPressed: _busy
+                    ? null
+                    : () => _openInviteCollaborate(_project!),
+                icon: const Icon(Icons.person_add_alt_1_outlined, size: 15),
+                label: const Text('邀请协作'),
+              ),
               OutlinedButton(
                 onPressed: _busy ? null : () => _openProject(_project),
                 child: const Text('项目设置'),
@@ -2347,25 +2387,11 @@ class _WorkspacePageState extends State<WorkspacePage>
                             _pendingTeamProjectId = item.project.id;
                             _view = 'teams';
                           }),
-                          child: Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: colors.surface,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border(
-                                left: BorderSide(
-                                  color: Color(
-                                    projectColorHex(item.project.color),
-                                  ),
-                                  width: 4,
-                                ),
-                                top: BorderSide(color: colors.outlineVariant),
-                                right: BorderSide(color: colors.outlineVariant),
-                                bottom: BorderSide(
-                                  color: colors.outlineVariant,
-                                ),
-                              ),
+                          child: AccentStripCard(
+                            accent: Color(
+                              projectColorHex(item.project.color),
                             ),
+                            padding: const EdgeInsets.all(14),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
@@ -2471,18 +2497,9 @@ class _WorkspacePageState extends State<WorkspacePage>
           _view = 'project';
           _projectId = project.id;
         }),
-        child: Container(
+        child: AccentStripCard(
+          accent: accent,
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border(
-              left: BorderSide(color: accent, width: 4),
-              top: BorderSide(color: colors.outlineVariant),
-              right: BorderSide(color: colors.outlineVariant),
-              bottom: BorderSide(color: colors.outlineVariant),
-            ),
-          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -2528,6 +2545,13 @@ class _WorkspacePageState extends State<WorkspacePage>
                         fontWeight: FontWeight.w700,
                       ),
                     ),
+                  ),
+                  IconButton(
+                    tooltip: '邀请别人一起做',
+                    onPressed: _busy
+                        ? null
+                        : () => _openInviteCollaborate(project),
+                    icon: const Icon(Icons.person_add_alt_1_outlined, size: 19),
                   ),
                   IconButton(
                     tooltip: '设定完工奖励',

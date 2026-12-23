@@ -267,8 +267,8 @@ func (s *Service) CreateProject(ctx context.Context, userID uint64, teamID strin
 	if startOn != nil && dueOn != nil && *startOn > *dueOn {
 		return TeamDetail{}, invalid("dueOn", "date_range", "目标截止日期不能早于计划开始日期")
 	}
-	if len(input.InitialTasks) > 20 {
-		return TeamDetail{}, invalid("initialTasks", "too_many", "单次模板任务最多 20 条")
+	if len(input.InitialTasks) > 100 {
+		return TeamDetail{}, invalid("initialTasks", "too_many", "单次初始任务最多 100 条")
 	}
 	cleanedInitial := make([]InitialProjectTask, 0, len(input.InitialTasks))
 	taskIDs := make([]string, 0, len(input.InitialTasks))
@@ -281,11 +281,27 @@ func (s *Service) CreateProject(ctx context.Context, userID uint64, teamID strin
 		if err != nil {
 			return TeamDetail{}, err
 		}
+		status := strings.TrimSpace(it.Status)
+		if status == "" {
+			status = "todo"
+		}
+		if status != "todo" && status != "doing" && status != "done" {
+			return TeamDetail{}, invalid("initialTasks.status", "invalid", "初始任务状态无效")
+		}
+		var taskDue *string
+		if it.DueOn != nil && strings.TrimSpace(*it.DueOn) != "" {
+			parsed, err := ParseDay(strings.TrimSpace(*it.DueOn))
+			if err != nil {
+				return TeamDetail{}, err
+			}
+			v := parsed.Format("2006-01-02")
+			taskDue = &v
+		}
 		tid, err := GenerateID("tt")
 		if err != nil {
 			return TeamDetail{}, err
 		}
-		cleanedInitial = append(cleanedInitial, InitialProjectTask{Title: tTitle, StageTitle: stage})
+		cleanedInitial = append(cleanedInitial, InitialProjectTask{Title: tTitle, StageTitle: stage, Status: status, DueOn: taskDue})
 		taskIDs = append(taskIDs, tid)
 	}
 	day, err := NormalizeQueryDay(input.Day, s.now())

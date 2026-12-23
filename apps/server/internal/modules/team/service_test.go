@@ -588,15 +588,27 @@ func (m *memoryRepo) CreateProject(ctx context.Context, userID uint64, teamID, p
 	})
 	for i, initTask := range input.InitialTasks {
 		pid := projectID
-		t.tasks = append(t.tasks, memTask{
+		st := initTask.Status
+		if st == "" {
+			st = "todo"
+		}
+		mt := memTask{
 			id:         initialTaskIDs[i],
 			projectID:  &pid,
 			title:      initTask.Title,
 			stageTitle: initTask.StageTitle,
-			status:     "todo",
+			status:     st,
+			dueOn:      initTask.DueOn,
 			createdBy:  userID,
 			version:    1,
-		})
+		}
+		if st == "done" {
+			u := userID
+			ts := "2026-12-23T10:00:00Z"
+			mt.completedByID = &u
+			mt.completedAt = &ts
+		}
+		t.tasks = append(t.tasks, mt)
 	}
 	m.addEvent(t, "project_created", userID, fmt.Sprintf("新建了协作项目「%s」", input.Title))
 	return m.detailFor(t, userID, input.Day)

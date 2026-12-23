@@ -700,6 +700,70 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
+    func launchCollaborativeProject(
+        existingTeamID: String? = nil,
+        newTeamName: String? = nil,
+        title: String,
+        description: String = "",
+        color: HabitColor = .ocean,
+        startOn: String? = nil,
+        dueOn: String? = nil,
+        notes: String = "",
+        initialTasks: [InitialProjectTaskInput] = []
+    ) async -> (teamID: String, projectID: String, inviteCode: String, teamName: String)? {
+        guard let sessionID = activeSessionID, !teamBusy else { return nil }
+        let today = LocalDay.string()
+        teamBusy = true
+        teamError = nil
+        teamNotice = nil
+        defer { if activeSessionID == sessionID { teamBusy = false } }
+        do {
+            var targetTeamID = existingTeamID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            var inviteCode = ""
+            var teamName = ""
+            if targetTeamID.isEmpty {
+                let rawName = (newTeamName?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+                    ? newTeamName!.trimmingCharacters(in: .whitespacesAndNewlines)
+                    : title.trimmingCharacters(in: .whitespacesAndNewlines)
+                let createdTeam = try await cloudClient.createTeam(
+                    name: String(rawName.prefix(60)),
+                    motto: "「\(title.trimmingCharacters(in: .whitespacesAndNewlines))」协作小组",
+                    day: today,
+                    expectedSessionID: sessionID
+                )
+                guard activeSessionID == sessionID else { return nil }
+                targetTeamID = createdTeam.team.id
+                inviteCode = createdTeam.team.inviteCode
+                teamName = createdTeam.team.name
+                syncTeamSummary(createdTeam.team)
+            }
+            let detail = try await cloudClient.createTeamProject(
+                teamID: targetTeamID,
+                title: title,
+                description: description,
+                color: color,
+                startOn: startOn,
+                dueOn: dueOn,
+                notes: notes,
+                initialTasks: initialTasks,
+                day: today,
+                expectedSessionID: sessionID
+            )
+            guard activeSessionID == sessionID else { return nil }
+            activeTeam = detail
+            syncTeamSummary(detail.team)
+            myTeamProjects = try await cloudClient.listMyTeamProjects(day: today, expectedSessionID: sessionID)
+            if inviteCode.isEmpty { inviteCode = detail.team.inviteCode }
+            if teamName.isEmpty { teamName = detail.team.name }
+            let createdProj = detail.projects.first { $0.title == title.trimmingCharacters(in: .whitespacesAndNewlines) } ?? detail.projects.first
+            teamNotice = "协作项目已创建，邀请码：\(inviteCode)"
+            return (teamID: detail.team.id, projectID: createdProj?.id ?? "", inviteCode: inviteCode, teamName: teamName)
+        } catch {
+            if activeSessionID == sessionID { teamError = error.localizedDescription }
+            return nil
+        }
+    }
+
     func createTeamTask(
         teamID: String,
         projectID: String? = nil,

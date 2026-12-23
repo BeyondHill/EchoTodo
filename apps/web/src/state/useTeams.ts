@@ -279,7 +279,7 @@ export const useTeams = defineStore('teams', () => {
       startOn?: string | null;
       dueOn?: string | null;
       notes?: string;
-      initialTasks?: { title: string; stageTitle?: string }[];
+      initialTasks?: { title: string; stageTitle?: string; status?: 'todo' | 'doing' | 'done'; dueOn?: string | null }[];
     },
     day = localDate(),
   ) {
@@ -288,6 +288,80 @@ export const useTeams = defineStore('teams', () => {
       (sid) => account.client.createTeamProject(teamId, { ...input, day }, sid),
       { successNotice: '已创建小队协作项目', reloadMyProjects: true },
     );
+  }
+
+  async function launchCollaborativeProject(
+    input: {
+      existingTeamId?: string | null;
+      newTeamName?: string;
+      title: string;
+      description?: string;
+      color?: string;
+      startOn?: string | null;
+      dueOn?: string | null;
+      notes?: string;
+      initialTasks?: { title: string; stageTitle?: string; status?: 'todo' | 'doing' | 'done'; dueOn?: string | null }[];
+    },
+    day = localDate(),
+  ): Promise<{ teamId: string; projectId: string; inviteCode: string; teamName: string } | null> {
+    const sid = account.sessionId;
+    if (!sid || busy.value) return null;
+    busy.value = true;
+    error.value = '';
+    notice.value = '';
+    try {
+      let targetTeamId = input.existingTeamId?.trim() || '';
+      let inviteCode = '';
+      let teamName = '';
+      if (!targetTeamId) {
+        const createdTeam = await account.client.createTeam(
+          {
+            name: (input.newTeamName?.trim() || input.title.trim()).slice(0, 60),
+            motto: `「${input.title.trim()}」协作小组`,
+            day,
+          },
+          sid,
+        );
+        if (account.sessionId !== sid) return null;
+        targetTeamId = createdTeam.team.id;
+        inviteCode = createdTeam.team.inviteCode;
+        teamName = createdTeam.team.name;
+        syncSummary(createdTeam.team);
+      }
+      const detail = await account.client.createTeamProject(
+        targetTeamId,
+        {
+          title: input.title,
+          description: input.description,
+          color: input.color,
+          startOn: input.startOn,
+          dueOn: input.dueOn,
+          notes: input.notes,
+          initialTasks: input.initialTasks,
+          day,
+        },
+        sid,
+      );
+      if (account.sessionId !== sid) return null;
+      activeTeam.value = detail;
+      syncSummary(detail.team);
+      myProjects.value = await account.client.listMyTeamProjects(day, sid);
+      inviteCode = inviteCode || detail.team.inviteCode;
+      teamName = teamName || detail.team.name;
+      const createdProj = detail.projects.find((p) => p.title === input.title.trim()) ?? detail.projects[0];
+      notice.value = `协作项目已创建，邀请码：${inviteCode}`;
+      return {
+        teamId: detail.team.id,
+        projectId: createdProj?.id ?? '',
+        inviteCode,
+        teamName,
+      };
+    } catch (e) {
+      if (account.sessionId === sid) error.value = msg(e, '创建协作项目失败');
+      return null;
+    } finally {
+      if (account.sessionId === sid) busy.value = false;
+    }
   }
 
   async function updateProject(
@@ -442,6 +516,7 @@ export const useTeams = defineStore('teams', () => {
     checkInHabit,
     echoCheckin,
     createProject,
+    launchCollaborativeProject,
     updateProject,
     deleteProject,
     createTask,

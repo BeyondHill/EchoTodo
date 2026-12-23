@@ -366,7 +366,7 @@ class TeamController extends ChangeNotifier {
     String? startOn,
     String? dueOn,
     String notes = '',
-    List<Map<String, String>> initialTasks = const [],
+    List<Map<String, dynamic>> initialTasks = const [],
     required String day,
   }) => _mutateDetail(
     day,
@@ -385,6 +385,86 @@ class TeamController extends ChangeNotifier {
     successNotice: '已创建小队协作项目',
     reloadMyProjects: true,
   );
+
+  Future<({String teamId, String projectId, String inviteCode, String teamName})?>
+  launchCollaborativeProject({
+    String? existingTeamId,
+    String? newTeamName,
+    required String title,
+    String description = '',
+    String color = 'ocean',
+    String? startOn,
+    String? dueOn,
+    String notes = '',
+    List<Map<String, dynamic>> initialTasks = const [],
+    required String day,
+  }) async {
+    final sid = _sessionId();
+    if (sid == null || busy) return null;
+    busy = true;
+    error = null;
+    notice = null;
+    _publish();
+    try {
+      var targetTeamId = existingTeamId?.trim() ?? '';
+      var inviteCode = '';
+      var teamName = '';
+      if (targetTeamId.isEmpty) {
+        final rawName = (newTeamName?.trim().isNotEmpty == true
+                ? newTeamName!.trim()
+                : title.trim());
+        final safeName = rawName.length > 60 ? rawName.substring(0, 60) : rawName;
+        final createdTeam = await _cloud.createTeam(
+          name: safeName,
+          motto: '「${title.trim()}」协作小组',
+          day: day,
+          expectedSessionId: sid,
+        );
+        if (_sessionId() != sid) return null;
+        targetTeamId = createdTeam.team.id;
+        inviteCode = createdTeam.team.inviteCode;
+        teamName = createdTeam.team.name;
+        _syncSummary(createdTeam.team);
+      }
+      final detail = await _cloud.createTeamProject(
+        targetTeamId,
+        title: title,
+        description: description,
+        color: color,
+        startOn: startOn,
+        dueOn: dueOn,
+        notes: notes,
+        initialTasks: initialTasks,
+        day: day,
+        expectedSessionId: sid,
+      );
+      if (_sessionId() != sid) return null;
+      activeTeam = detail;
+      _syncSummary(detail.team);
+      myProjects = await _cloud.listMyTeamProjects(day, expectedSessionId: sid);
+      inviteCode = inviteCode.isNotEmpty ? inviteCode : detail.team.inviteCode;
+      teamName = teamName.isNotEmpty ? teamName : detail.team.name;
+      final createdProj = detail.projects
+              .where((p) => p.title == title.trim())
+              .firstOrNull ??
+          detail.projects.firstOrNull;
+      notice = '协作项目已创建，邀请码：$inviteCode';
+      return (
+        teamId: detail.team.id,
+        projectId: createdProj?.id ?? '',
+        inviteCode: inviteCode,
+        teamName: teamName,
+      );
+    } catch (e) {
+      if (_sessionId() == sid) error = _message(e);
+      return null;
+    } finally {
+      if (_sessionId() == sid) {
+        busy = false;
+        _publish();
+      }
+    }
+  }
 
   Future<bool> updateProject(
     String teamId,

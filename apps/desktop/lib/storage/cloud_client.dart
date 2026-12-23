@@ -599,7 +599,7 @@ class CloudClient {
     String? startOn,
     String? dueOn,
     String notes = '',
-    List<Map<String, String>> initialTasks = const [],
+    List<Map<String, dynamic>> initialTasks = const [],
     required String day,
     String? expectedSessionId,
   }) => _authenticated(

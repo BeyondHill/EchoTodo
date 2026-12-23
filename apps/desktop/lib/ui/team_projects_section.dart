@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../domain/projects.dart';
 import '../domain/teams.dart';
 import '../state/team_controller.dart';
@@ -208,18 +209,9 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
         _notesCtrl.text = proj.notes;
         _notesDirty = false;
       }),
-      child: Container(
+      child: AccentStripCard(
+        accent: accent,
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border(
-            left: BorderSide(color: accent, width: 4),
-            top: BorderSide(color: colors.outlineVariant),
-            right: BorderSide(color: colors.outlineVariant),
-            bottom: BorderSide(color: colors.outlineVariant),
-          ),
-        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -353,18 +345,9 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
+        AccentStripCard(
+          accent: accent,
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border(
-              left: BorderSide(color: accent, width: 4),
-              top: BorderSide(color: colors.outlineVariant),
-              right: BorderSide(color: colors.outlineVariant),
-              bottom: BorderSide(color: colors.outlineVariant),
-            ),
-          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -376,6 +359,22 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
                     label: const Text('返回项目列表'),
                   ),
                   const Spacer(),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final code = widget.detail.team.inviteCode;
+                      await Clipboard.setData(ClipboardData(text: code));
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('已复制协作邀请码：$code（发给朋友在「小队」输入即可加入）'),
+                          duration: const Duration(seconds: 3),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.person_add_alt_1_outlined, size: 16),
+                    label: Text('邀请成员 · ${widget.detail.team.inviteCode}'),
+                  ),
+                  const SizedBox(width: 8),
                   OutlinedButton(
                     onPressed: widget.teams.busy
                         ? null

@@ -198,6 +198,8 @@ type CreateHabitInput struct {
 type InitialProjectTask struct {
 	Title      string
 	StageTitle string
+	Status     string
+	DueOn      *string
 }
 
 type CreateProjectInput struct {

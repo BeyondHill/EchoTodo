@@ -11,6 +11,7 @@ import { useTeams } from '../state/useTeams.ts';
 import { useAccount } from '../state/useAccount.ts';
 import UiIcon from '../components/UiIcon.vue';
 import ProjectPanel from '../components/ProjectPanel.vue';
+import InviteCollaborateDialog from '../components/InviteCollaborateDialog.vue';
 import RewardBanner from '../components/RewardBanner.vue';
 import RewardDialog from '../components/RewardDialog.vue';
 import RedeemRewardDialog from '../components/RedeemRewardDialog.vue';
@@ -28,6 +29,7 @@ const today = computed(() => localDate());
 const statusFilter = ref<'all' | ProjectStatus>('active');
 const form = ref(false);
 const current = ref<Project>();
+const collabProject = ref<Project | null>(null);
 const rewardForm = ref(false);
 const editingReward = ref<Reward | null>(null);
 const rewardProjectId = ref<string | null>(null);
@@ -205,6 +207,15 @@ function saved(id: string) {
           >
             🎁 设完工奖励
           </button>
+          <button
+            v-if="project.status !== 'archived'"
+            type="button"
+            class="text-button"
+            :disabled="store.saving"
+            @click="collabProject = project"
+          >
+            👥 邀请协作
+          </button>
         </div>
         <button class="plain-icon card-edit-btn" :aria-label="'编辑项目 ' + project.title" @click="open(project)">
           <UiIcon name="edit" />
@@ -255,6 +266,7 @@ function saved(id: string) {
     </section>
 
     <ProjectPanel v-if="form" :project="current" @close="form = false" @saved="saved" />
+    <InviteCollaborateDialog v-if="collabProject" :project="collabProject" @close="collabProject = null" />
     <RewardDialog
       v-if="rewardForm"
       :reward="editingReward"
@@ -371,6 +383,8 @@ function saved(id: string) {
 .project-card-foot {
   margin-top: 8px;
   display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
   justify-content: flex-start;
 }
 .empty-filter-card {
