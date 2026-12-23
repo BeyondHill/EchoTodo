@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { HABIT_COLORS, HABIT_COLOR_HEX, HABIT_COLOR_LABELS } from '../domain/habits.ts';
 import type { HabitColor } from '../domain/model.ts';
 import type { TeamReward } from '../domain/teams.ts';
@@ -10,11 +11,14 @@ import { useTeams } from '../state/useTeams.ts';
 import UiIcon from '../components/UiIcon.vue';
 import BottomHorizonScene from '../components/BottomHorizonScene.vue';
 import AnimatedSprout from '../components/AnimatedSprout.vue';
+import TeamProjectsBoard from '../components/TeamProjectsBoard.vue';
 
+const route = useRoute();
 const account = useAccount();
 const teams = useTeams();
 const today = computed(() => localDate());
-const activeTab = ref<'habits' | 'tasks' | 'rewards' | 'echoes'>('habits');
+const activeTab = ref<'habits' | 'projects' | 'tasks' | 'rewards' | 'echoes'>('habits');
+const initialProjectId = ref<string | undefined>(undefined);
 const myUserId = computed(() => account.user?.id ?? '');
 
 const createDialogOpen = ref(false);
@@ -45,8 +49,14 @@ const redeemNote = ref('');
 const copiedCode = ref(false);
 
 onMounted(() => {
+  const qTeam = typeof route.query.team === 'string' ? route.query.team : undefined;
+  const qProject = typeof route.query.project === 'string' ? route.query.project : undefined;
+  if (qProject) {
+    initialProjectId.value = qProject;
+    activeTab.value = 'projects';
+  }
   if (account.user) {
-    void teams.refreshAll(today.value);
+    void teams.refreshAll(today.value, qTeam);
   }
 });
 
@@ -285,6 +295,9 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
             <button type="button" role="tab" :class="{ active: activeTab === 'habits' }" @click="activeTab = 'habits'">
               结伴打卡（{{ teams.activeTeam.habits.length }}）
             </button>
+            <button type="button" role="tab" :class="{ active: activeTab === 'projects' }" @click="activeTab = 'projects'">
+              协作项目（{{ teams.activeTeam.projects?.length ?? 0 }}）
+            </button>
             <button type="button" role="tab" :class="{ active: activeTab === 'tasks' }" @click="activeTab = 'tasks'">
               一起做（{{ teams.activeTeam.team.pendingTaskCount }} 待办）
             </button>
@@ -371,6 +384,14 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
             </article>
           </section>
 
+          <TeamProjectsBoard
+            v-else-if="activeTab === 'projects'"
+            :detail="teams.activeTeam"
+            :today="today"
+            :my-user-id="myUserId"
+            :initial-project-id="initialProjectId"
+          />
+
           <section v-else-if="activeTab === 'tasks'" class="team-section">
             <form class="surface quick-team-task" @submit.prevent="submitQuickTask">
               <input
@@ -405,12 +426,25 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
                 <div class="team-task-main">
                   <strong>{{ task.title }}</strong>
                   <div class="team-task-meta muted">
+                    <span v-if="task.projectTitle">项目：{{ task.projectTitle }}</span>
+                    <span v-if="task.stageTitle">{{ task.stageTitle }}</span>
+                    <span v-if="task.status === 'doing'">进行中</span>
                     <span v-if="task.assigneeName">认领：{{ task.assigneeName }}</span>
                     <span v-if="task.status === 'done' && task.completedByName">已完成 · {{ task.completedByName }}</span>
-                    <span v-if="task.scheduledOn">{{ task.scheduledOn }}</span>
+                    <span v-if="task.dueOn">截止 {{ task.dueOn }}</span>
+                    <span v-else-if="task.scheduledOn">{{ task.scheduledOn }}</span>
                   </div>
                 </div>
                 <div class="team-task-actions">
+                  <button
+                    v-if="task.status !== 'done'"
+                    type="button"
+                    class="text-button"
+                    :disabled="teams.busy"
+                    @click="teams.updateTask(teams.activeTeam.team.id, task.id, { status: task.status === 'doing' ? 'todo' : 'doing' }, today)"
+                  >
+                    {{ task.status === 'doing' ? '暂停' : '开始做' }}
+                  </button>
                   <button
                     v-if="task.status !== 'done'"
                     type="button"

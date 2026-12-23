@@ -7,6 +7,7 @@ import '../domain/models.dart';
 import '../domain/cloud_sync.dart';
 import '../domain/focus.dart';
 import '../domain/habits.dart';
+import '../domain/projects.dart';
 import '../domain/rewards.dart';
 import '../domain/workspace_rules.dart';
 import '../domain/planning.dart';
@@ -15,6 +16,7 @@ import 'account_dialog.dart';
 import 'echo_inbox_dialog.dart';
 import 'habits_page.dart';
 import 'note_dialog.dart';
+import 'project_views.dart';
 import 'rewards_widgets.dart';
 import 'teams_page.dart';
 import 'window_chrome.dart';
@@ -51,6 +53,9 @@ class _WorkspacePageState extends State<WorkspacePage>
   final _quickTitle = TextEditingController();
   String _view = 'today';
   String _layout = 'list';
+  String _projectStatusFilter = 'active';
+  String? _pendingTeamId;
+  String? _pendingTeamProjectId;
   late String _selectedOn;
   late String _dayOn;
   String? _projectId;
@@ -87,6 +92,7 @@ class _WorkspacePageState extends State<WorkspacePage>
     _dayOn = _today;
     if (_controller.isLoggedIn) {
       unawaited(_controller.teams.refreshMyTasks(_today));
+      unawaited(_controller.teams.refreshMyProjects(_today));
       unawaited(_controller.hall.refreshMine(_today));
       unawaited(_controller.refreshEchoInbox(day: _today));
     }
@@ -535,12 +541,26 @@ class _WorkspacePageState extends State<WorkspacePage>
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         ViewSwitch(
-          options: {
-            'list': '清单',
-            'quadrants': '四象限',
-            if (_view == 'future') 'calendar': '月历',
-          },
-          value: _layout == 'calendar' && _view != 'future' ? 'list' : _layout,
+          options: _view == 'project'
+              ? const {
+                  'list': '清单',
+                  'kanban': '看板',
+                  'roadmap': '路线图',
+                  'quadrants': '四象限',
+                }
+              : {
+                  'list': '清单',
+                  'quadrants': '四象限',
+                  if (_view == 'future') 'calendar': '月历',
+                },
+          value: _view == 'project'
+              ? ({'list', 'kanban', 'roadmap', 'quadrants'}.contains(_layout)
+                    ? _layout
+                    : 'list')
+              : ({'list', 'quadrants', if (_view == 'future') 'calendar'}
+                        .contains(_layout)
+                    ? _layout
+                    : 'list'),
           enabled: !_busy,
           onChanged: (value) => setState(() => _layout = value),
         ),
@@ -856,6 +876,9 @@ class _WorkspacePageState extends State<WorkspacePage>
                                           controller: _controller,
                                           today: _today,
                                           sideInset: sideInset,
+                                          initialTeamId: _pendingTeamId,
+                                          initialProjectId:
+                                              _pendingTeamProjectId,
                                           onOpenAccount: _openAccount,
                                         )
                                       : _view == 'focus'
@@ -951,7 +974,18 @@ class _WorkspacePageState extends State<WorkspacePage>
                 padding: topPadding,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [_layouts(), _capture()],
+                  children: [
+                    if (_view == 'project' && _project != null)
+                      ProjectOverviewStrip(
+                        controller: _controller,
+                        project: _project!,
+                        today: _today,
+                      ),
+                    _layouts(),
+                    if (!(_view == 'project' &&
+                        (_layout == 'kanban' || _layout == 'roadmap')))
+                      _capture(),
+                  ],
                 ),
               ),
               const SizedBox(height: 10),
@@ -1649,6 +1683,53 @@ class _WorkspacePageState extends State<WorkspacePage>
     final overdue = _view == 'today' && _dayOn == _today
         ? WorkspaceRules.select(_controller.state, 'overdue', _today)
         : <TodoTask>[];
+    if (_view == 'project' &&
+        _project != null &&
+        (_layout == 'kanban' || _layout == 'roadmap')) {
+      return CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: inset,
+            sliver: SliverList.list(
+              children: [
+                if (_layout == 'kanban')
+                  ProjectKanbanBoard(
+                    controller: _controller,
+                    project: _project!,
+                    today: _today,
+                    busy: _busy,
+                    onEditTask: (t) => _openTask(task: t),
+                    onAddTask: () => _openTask(),
+                  )
+                else
+                  ProjectRoadmapView(
+                    controller: _controller,
+                    project: _project!,
+                    today: _today,
+                    busy: _busy,
+                    onEditTask: (t) => _openTask(task: t),
+                  ),
+                ProjectNotesCard(controller: _controller, project: _project!),
+              ],
+            ),
+          ),
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: BottomHorizonScene(
+                  scene: _viewScene(),
+                  height: 225,
+                  alignment: _viewSceneAlignment(),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     if (_layout == 'quadrants')
       return Padding(
         padding: EdgeInsets.fromLTRB(sideInset, 0, sideInset, 24),
@@ -1703,6 +1784,8 @@ class _WorkspacePageState extends State<WorkspacePage>
                   ),
                 ),
               _ruledTasks(tasks),
+              if (_view == 'project' && _project != null)
+                ProjectNotesCard(controller: _controller, project: _project!),
             ],
           ),
         ),
@@ -2165,104 +2248,396 @@ class _WorkspacePageState extends State<WorkspacePage>
     child: Text(label, style: TextStyle(fontSize: 11, color: color)),
   );
 
-  Widget _projectList(double sideInset) => CustomScrollView(
-    slivers: [
-      SliverPadding(
-        padding: EdgeInsets.symmetric(horizontal: sideInset),
-        sliver: SliverList.list(
-          children: [
-            if (_controller.state.projects.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 32, bottom: 16),
-                child: Column(
-                  children: [
-                    AnimatedSproutLogo(
-                      reduceMotion: _controller.state.settings.reduceMotion,
+  Widget _projectList(double sideInset) {
+    final colors = context.palette;
+    final allProjects = _controller.state.projects;
+    final counts = {
+      'all': allProjects.length,
+      'active': allProjects.where((p) => p.status == 'active').length,
+      'paused': allProjects.where((p) => p.status == 'paused').length,
+      'completed': allProjects.where((p) => p.status == 'completed').length,
+      'archived': allProjects.where((p) => p.status == 'archived').length,
+    };
+    final effectiveFilter =
+        _projectStatusFilter == 'active' &&
+            counts['active'] == 0 &&
+            allProjects.isNotEmpty
+        ? 'all'
+        : _projectStatusFilter;
+    final visible = effectiveFilter == 'all'
+        ? allProjects
+        : allProjects.where((p) => p.status == effectiveFilter).toList();
+
+    return ListenableBuilder(
+      listenable: _controller.teams,
+      builder: (context, _) {
+        final teamProjects = _controller.teams.myProjects;
+        return CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: sideInset),
+              sliver: SliverList.list(
+                children: [
+                  if (allProjects.isNotEmpty) ...[
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final entry in const [
+                          ('active', '进行中'),
+                          ('paused', '暂歇'),
+                          ('completed', '已完成'),
+                          ('archived', '已归档'),
+                          ('all', '全部'),
+                        ])
+                          ChoiceChip(
+                            label: Text('${entry.$2} ${counts[entry.$1] ?? 0}'),
+                            selected: effectiveFilter == entry.$1,
+                            onSelected: (_) => setState(
+                              () => _projectStatusFilter = entry.$1,
+                            ),
+                          ),
+                      ],
                     ),
-                    const SizedBox(height: 10),
-                    const Text(
-                      '暂无项目。你也可以先记录独立待办。',
-                      textAlign: TextAlign.center,
-                    ),
+                    const SizedBox(height: 14),
                   ],
-                ),
-              ),
-            for (final project in _controller.state.projects)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Card(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ListTile(
-                        title: Text(project.title),
-                        subtitle: Text(
-                          '${const {'active': '进行中', 'paused': '暂歇', 'completed': '已完成', 'archived': '已归档'}[project.status]} · ${project.description}',
-                        ),
-                        onTap: () => setState(() {
-                          _view = 'project';
-                          _projectId = project.id;
-                        }),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: '设定完工奖励',
-                              onPressed: _busy
-                                  ? null
-                                  : () => _openReward(
-                                      targetKind: 'project',
-                                      targetId: project.id,
-                                    ),
-                              icon: const Icon(
-                                Icons.card_giftcard_outlined,
-                                size: 19,
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: '项目设置',
-                              onPressed:
-                                  _busy ? null : () => _openProject(project),
-                              icon: const Icon(Icons.tune),
-                            ),
-                          ],
+                  if (allProjects.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 32, bottom: 16),
+                      child: Column(
+                        children: [
+                          AnimatedSproutLogo(
+                            reduceMotion:
+                                _controller.state.settings.reduceMotion,
+                          ),
+                          const SizedBox(height: 10),
+                          const Text(
+                            '暂无项目。可以从手帐模板快速建一个，或先记录独立待办。',
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    )
+                  else if (visible.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 28),
+                      child: Center(
+                        child: Text(
+                          '当前状态下还没有项目',
+                          style: TextStyle(color: context.muted),
                         ),
                       ),
-                      if (featuredProjectReward(_controller.state, project.id)
-                          case final reward?)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                          child: RewardBannerStrip(
-                            reward: reward,
-                            progress: rewardProgress(_controller.state, reward),
-                            busy: _busy,
-                            onRedeem: () => _redeemReward(reward),
-                            onEdit: () => _openReward(reward: reward),
+                    ),
+                  for (final project in visible)
+                    _buildProjectListCard(context, project, colors),
+                  if (_controller.isLoggedIn && teamProjects.isNotEmpty) ...[
+                    const SizedBox(height: 20),
+                    SectionHeading(
+                      '小队协作项目',
+                      note: '${teamProjects.length} 个',
+                    ),
+                    const SizedBox(height: 8),
+                    for (final item in teamProjects)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () => setState(() {
+                            _pendingTeamId = item.teamId;
+                            _pendingTeamProjectId = item.project.id;
+                            _view = 'teams';
+                          }),
+                          child: Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: colors.surface,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border(
+                                left: BorderSide(
+                                  color: Color(
+                                    projectColorHex(item.project.color),
+                                  ),
+                                  width: 4,
+                                ),
+                                top: BorderSide(color: colors.outlineVariant),
+                                right: BorderSide(color: colors.outlineVariant),
+                                bottom: BorderSide(
+                                  color: colors.outlineVariant,
+                                ),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: colors.primaryContainer,
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        item.teamName,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: colors.onPrimaryContainer,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        item.project.title,
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      '${item.project.doneTasks} / ${item.project.totalTasks} 完成',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: context.muted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                JournalProgress(value: item.project.ratio),
+                              ],
+                            ),
                           ),
                         ),
-                    ],
+                      ),
+                  ],
+                ],
+              ),
+            ),
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Padding(
+                  padding: EdgeInsets.only(top: 12),
+                  child: BottomHorizonScene(
+                    scene: 'projects',
+                    height: 230,
+                    alignment: Alignment(0, .34),
                   ),
                 ),
               ),
-          ],
-        ),
-      ),
-      const SliverFillRemaining(
-        hasScrollBody: false,
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: Padding(
-            padding: EdgeInsets.only(top: 12),
-            child: BottomHorizonScene(
-              scene: 'projects',
-              height: 230,
-              alignment: Alignment(0, .34),
             ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildProjectListCard(
+    BuildContext context,
+    TodoProject project,
+    ColorScheme colors,
+  ) {
+    final accent = Color(projectColorHex(project.color));
+    final health = projectHealthSummary(
+      _controller.state,
+      project,
+      _today,
+      focusRecords: _controller.focus.state.records,
+    );
+    final dueText =
+        health.daysRemaining == null ||
+            project.status == 'completed' ||
+            project.status == 'archived'
+        ? null
+        : health.daysRemaining! < 0
+        ? '逾期 ${health.daysRemaining!.abs()} 天'
+        : health.daysRemaining == 0
+        ? '今天截止'
+        : '剩 ${health.daysRemaining} 天';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => setState(() {
+          _view = 'project';
+          _projectId = project.id;
+        }),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border(
+              left: BorderSide(color: accent, width: 4),
+              top: BorderSide(color: colors.outlineVariant),
+              right: BorderSide(color: colors.outlineVariant),
+              bottom: BorderSide(color: colors.outlineVariant),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      projectStatusLabels[project.status] ?? '进行中',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: accent,
+                      ),
+                    ),
+                  ),
+                  if (dueText != null) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      dueText,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: health.daysRemaining! < 0
+                            ? const Color(0xFFC06A4B)
+                            : context.muted,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      project.title,
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '设定完工奖励',
+                    onPressed: _busy
+                        ? null
+                        : () => _openReward(
+                            targetKind: 'project',
+                            targetId: project.id,
+                          ),
+                    icon: const Icon(Icons.card_giftcard_outlined, size: 19),
+                  ),
+                  IconButton(
+                    tooltip: '项目设置',
+                    onPressed: _busy ? null : () => _openProject(project),
+                    icon: const Icon(Icons.tune, size: 19),
+                  ),
+                ],
+              ),
+              if (project.description.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  project.description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 10,
+                children: [
+                  Text(
+                    '${health.done} / ${health.total} 件完成',
+                    style: TextStyle(fontSize: 12, color: context.muted),
+                  ),
+                  if (health.stagesTotal > 0)
+                    Text(
+                      '${health.stagesDone}/${health.stagesTotal} 阶段',
+                      style: TextStyle(fontSize: 12, color: context.muted),
+                    ),
+                  if (health.focusMinutes > 0)
+                    Text(
+                      '专注 ${health.focusMinutes} 分钟',
+                      style: TextStyle(fontSize: 12, color: context.muted),
+                    ),
+                  if (health.overdue > 0)
+                    Text(
+                      '${health.overdue} 逾期',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFFC06A4B),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              JournalProgress(value: health.ratio),
+              if (health.nextStepTask != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Row(
+                    children: [
+                      Text(
+                        '下一步',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: accent,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          health.nextStepTask!.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12.5),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (featuredProjectReward(_controller.state, project.id)
+                  case final reward?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: RewardBannerStrip(
+                    reward: reward,
+                    progress: rewardProgress(_controller.state, reward),
+                    busy: _busy,
+                    onRedeem: () => _redeemReward(reward),
+                    onEdit: () => _openReward(reward: reward),
+                  ),
+                ),
+            ],
           ),
         ),
       ),
-    ],
-  );
+    );
+  }
 }
 
 class _ScrollableSheet extends StatelessWidget {

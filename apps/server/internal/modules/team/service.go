@@ -9,6 +9,7 @@ import (
 type Repository interface {
 	ListTeams(ctx context.Context, userID uint64, day string) ([]TeamSummary, error)
 	ListMyTasks(ctx context.Context, userID uint64, day string) ([]MyTeamTaskItem, error)
+	ListMyProjects(ctx context.Context, userID uint64, day string) ([]MyTeamProjectItem, error)
 	GetTeamDetail(ctx context.Context, userID uint64, teamID, day string) (TeamDetail, error)
 
 	CreateTeam(ctx context.Context, userID uint64, id, name, motto, inviteCode, day string) (TeamDetail, error)
@@ -24,7 +25,11 @@ type Repository interface {
 	CheckInHabit(ctx context.Context, userID uint64, teamID, habitID, day string) (TeamDetail, error)
 	EchoHabitCheckin(ctx context.Context, userID uint64, teamID, habitID string, targetUserID uint64, day string) (TeamDetail, error)
 
-	CreateTask(ctx context.Context, userID uint64, teamID, taskID, title, note string, scheduledOn *string, assignToMe bool, day string) (TeamDetail, error)
+	CreateProject(ctx context.Context, userID uint64, teamID, projectID string, input CreateProjectInput, initialTaskIDs []string) (TeamDetail, error)
+	UpdateProject(ctx context.Context, userID uint64, teamID, projectID string, input UpdateProjectInput) (TeamDetail, error)
+	DeleteProject(ctx context.Context, userID uint64, teamID, projectID, day string) (TeamDetail, error)
+
+	CreateTask(ctx context.Context, userID uint64, teamID, taskID string, input CreateTaskInput) (TeamDetail, error)
 	UpdateTask(ctx context.Context, userID uint64, teamID, taskID string, input UpdateTaskInput) (TeamDetail, error)
 	DeleteTask(ctx context.Context, userID uint64, teamID, taskID, day string) (TeamDetail, error)
 
@@ -63,6 +68,14 @@ func (s *Service) ListMyTasks(ctx context.Context, userID uint64, rawDay string)
 		return nil, err
 	}
 	return s.repo.ListMyTasks(ctx, userID, day)
+}
+
+func (s *Service) ListMyProjects(ctx context.Context, userID uint64, rawDay string) ([]MyTeamProjectItem, error) {
+	day, err := NormalizeQueryDay(rawDay, s.now())
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.ListMyProjects(ctx, userID, day)
 }
 
 func (s *Service) GetTeamDetail(ctx context.Context, userID uint64, teamID, rawDay string) (TeamDetail, error) {
@@ -214,6 +227,156 @@ func (s *Service) EchoHabitCheckin(ctx context.Context, userID uint64, teamID, h
 	return s.repo.EchoHabitCheckin(ctx, userID, strings.TrimSpace(teamID), strings.TrimSpace(habitID), targetUserID, day.Format("2006-01-02"))
 }
 
+func (s *Service) CreateProject(ctx context.Context, userID uint64, teamID string, input CreateProjectInput) (TeamDetail, error) {
+	title, err := ValidateText(input.Title, "title", 1, 120, "项目名称")
+	if err != nil {
+		return TeamDetail{}, err
+	}
+	desc, err := ValidateText(input.Description, "description", 0, 2000, "项目说明")
+	if err != nil {
+		return TeamDetail{}, err
+	}
+	notes, err := ValidateText(input.Notes, "notes", 0, 10000, "项目备忘")
+	if err != nil {
+		return TeamDetail{}, err
+	}
+	color := strings.TrimSpace(input.Color)
+	if color == "" {
+		color = "ocean"
+	}
+	if !ValidHabitColor(color) {
+		return TeamDetail{}, invalid("color", "invalid", "项目色标无效")
+	}
+	var startOn, dueOn *string
+	if input.StartOn != nil && strings.TrimSpace(*input.StartOn) != "" {
+		parsed, err := ParseDay(strings.TrimSpace(*input.StartOn))
+		if err != nil {
+			return TeamDetail{}, err
+		}
+		v := parsed.Format("2006-01-02")
+		startOn = &v
+	}
+	if input.DueOn != nil && strings.TrimSpace(*input.DueOn) != "" {
+		parsed, err := ParseDay(strings.TrimSpace(*input.DueOn))
+		if err != nil {
+			return TeamDetail{}, err
+		}
+		v := parsed.Format("2006-01-02")
+		dueOn = &v
+	}
+	if startOn != nil && dueOn != nil && *startOn > *dueOn {
+		return TeamDetail{}, invalid("dueOn", "date_range", "目标截止日期不能早于计划开始日期")
+	}
+	if len(input.InitialTasks) > 20 {
+		return TeamDetail{}, invalid("initialTasks", "too_many", "单次模板任务最多 20 条")
+	}
+	cleanedInitial := make([]InitialProjectTask, 0, len(input.InitialTasks))
+	taskIDs := make([]string, 0, len(input.InitialTasks))
+	for _, it := range input.InitialTasks {
+		tTitle, err := ValidateText(it.Title, "initialTasks.title", 1, 200, "模板任务标题")
+		if err != nil {
+			return TeamDetail{}, err
+		}
+		stage, err := ValidateText(it.StageTitle, "initialTasks.stageTitle", 0, 100, "阶段名称")
+		if err != nil {
+			return TeamDetail{}, err
+		}
+		tid, err := GenerateID("tt")
+		if err != nil {
+			return TeamDetail{}, err
+		}
+		cleanedInitial = append(cleanedInitial, InitialProjectTask{Title: tTitle, StageTitle: stage})
+		taskIDs = append(taskIDs, tid)
+	}
+	day, err := NormalizeQueryDay(input.Day, s.now())
+	if err != nil {
+		return TeamDetail{}, err
+	}
+	pid, err := GenerateID("tp")
+	if err != nil {
+		return TeamDetail{}, err
+	}
+	return s.repo.CreateProject(ctx, userID, strings.TrimSpace(teamID), pid, CreateProjectInput{
+		Title:        title,
+		Description:  desc,
+		Color:        color,
+		StartOn:      startOn,
+		DueOn:        dueOn,
+		Notes:        notes,
+		InitialTasks: cleanedInitial,
+		Day:          day,
+	}, taskIDs)
+}
+
+func (s *Service) UpdateProject(ctx context.Context, userID uint64, teamID, projectID string, input UpdateProjectInput) (TeamDetail, error) {
+	normalized := input
+	if input.Title != nil {
+		v, err := ValidateText(*input.Title, "title", 1, 120, "项目名称")
+		if err != nil {
+			return TeamDetail{}, err
+		}
+		normalized.Title = &v
+	}
+	if input.Description != nil {
+		v, err := ValidateText(*input.Description, "description", 0, 2000, "项目说明")
+		if err != nil {
+			return TeamDetail{}, err
+		}
+		normalized.Description = &v
+	}
+	if input.Notes != nil {
+		v, err := ValidateText(*input.Notes, "notes", 0, 10000, "项目备忘")
+		if err != nil {
+			return TeamDetail{}, err
+		}
+		normalized.Notes = &v
+	}
+	if input.Color != nil {
+		c := strings.TrimSpace(*input.Color)
+		if !ValidHabitColor(c) {
+			return TeamDetail{}, invalid("color", "invalid", "项目色标无效")
+		}
+		normalized.Color = &c
+	}
+	if input.Status != nil {
+		st := strings.TrimSpace(*input.Status)
+		if st != "active" && st != "paused" && st != "completed" && st != "archived" {
+			return TeamDetail{}, invalid("status", "invalid", "项目状态无效")
+		}
+		normalized.Status = &st
+	}
+	if input.StartOn != nil && strings.TrimSpace(*input.StartOn) != "" {
+		parsed, err := ParseDay(strings.TrimSpace(*input.StartOn))
+		if err != nil {
+			return TeamDetail{}, err
+		}
+		v := parsed.Format("2006-01-02")
+		normalized.StartOn = &v
+	}
+	if input.DueOn != nil && strings.TrimSpace(*input.DueOn) != "" {
+		parsed, err := ParseDay(strings.TrimSpace(*input.DueOn))
+		if err != nil {
+			return TeamDetail{}, err
+		}
+		v := parsed.Format("2006-01-02")
+		normalized.DueOn = &v
+	}
+	day, err := NormalizeQueryDay(input.Day, s.now())
+	if err != nil {
+		return TeamDetail{}, err
+	}
+	normalized.Day = day
+	return s.repo.UpdateProject(ctx, userID, strings.TrimSpace(teamID), strings.TrimSpace(projectID), normalized)
+}
+
+func (s *Service) DeleteProject(ctx context.Context, userID uint64, teamID, projectID, rawDay string) (TeamDetail, error) {
+	day, err := NormalizeQueryDay(rawDay, s.now())
+	if err != nil {
+		return TeamDetail{}, err
+	}
+	return s.repo.DeleteProject(ctx, userID, strings.TrimSpace(teamID), strings.TrimSpace(projectID), day)
+}
+
 func (s *Service) CreateTask(ctx context.Context, userID uint64, teamID string, input CreateTaskInput) (TeamDetail, error) {
 	title, err := ValidateText(input.Title, "title", 1, 200, "任务标题")
 	if err != nil {
@@ -222,6 +385,15 @@ func (s *Service) CreateTask(ctx context.Context, userID uint64, teamID string, 
 	note, err := ValidateText(input.Note, "note", 0, 1000, "任务说明")
 	if err != nil {
 		return TeamDetail{}, err
+	}
+	stageTitle, err := ValidateText(input.StageTitle, "stageTitle", 0, 100, "阶段名称")
+	if err != nil {
+		return TeamDetail{}, err
+	}
+	var projectID *string
+	if input.ProjectID != nil && strings.TrimSpace(*input.ProjectID) != "" {
+		trimmed := strings.TrimSpace(*input.ProjectID)
+		projectID = &trimmed
 	}
 	var scheduledOn *string
 	if input.ScheduledOn != nil && strings.TrimSpace(*input.ScheduledOn) != "" {
@@ -232,6 +404,15 @@ func (s *Service) CreateTask(ctx context.Context, userID uint64, teamID string, 
 		formatted := parsed.Format("2006-01-02")
 		scheduledOn = &formatted
 	}
+	var dueOn *string
+	if input.DueOn != nil && strings.TrimSpace(*input.DueOn) != "" {
+		parsed, err := ParseDay(strings.TrimSpace(*input.DueOn))
+		if err != nil {
+			return TeamDetail{}, err
+		}
+		formatted := parsed.Format("2006-01-02")
+		dueOn = &formatted
+	}
 	day, err := NormalizeQueryDay(input.Day, s.now())
 	if err != nil {
 		return TeamDetail{}, err
@@ -240,7 +421,16 @@ func (s *Service) CreateTask(ctx context.Context, userID uint64, teamID string, 
 	if err != nil {
 		return TeamDetail{}, err
 	}
-	return s.repo.CreateTask(ctx, userID, strings.TrimSpace(teamID), taskID, title, note, scheduledOn, input.AssignToMe, day)
+	return s.repo.CreateTask(ctx, userID, strings.TrimSpace(teamID), taskID, CreateTaskInput{
+		ProjectID:   projectID,
+		Title:       title,
+		Note:        note,
+		StageTitle:  stageTitle,
+		ScheduledOn: scheduledOn,
+		DueOn:       dueOn,
+		AssignToMe:  input.AssignToMe,
+		Day:         day,
+	})
 }
 
 func (s *Service) UpdateTask(ctx context.Context, userID uint64, teamID, taskID string, input UpdateTaskInput) (TeamDetail, error) {
@@ -259,6 +449,17 @@ func (s *Service) UpdateTask(ctx context.Context, userID uint64, teamID, taskID 
 		}
 		normalized.Note = &note
 	}
+	if input.StageTitle != nil {
+		st, err := ValidateText(*input.StageTitle, "stageTitle", 0, 100, "阶段名称")
+		if err != nil {
+			return TeamDetail{}, err
+		}
+		normalized.StageTitle = &st
+	}
+	if input.ProjectID != nil && strings.TrimSpace(*input.ProjectID) != "" {
+		pid := strings.TrimSpace(*input.ProjectID)
+		normalized.ProjectID = &pid
+	}
 	if input.ScheduledOn != nil && strings.TrimSpace(*input.ScheduledOn) != "" {
 		parsed, err := ParseDay(strings.TrimSpace(*input.ScheduledOn))
 		if err != nil {
@@ -267,9 +468,17 @@ func (s *Service) UpdateTask(ctx context.Context, userID uint64, teamID, taskID 
 		formatted := parsed.Format("2006-01-02")
 		normalized.ScheduledOn = &formatted
 	}
+	if input.DueOn != nil && strings.TrimSpace(*input.DueOn) != "" {
+		parsed, err := ParseDay(strings.TrimSpace(*input.DueOn))
+		if err != nil {
+			return TeamDetail{}, err
+		}
+		formatted := parsed.Format("2006-01-02")
+		normalized.DueOn = &formatted
+	}
 	if input.Status != nil {
 		status := strings.TrimSpace(*input.Status)
-		if status != "todo" && status != "done" {
+		if status != "todo" && status != "doing" && status != "done" {
 			return TeamDetail{}, invalid("status", "invalid", "任务状态无效")
 		}
 		normalized.Status = &status

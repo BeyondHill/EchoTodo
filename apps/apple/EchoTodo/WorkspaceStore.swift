@@ -27,6 +27,7 @@ final class WorkspaceStore: ObservableObject {
     @Published private(set) var teams: [TeamSummary] = []
     @Published private(set) var activeTeam: TeamDetail?
     @Published private(set) var myTeamTasks: [MyTeamTaskItem] = []
+    @Published private(set) var myTeamProjects: [MyTeamProjectItem] = []
     @Published private(set) var teamLoading = false
     @Published private(set) var teamBusy = false
     @Published var teamError: String?
@@ -128,6 +129,7 @@ final class WorkspaceStore: ObservableObject {
                 isReady = true
                 loadError = nil
                 Task { await refreshMyTeamTasks() }
+                Task { await refreshMyTeamProjects() }
                 Task { await refreshMyHallHabits() }
                 Task { await refreshReviewNotes() }
                 Task { await refreshEchoInbox() }
@@ -352,10 +354,6 @@ final class WorkspaceStore: ObservableObject {
         try await commit(WorkspaceRules.upserting(task, in: workspace))
     }
 
-    func save(_ project: TodoProject) async throws {
-        try await commit(WorkspaceRules.upserting(project, in: workspace))
-    }
-
     func save(_ habit: TodoHabit) async throws {
         try await commit(HabitRules.upserting(habit, in: workspace))
     }
@@ -378,12 +376,52 @@ final class WorkspaceStore: ObservableObject {
         try await commit(RewardRules.deleting(id, in: workspace))
     }
 
+    func save(_ project: TodoProject, templateID: String? = nil) async throws {
+        var next = try WorkspaceRules.upserting(project, in: workspace)
+        if let templateID, templateID != "blank", !workspace.projects.contains(where: { $0.id == project.id }) {
+            let now = Date()
+            let starter = ProjectTemplates.instantiate(projectID: project.id, templateID: templateID)
+            for item in starter {
+                next = try WorkspaceRules.upserting(item, in: next, now: now)
+            }
+        }
+        try await commit(next)
+    }
+
+    func moveTaskStatus(_ task: TodoTask, to status: TaskStatus) {
+        Task {
+            await perform {
+                guard let current = workspace.tasks.first(where: { $0.id == task.id }) else {
+                    throw WorkspaceError.invalid("任务不存在。")
+                }
+                guard current.status != status else { return }
+                let now = Date()
+                if status == .done {
+                    try await commit(WorkspaceRules.completing(current.id, done: true, in: workspace, now: now))
+                    TaskFeedback.completed()
+                } else {
+                    var next = workspace
+                    if current.status == .done {
+                        next = try WorkspaceRules.completing(current.id, done: false, in: next, now: now)
+                    }
+                    if var refreshed = next.tasks.first(where: { $0.id == current.id }) {
+                        refreshed.status = status
+                        refreshed.completedAt = nil
+                        next = try WorkspaceRules.upserting(refreshed, in: next, now: now)
+                    }
+                    try await commit(next)
+                }
+            }
+        }
+    }
+
     // MARK: - Teams
 
     private func clearTeams() {
         teams = []
         activeTeam = nil
         myTeamTasks = []
+        myTeamProjects = []
         teamLoading = false
         teamBusy = false
         teamError = nil
@@ -415,6 +453,23 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
+    func refreshMyTeamProjects() async {
+        guard let sessionID = activeSessionID else {
+            myTeamProjects = []
+            return
+        }
+        do {
+            let items = try await cloudClient.listMyTeamProjects(
+                day: LocalDay.string(),
+                expectedSessionID: sessionID
+            )
+            guard activeSessionID == sessionID else { return }
+            myTeamProjects = items
+        } catch {
+            // Keep ProjectsView responsive if team endpoint is temporarily unreachable.
+        }
+    }
+
     func refreshTeams(selectTeamID: String? = nil) async {
         guard let sessionID = activeSessionID else {
             clearTeams()
@@ -439,6 +494,7 @@ final class WorkspaceStore: ObservableObject {
                 activeTeam = nil
             }
             myTeamTasks = try await cloudClient.listMyTeamTasks(day: today, expectedSessionID: sessionID)
+            myTeamProjects = try await cloudClient.listMyTeamProjects(day: today, expectedSessionID: sessionID)
         } catch {
             if activeSessionID == sessionID { teamError = error.localizedDescription }
         }
@@ -466,6 +522,7 @@ final class WorkspaceStore: ObservableObject {
     private func runTeamMutation(
         notice: String? = nil,
         reloadMyTasks: Bool = false,
+        reloadMyProjects: Bool = false,
         action: (String, String) async throws -> TeamDetail
     ) async -> Bool {
         guard let sessionID = activeSessionID, !teamBusy else { return false }
@@ -481,6 +538,9 @@ final class WorkspaceStore: ObservableObject {
             syncTeamSummary(detail.team)
             if reloadMyTasks {
                 myTeamTasks = try await cloudClient.listMyTeamTasks(day: today, expectedSessionID: sessionID)
+            }
+            if reloadMyProjects {
+                myTeamProjects = try await cloudClient.listMyTeamProjects(day: today, expectedSessionID: sessionID)
             }
             teamNotice = notice
             return true
@@ -534,6 +594,7 @@ final class WorkspaceStore: ObservableObject {
                 activeTeam = try await cloudClient.getTeamDetail(teamID: nextID, day: today, expectedSessionID: sessionID)
             }
             myTeamTasks = try await cloudClient.listMyTeamTasks(day: today, expectedSessionID: sessionID)
+            myTeamProjects = try await cloudClient.listMyTeamProjects(day: today, expectedSessionID: sessionID)
             teamNotice = isDelete ? "小队已解散" : "已退出小队"
             return true
         } catch {
@@ -574,14 +635,107 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
-    func createTeamTask(teamID: String, title: String, scheduledOn: String?, assignToMe: Bool) async -> Bool {
-        await runTeamMutation(notice: "已添加共享任务", reloadMyTasks: assignToMe) { sid, day in
-            try await cloudClient.createTeamTask(teamID: teamID, title: title, scheduledOn: scheduledOn, assignToMe: assignToMe, day: day, expectedSessionID: sid)
+    func createTeamProject(
+        teamID: String,
+        title: String,
+        description: String = "",
+        color: HabitColor = .ocean,
+        startOn: String? = nil,
+        dueOn: String? = nil,
+        notes: String = "",
+        templateID: String = "blank"
+    ) async -> Bool {
+        let initialTasks = ProjectTemplates.initialTeamTasks(templateID: templateID)
+        return await runTeamMutation(notice: "已创建小队协作项目", reloadMyProjects: true) { sid, day in
+            try await cloudClient.createTeamProject(
+                teamID: teamID,
+                title: title,
+                description: description,
+                color: color,
+                startOn: startOn,
+                dueOn: dueOn,
+                notes: notes,
+                initialTasks: initialTasks,
+                day: day,
+                expectedSessionID: sid
+            )
         }
     }
 
-    func updateTeamTask(teamID: String, taskID: String, claim: Bool = false, unclaim: Bool = false, status: TeamTaskStatus? = nil) async -> Bool {
-        let ok = await runTeamMutation(reloadMyTasks: true) { sid, day in
+    func updateTeamProject(
+        teamID: String,
+        projectID: String,
+        title: String? = nil,
+        description: String? = nil,
+        color: HabitColor? = nil,
+        status: ProjectStatus? = nil,
+        startOn: String? = nil,
+        clearStartOn: Bool = false,
+        dueOn: String? = nil,
+        clearDueOn: Bool = false,
+        notes: String? = nil
+    ) async -> Bool {
+        await runTeamMutation(notice: "协作项目已更新", reloadMyProjects: true) { sid, day in
+            try await cloudClient.updateTeamProject(
+                teamID: teamID,
+                projectID: projectID,
+                title: title,
+                description: description,
+                color: color,
+                status: status,
+                startOn: startOn,
+                clearStartOn: clearStartOn,
+                dueOn: dueOn,
+                clearDueOn: clearDueOn,
+                notes: notes,
+                day: day,
+                expectedSessionID: sid
+            )
+        }
+    }
+
+    func deleteTeamProject(teamID: String, projectID: String) async -> Bool {
+        await runTeamMutation(notice: "已删除协作项目", reloadMyProjects: true) { sid, day in
+            try await cloudClient.deleteTeamProject(teamID: teamID, projectID: projectID, day: day, expectedSessionID: sid)
+        }
+    }
+
+    func createTeamTask(
+        teamID: String,
+        projectID: String? = nil,
+        title: String,
+        stageTitle: String = "",
+        scheduledOn: String? = nil,
+        dueOn: String? = nil,
+        assignToMe: Bool
+    ) async -> Bool {
+        await runTeamMutation(
+            notice: "已添加共享任务",
+            reloadMyTasks: assignToMe,
+            reloadMyProjects: projectID != nil
+        ) { sid, day in
+            try await cloudClient.createTeamTask(
+                teamID: teamID,
+                projectID: projectID,
+                title: title,
+                stageTitle: stageTitle,
+                scheduledOn: scheduledOn,
+                dueOn: dueOn,
+                assignToMe: assignToMe,
+                day: day,
+                expectedSessionID: sid
+            )
+        }
+    }
+
+    func updateTeamTask(
+        teamID: String,
+        taskID: String,
+        claim: Bool = false,
+        unclaim: Bool = false,
+        status: TeamTaskStatus? = nil
+    ) async -> Bool {
+        let ok = await runTeamMutation(reloadMyTasks: true, reloadMyProjects: true) { sid, day in
             try await cloudClient.updateTeamTask(teamID: teamID, taskID: taskID, claim: claim, unclaim: unclaim, status: status, day: day, expectedSessionID: sid)
         }
         if ok && status == .done { TaskFeedback.completed() }
@@ -589,7 +743,7 @@ final class WorkspaceStore: ObservableObject {
     }
 
     func deleteTeamTask(teamID: String, taskID: String) async -> Bool {
-        await runTeamMutation(reloadMyTasks: true) { sid, day in
+        await runTeamMutation(reloadMyTasks: true, reloadMyProjects: true) { sid, day in
             try await cloudClient.deleteTeamTask(teamID: teamID, taskID: taskID, day: day, expectedSessionID: sid)
         }
     }

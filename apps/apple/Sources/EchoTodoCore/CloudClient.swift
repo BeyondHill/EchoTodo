@@ -257,6 +257,18 @@ actor CloudClient {
         return payload?.items ?? []
     }
 
+    func listMyTeamProjects(day: String, expectedSessionID: String? = nil) async throws -> [MyTeamProjectItem] {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedDay = day.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? day
+        let payload: MyTeamProjectsPayload? = try await send(
+            session: active,
+            path: "/teams/my-projects?day=\(encodedDay)",
+            method: "GET",
+            body: Optional<EmptyBody>.none
+        )
+        return payload?.items ?? []
+    }
+
     func getTeamDetail(teamID: String, day: String, expectedSessionID: String? = nil) async throws -> TeamDetail {
         let active = try requireSession(expectedSessionID: expectedSessionID)
         let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
@@ -424,21 +436,144 @@ actor CloudClient {
         return detail
     }
 
-    func createTeamTask(teamID: String, title: String, note: String = "", scheduledOn: String? = nil, assignToMe: Bool = false, day: String, expectedSessionID: String? = nil) async throws -> TeamDetail {
+    func createTeamProject(
+        teamID: String,
+        title: String,
+        description: String = "",
+        color: HabitColor = .ocean,
+        startOn: String? = nil,
+        dueOn: String? = nil,
+        notes: String = "",
+        initialTasks: [InitialProjectTaskInput] = [],
+        day: String,
+        expectedSessionID: String? = nil
+    ) async throws -> TeamDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
+        guard let detail: TeamDetail = try await send(
+            session: active,
+            path: "/teams/\(encodedID)/projects",
+            method: "POST",
+            body: TeamProjectCreateBody(
+                title: title,
+                description: description,
+                color: color.rawValue,
+                startOn: startOn,
+                dueOn: dueOn,
+                notes: notes,
+                initialTasks: initialTasks.isEmpty ? nil : initialTasks,
+                day: day
+            )
+        ) else {
+            throw CloudAPIError(status: 500, message: "创建协作项目响应无效。")
+        }
+        return detail
+    }
+
+    func updateTeamProject(
+        teamID: String,
+        projectID: String,
+        title: String? = nil,
+        description: String? = nil,
+        color: HabitColor? = nil,
+        status: ProjectStatus? = nil,
+        startOn: String? = nil,
+        clearStartOn: Bool = false,
+        dueOn: String? = nil,
+        clearDueOn: Bool = false,
+        notes: String? = nil,
+        day: String,
+        expectedSessionID: String? = nil
+    ) async throws -> TeamDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
+        let encodedPID = projectID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? projectID
+        guard let detail: TeamDetail = try await send(
+            session: active,
+            path: "/teams/\(encodedID)/projects/\(encodedPID)",
+            method: "PATCH",
+            body: TeamProjectUpdateBody(
+                title: title,
+                description: description,
+                color: color?.rawValue,
+                status: status?.rawValue,
+                startOn: startOn,
+                clearStartOn: clearStartOn ? true : nil,
+                dueOn: dueOn,
+                clearDueOn: clearDueOn ? true : nil,
+                notes: notes,
+                day: day
+            )
+        ) else {
+            throw CloudAPIError(status: 500, message: "更新协作项目响应无效。")
+        }
+        return detail
+    }
+
+    func deleteTeamProject(teamID: String, projectID: String, day: String, expectedSessionID: String? = nil) async throws -> TeamDetail {
+        let active = try requireSession(expectedSessionID: expectedSessionID)
+        let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
+        let encodedPID = projectID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? projectID
+        let encodedDay = day.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? day
+        guard let detail: TeamDetail = try await send(
+            session: active,
+            path: "/teams/\(encodedID)/projects/\(encodedPID)?day=\(encodedDay)",
+            method: "DELETE",
+            body: Optional<EmptyBody>.none
+        ) else {
+            throw CloudAPIError(status: 500, message: "删除协作项目响应无效。")
+        }
+        return detail
+    }
+
+    func createTeamTask(
+        teamID: String,
+        projectID: String? = nil,
+        title: String,
+        note: String = "",
+        stageTitle: String = "",
+        scheduledOn: String? = nil,
+        dueOn: String? = nil,
+        assignToMe: Bool = false,
+        day: String,
+        expectedSessionID: String? = nil
+    ) async throws -> TeamDetail {
         let active = try requireSession(expectedSessionID: expectedSessionID)
         let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
         guard let detail: TeamDetail = try await send(
             session: active,
             path: "/teams/\(encodedID)/tasks",
             method: "POST",
-            body: TeamTaskCreateBody(title: title, note: note, scheduledOn: scheduledOn, assignToMe: assignToMe, day: day)
+            body: TeamTaskCreateBody(
+                projectId: projectID,
+                title: title,
+                note: note,
+                stageTitle: stageTitle.isEmpty ? nil : stageTitle,
+                scheduledOn: scheduledOn,
+                dueOn: dueOn,
+                assignToMe: assignToMe,
+                day: day
+            )
         ) else {
             throw CloudAPIError(status: 500, message: "创建小队任务响应无效。")
         }
         return detail
     }
 
-    func updateTeamTask(teamID: String, taskID: String, claim: Bool = false, unclaim: Bool = false, status: TeamTaskStatus? = nil, day: String, expectedSessionID: String? = nil) async throws -> TeamDetail {
+    func updateTeamTask(
+        teamID: String,
+        taskID: String,
+        projectID: String? = nil,
+        clearProjectID: Bool = false,
+        stageTitle: String? = nil,
+        dueOn: String? = nil,
+        clearDueOn: Bool = false,
+        claim: Bool = false,
+        unclaim: Bool = false,
+        status: TeamTaskStatus? = nil,
+        day: String,
+        expectedSessionID: String? = nil
+    ) async throws -> TeamDetail {
         let active = try requireSession(expectedSessionID: expectedSessionID)
         let encodedID = teamID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? teamID
         let encodedTID = taskID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? taskID
@@ -447,6 +582,11 @@ actor CloudClient {
             path: "/teams/\(encodedID)/tasks/\(encodedTID)",
             method: "PATCH",
             body: TeamTaskUpdateBody(
+                projectId: projectID,
+                clearProjectId: clearProjectID ? true : nil,
+                stageTitle: stageTitle,
+                dueOn: dueOn,
+                clearDueOn: clearDueOn ? true : nil,
                 claim: claim ? true : nil,
                 unclaim: unclaim ? true : nil,
                 status: status?.rawValue,
@@ -978,15 +1118,47 @@ private struct TeamEchoBody: Encodable {
     let day: String
 }
 
+private struct TeamProjectCreateBody: Encodable {
+    let title: String
+    let description: String
+    let color: String
+    let startOn: String?
+    let dueOn: String?
+    let notes: String
+    let initialTasks: [InitialProjectTaskInput]?
+    let day: String
+}
+
+private struct TeamProjectUpdateBody: Encodable {
+    let title: String?
+    let description: String?
+    let color: String?
+    let status: String?
+    let startOn: String?
+    let clearStartOn: Bool?
+    let dueOn: String?
+    let clearDueOn: Bool?
+    let notes: String?
+    let day: String
+}
+
 private struct TeamTaskCreateBody: Encodable {
+    let projectId: String?
     let title: String
     let note: String
+    let stageTitle: String?
     let scheduledOn: String?
+    let dueOn: String?
     let assignToMe: Bool
     let day: String
 }
 
 private struct TeamTaskUpdateBody: Encodable {
+    let projectId: String?
+    let clearProjectId: Bool?
+    let stageTitle: String?
+    let dueOn: String?
+    let clearDueOn: Bool?
     let claim: Bool?
     let unclaim: Bool?
     let status: String?

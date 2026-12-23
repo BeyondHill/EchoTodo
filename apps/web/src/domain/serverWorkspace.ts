@@ -43,8 +43,13 @@ export function readServerWorkspace(value:unknown):ServerWorkspace {
   if(!Number.isInteger(settings.dailyEntertainmentMinutes) || Number(settings.dailyEntertainmentMinutes)<0 || Number(settings.dailyEntertainmentMinutes)>720)invalid('settings.dailyEntertainmentMinutes');
   const projects=raw.projects.map((value,index):Project=>{
     const path=`projects[${index}]`;
-    const p=object(value,['id','title','description','status','building'],path);
-    return {id:text(p.id,128,`${path}.id`,true),title:text(p.title,200,`${path}.title`,true),description:text(p.description,10000,`${path}.description`),status:choice(p.status,['active','paused','completed','archived'],`${path}.status`) as Project['status'],building:choice(p.building,['house','lighthouse','garden'],`${path}.building`) as Project['building']};
+    const p=object(value,['id','title','description','status','building','color','startOn','dueOn','notes'],path);
+    const color=(p.color===undefined || p.color===null || p.color==='')?'ocean':choice(p.color,['ocean','amber','terracotta','sage','lavender'],`${path}.color`) as Project['color'];
+    const startOn=day(p.startOn,`${path}.startOn`);
+    const dueOn=day(p.dueOn,`${path}.dueOn`);
+    if(startOn && dueOn && startOn>dueOn)invalid(`${path}.dueOn`);
+    const notes=(p.notes===undefined || p.notes===null)?'':text(p.notes,10000,`${path}.notes`);
+    return {id:text(p.id,128,`${path}.id`,true),title:text(p.title,200,`${path}.title`,true),description:text(p.description,10000,`${path}.description`),status:choice(p.status,['active','paused','completed','archived'],`${path}.status`) as Project['status'],building:choice(p.building,['house','lighthouse','garden'],`${path}.building`) as Project['building'],color,startOn,dueOn,notes};
   });
   const tasks=raw.tasks.map((value,index):Task=>{
     const path=`tasks[${index}]`;
@@ -130,7 +135,7 @@ export function readServerWorkspace(value:unknown):ServerWorkspace {
   return {schemaVersion:1,projects,tasks,habits,rewards,settings:{reduceMotion:flag(settings.reduceMotion,'settings.reduceMotion'),dailyEntertainmentMinutes:settings.dailyEntertainmentMinutes as number}};
 }
 export function toServerWorkspace(state:Workspace):ServerWorkspace {
-  return readServerWorkspace({schemaVersion:state.schemaVersion,projects:state.projects,tasks:state.tasks.map(task=>({...task,urgent:task.urgent ?? false})),habits:state.habits ?? [],rewards:state.rewards ?? [],settings:state.settings});
+  return readServerWorkspace({schemaVersion:state.schemaVersion,projects:state.projects.map(project=>({...project,color:project.color ?? 'ocean',startOn:project.startOn ?? null,dueOn:project.dueOn ?? null,notes:project.notes ?? ''})),tasks:state.tasks.map(task=>({...task,urgent:task.urgent ?? false})),habits:state.habits ?? [],rewards:state.rewards ?? [],settings:state.settings});
 }
 export function readServerSnapshot(value:unknown):ServerSnapshot {
   const raw=object(value,['serverRevision','workspace','recordVersions'],'snapshot');

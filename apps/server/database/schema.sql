@@ -50,6 +50,10 @@ CREATE TABLE `projects` (
   `description` text NOT NULL COMMENT '项目说明',
   `status` varchar(32) NOT NULL DEFAULT 'active' COMMENT '项目状态：active进行中，paused暂歇，completed已完成，archived已归档',
   `building` varchar(32) NOT NULL DEFAULT 'house' COMMENT '旧展示兼容字段：house房屋，lighthouse灯塔，garden花园',
+  `color` varchar(32) NOT NULL DEFAULT 'ocean' COMMENT '项目手帐色标：ocean/amber/terracotta/sage/lavender',
+  `start_on` date DEFAULT NULL COMMENT '项目计划开始日期（YYYY-MM-DD）',
+  `due_on` date DEFAULT NULL COMMENT '项目目标截止日期（YYYY-MM-DD）',
+  `notes` text DEFAULT NULL COMMENT '项目备忘与结项复盘',
   `version` bigint unsigned NOT NULL DEFAULT '1' COMMENT '项目记录版本，每次成功修改或删除递增，用于并发校验',
   `sort_order` bigint unsigned NOT NULL DEFAULT '0' COMMENT '项目列表顺序，迁移时保留原列表顺序',
   `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '项目记录创建时间，UTC，迁入记录为迁入时间',
@@ -60,6 +64,8 @@ CREATE TABLE `projects` (
   KEY `idx_projects_order` (`user_id`,`deleted_at`,`sort_order`),
   CONSTRAINT `fk_projects_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`),
   CONSTRAINT `chk_projects_building` CHECK ((`building` in (_utf8mb4'house',_utf8mb4'lighthouse',_utf8mb4'garden'))),
+  CONSTRAINT `chk_projects_color` CHECK ((`color` in ('ocean','amber','terracotta','sage','lavender'))),
+  CONSTRAINT `chk_projects_dates` CHECK ((`start_on` is null) or (`due_on` is null) or (`start_on` <= `due_on`)),
   CONSTRAINT `chk_projects_status` CHECK ((`status` in (_utf8mb4'active',_utf8mb4'paused',_utf8mb4'completed',_utf8mb4'archived'))),
   CONSTRAINT `chk_projects_version` CHECK ((`version` between 1 and 9007199254740991))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户项目表，每个项目独立保存，删除保留记录';
@@ -273,13 +279,39 @@ CREATE TABLE `team_habit_echoes` (
   CONSTRAINT `fk_team_habit_echoes_from` FOREIGN KEY (`from_user_id`) REFERENCES `users` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='小队打卡轻量鼓励回响表（每人每天可给队友点一次）';
 
+CREATE TABLE `team_projects` (
+  `id` varchar(64) COLLATE utf8mb4_0900_bin NOT NULL COMMENT '小队协作项目编号',
+  `team_id` varchar(64) COLLATE utf8mb4_0900_bin NOT NULL COMMENT '所属小队编号',
+  `title` varchar(120) NOT NULL COMMENT '项目名称',
+  `description` varchar(2000) NOT NULL DEFAULT '' COMMENT '项目简介',
+  `color` varchar(32) NOT NULL DEFAULT 'ocean' COMMENT '手帐色标',
+  `status` varchar(16) NOT NULL DEFAULT 'active' COMMENT '项目状态：active进行中，paused暂歇，completed已完成，archived已归档',
+  `start_on` date DEFAULT NULL COMMENT '计划开始日期（YYYY-MM-DD）',
+  `due_on` date DEFAULT NULL COMMENT '目标截止日期（YYYY-MM-DD）',
+  `notes` text DEFAULT NULL COMMENT '项目备忘与结项复盘',
+  `created_by` bigint unsigned NOT NULL COMMENT '创建人用户编号',
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间，UTC',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，UTC',
+  `deleted_at` datetime(3) DEFAULT NULL COMMENT '删除时间，UTC',
+  PRIMARY KEY (`id`),
+  KEY `idx_team_projects_team` (`team_id`,`deleted_at`,`status`,`created_at`),
+  CONSTRAINT `fk_team_projects_team` FOREIGN KEY (`team_id`) REFERENCES `teams` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_team_projects_creator` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`),
+  CONSTRAINT `chk_team_projects_color` CHECK ((`color` in ('ocean','amber','terracotta','sage','lavender'))),
+  CONSTRAINT `chk_team_projects_status` CHECK ((`status` in ('active','paused','completed','archived'))),
+  CONSTRAINT `chk_team_projects_dates` CHECK ((`start_on` is null) or (`due_on` is null) or (`start_on` <= `due_on`))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='小队多人协作项目表';
+
 CREATE TABLE `team_tasks` (
   `id` varchar(64) COLLATE utf8mb4_0900_bin NOT NULL COMMENT '共享任务编号',
   `team_id` varchar(64) COLLATE utf8mb4_0900_bin NOT NULL COMMENT '所属小队编号',
+  `project_id` varchar(64) COLLATE utf8mb4_0900_bin DEFAULT NULL COMMENT '可选所属小队协作项目编号',
   `title` varchar(200) NOT NULL COMMENT '任务标题',
   `note` varchar(1000) NOT NULL DEFAULT '' COMMENT '任务补充说明',
-  `status` varchar(16) NOT NULL DEFAULT 'todo' COMMENT '任务状态：todo待办，done已完成',
+  `stage_title` varchar(100) NOT NULL DEFAULT '' COMMENT '可选所属阶段名称',
+  `status` varchar(16) NOT NULL DEFAULT 'todo' COMMENT '任务状态：todo待办，doing进行中，done已完成',
   `scheduled_on` date DEFAULT NULL COMMENT '安排日期（YYYY-MM-DD）',
+  `due_on` date DEFAULT NULL COMMENT '任务截止日期（YYYY-MM-DD）',
   `assignee_user_id` bigint unsigned DEFAULT NULL COMMENT '认领人用户编号',
   `completed_by_user_id` bigint unsigned DEFAULT NULL COMMENT '完成人用户编号',
   `completed_at` datetime(3) DEFAULT NULL COMMENT '完成时间，UTC',
@@ -290,12 +322,14 @@ CREATE TABLE `team_tasks` (
   `deleted_at` datetime(3) DEFAULT NULL COMMENT '删除时间，UTC',
   PRIMARY KEY (`id`),
   KEY `idx_team_tasks_team` (`team_id`,`deleted_at`,`status`,`scheduled_on`),
+  KEY `idx_team_tasks_project` (`team_id`,`project_id`,`deleted_at`,`status`),
   KEY `idx_team_tasks_assignee` (`assignee_user_id`,`deleted_at`,`status`,`scheduled_on`),
   CONSTRAINT `fk_team_tasks_team` FOREIGN KEY (`team_id`) REFERENCES `teams` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_team_tasks_project` FOREIGN KEY (`project_id`) REFERENCES `team_projects` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_team_tasks_assignee` FOREIGN KEY (`assignee_user_id`) REFERENCES `users` (`id`),
   CONSTRAINT `fk_team_tasks_completed_by` FOREIGN KEY (`completed_by_user_id`) REFERENCES `users` (`id`),
   CONSTRAINT `fk_team_tasks_creator` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`),
-  CONSTRAINT `chk_team_tasks_status` CHECK ((`status` in ('todo','done')))
+  CONSTRAINT `chk_team_tasks_status` CHECK ((`status` in ('todo','doing','done')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='小队共享任务清单表，支持认领与完成';
 
 CREATE TABLE `team_rewards` (

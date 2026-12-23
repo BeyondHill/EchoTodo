@@ -113,6 +113,21 @@ func Validate(state Workspace) error {
 		if !oneOf(project.Building, "house", "lighthouse", "garden") {
 			return invalid(field+".building", "invalid_enum")
 		}
+		if project.Color != "" && !oneOf(project.Color, "ocean", "amber", "terracotta", "sage", "lavender") {
+			return invalid(field+".color", "invalid_enum")
+		}
+		if !validDay(project.StartOn) {
+			return invalid(field+".startOn", "invalid_date")
+		}
+		if !validDay(project.DueOn) {
+			return invalid(field+".dueOn", "invalid_date")
+		}
+		if project.StartOn != nil && project.DueOn != nil && *project.StartOn > *project.DueOn {
+			return invalid(field+".dueOn", "date_range")
+		}
+		if err := validateText(field+".notes", project.Notes, 10000, false); err != nil {
+			return err
+		}
 		projects[project.ID] = project
 	}
 	tasks := make(map[string]Task, len(state.Tasks))

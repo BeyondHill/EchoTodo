@@ -23,6 +23,10 @@ func TestValidateValidWorkspace(t *testing.T) {
 	state.Tasks[1].Status = "done"
 	state.Tasks[0].CompletedAt = ptr("2024-02-29T04:00:00Z")
 	state.Tasks[1].CompletedAt = ptr("2024-02-29T04:00:00.12Z")
+	state.Projects[0].Color = "sage"
+	state.Projects[0].StartOn = ptr("2024-02-01")
+	state.Projects[0].DueOn = ptr("2024-03-15")
+	state.Projects[0].Notes = "项目备忘与复盘"
 	state.Projects[0].Status = "completed"
 	if err := Validate(state); err != nil {
 		t.Fatal(err)
@@ -67,6 +71,11 @@ func TestValidateRejectsInvalidWorkspace(t *testing.T) {
 		"project-title":        func(w *Workspace) { w.Projects[0].Title = strings.Repeat("a", 201) },
 		"project-description":  func(w *Workspace) { w.Projects[0].Description = strings.Repeat("a", 10001) },
 		"project-status":       func(w *Workspace) { w.Projects[0].Status = "bad" },
+		"project-color":        func(w *Workspace) { w.Projects[0].Color = "neon" },
+		"project-start-date":   func(w *Workspace) { w.Projects[0].StartOn = ptr("2023-02-29") },
+		"project-due-date":     func(w *Workspace) { w.Projects[0].DueOn = ptr("bad-day") },
+		"project-date-order":   func(w *Workspace) { w.Projects[0].StartOn = ptr("2024-03-10"); w.Projects[0].DueOn = ptr("2024-03-01") },
+		"project-notes":        func(w *Workspace) { w.Projects[0].Notes = strings.Repeat("a", 10001) },
 		"building":             func(w *Workspace) { w.Projects[0].Building = "bad" },
 		"task-status":          func(w *Workspace) { w.Tasks[0].Status = "bad" },
 		"task-kind":            func(w *Workspace) { w.Tasks[1].Kind = "bad" },

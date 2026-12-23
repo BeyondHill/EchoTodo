@@ -87,11 +87,15 @@ type Settings struct {
 }
 
 type Project struct {
-	ID          string `json:"id"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	Status      string `json:"status"`
-	Building    string `json:"building"`
+	ID          string  `json:"id"`
+	Title       string  `json:"title"`
+	Description string  `json:"description"`
+	Status      string  `json:"status"`
+	Building    string  `json:"building"`
+	Color       string  `json:"color,omitempty"`
+	StartOn     *string `json:"startOn,omitempty"`
+	DueOn       *string `json:"dueOn,omitempty"`
+	Notes       string  `json:"notes,omitempty"`
 }
 
 type Task struct {

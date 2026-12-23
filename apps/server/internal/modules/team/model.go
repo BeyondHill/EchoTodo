@@ -12,12 +12,13 @@ import (
 )
 
 const (
-	MaxTeamMembers = 12
-	MaxUserTeams   = 10
-	MaxTeamHabits  = 30
-	MaxTeamTasks   = 200
-	MaxTeamRewards = 30
-	MaxEchoEvents  = 20
+	MaxTeamMembers  = 12
+	MaxUserTeams    = 10
+	MaxTeamHabits   = 30
+	MaxTeamTasks    = 200
+	MaxTeamProjects = 30
+	MaxTeamRewards  = 30
+	MaxEchoEvents   = 20
 )
 
 var (
@@ -93,12 +94,38 @@ type TeamHabit struct {
 	TodayCheckins  []TeamHabitCheckin `json:"todayCheckins"`
 }
 
+type TeamProject struct {
+	ID           string  `json:"id"`
+	Title        string  `json:"title"`
+	Description  string  `json:"description"`
+	Color        string  `json:"color"`
+	Status       string  `json:"status"`
+	StartOn      *string `json:"startOn"`
+	DueOn        *string `json:"dueOn"`
+	Notes        string  `json:"notes"`
+	CreatedBy    string  `json:"createdBy"`
+	TotalTasks   int     `json:"totalTasks"`
+	DoingTasks   int     `json:"doingTasks"`
+	DoneTasks    int     `json:"doneTasks"`
+	OverdueTasks int     `json:"overdueTasks"`
+}
+
+type MyTeamProjectItem struct {
+	TeamID   string      `json:"teamId"`
+	TeamName string      `json:"teamName"`
+	Project  TeamProject `json:"project"`
+}
+
 type TeamTask struct {
 	ID                string  `json:"id"`
+	ProjectID         *string `json:"projectId"`
+	ProjectTitle      *string `json:"projectTitle,omitempty"`
 	Title             string  `json:"title"`
 	Note              string  `json:"note"`
+	StageTitle        string  `json:"stageTitle"`
 	Status            string  `json:"status"`
 	ScheduledOn       *string `json:"scheduledOn"`
+	DueOn             *string `json:"dueOn"`
 	AssigneeUserID    *string `json:"assigneeUserId"`
 	AssigneeName      *string `json:"assigneeName"`
 	CompletedByUserID *string `json:"completedByUserId"`
@@ -133,13 +160,14 @@ type TeamEchoEvent struct {
 }
 
 type TeamDetail struct {
-	Team    TeamSummary     `json:"team"`
-	Day     string          `json:"day"`
-	Members []TeamMember    `json:"members"`
-	Habits  []TeamHabit     `json:"habits"`
-	Tasks   []TeamTask      `json:"tasks"`
-	Rewards []TeamReward    `json:"rewards"`
-	Echoes  []TeamEchoEvent `json:"echoes"`
+	Team     TeamSummary     `json:"team"`
+	Day      string          `json:"day"`
+	Members  []TeamMember    `json:"members"`
+	Habits   []TeamHabit     `json:"habits"`
+	Projects []TeamProject   `json:"projects"`
+	Tasks    []TeamTask      `json:"tasks"`
+	Rewards  []TeamReward    `json:"rewards"`
+	Echoes   []TeamEchoEvent `json:"echoes"`
 }
 
 type MyTeamTaskItem struct {
@@ -167,19 +195,56 @@ type CreateHabitInput struct {
 	Day   string
 }
 
+type InitialProjectTask struct {
+	Title      string
+	StageTitle string
+}
+
+type CreateProjectInput struct {
+	Title        string
+	Description  string
+	Color        string
+	StartOn      *string
+	DueOn        *string
+	Notes        string
+	InitialTasks []InitialProjectTask
+	Day          string
+}
+
+type UpdateProjectInput struct {
+	Title        *string
+	Description  *string
+	Color        *string
+	Status       *string
+	StartOn      *string
+	ClearStartOn bool
+	DueOn        *string
+	ClearDueOn   bool
+	Notes        *string
+	Day          string
+}
+
 type CreateTaskInput struct {
+	ProjectID   *string
 	Title       string
 	Note        string
+	StageTitle  string
 	ScheduledOn *string
+	DueOn       *string
 	AssignToMe  bool
 	Day         string
 }
 
 type UpdateTaskInput struct {
+	ProjectID        *string
+	ClearProjectID   bool
 	Title            *string
 	Note             *string
+	StageTitle       *string
 	ScheduledOn      *string
 	ClearScheduledOn bool
+	DueOn            *string
+	ClearDueOn       bool
 	Claim            bool
 	Unclaim          bool
 	Status           *string

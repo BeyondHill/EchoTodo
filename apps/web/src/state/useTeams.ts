@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref, shallowRef, watch } from 'vue';
-import type { MyTeamTaskItem, TeamDetail, TeamSummary } from '../domain/teams.ts';
+import type { MyTeamProjectItem, MyTeamTaskItem, TeamDetail, TeamProjectStatus, TeamSummary, TeamTaskStatus } from '../domain/teams.ts';
 import { localDate } from '../domain/views.ts';
 import { useAccount } from './useAccount.ts';
 
@@ -9,6 +9,7 @@ export const useTeams = defineStore('teams', () => {
   const teams = shallowRef<TeamSummary[]>([]);
   const activeTeam = shallowRef<TeamDetail | null>(null);
   const myTasks = shallowRef<MyTeamTaskItem[]>([]);
+  const myProjects = shallowRef<MyTeamProjectItem[]>([]);
   const loading = ref(false);
   const busy = ref(false);
   const error = ref('');
@@ -18,6 +19,7 @@ export const useTeams = defineStore('teams', () => {
     teams.value = [];
     activeTeam.value = null;
     myTasks.value = [];
+    myProjects.value = [];
     loading.value = false;
     busy.value = false;
     error.value = '';
@@ -30,6 +32,7 @@ export const useTeams = defineStore('teams', () => {
       clear();
       if (sid && account.user) {
         void refreshMyTasks(localDate());
+        void refreshMyProjects(localDate());
       }
     },
   );
@@ -60,6 +63,21 @@ export const useTeams = defineStore('teams', () => {
     }
   }
 
+  async function refreshMyProjects(day = localDate()) {
+    const sid = account.sessionId;
+    if (!sid || !account.user) {
+      myProjects.value = [];
+      return;
+    }
+    try {
+      const items = await account.client.listMyTeamProjects(day, sid);
+      if (account.sessionId !== sid) return;
+      myProjects.value = items;
+    } catch {
+      /* keep Projects view smooth */
+    }
+  }
+
   async function refreshAll(day = localDate(), selectTeamId?: string) {
     const sid = account.sessionId;
     if (!sid || !account.user) {
@@ -84,7 +102,13 @@ export const useTeams = defineStore('teams', () => {
       } else {
         activeTeam.value = null;
       }
-      myTasks.value = await account.client.listMyTeamTasks(day, sid);
+      const [tasksRes, projectsRes] = await Promise.all([
+        account.client.listMyTeamTasks(day, sid),
+        account.client.listMyTeamProjects(day, sid),
+      ]);
+      if (account.sessionId !== sid) return;
+      myTasks.value = tasksRes;
+      myProjects.value = projectsRes;
     } catch (e) {
       if (account.sessionId === sid) error.value = msg(e, '读取小队失败');
     } finally {
@@ -112,7 +136,7 @@ export const useTeams = defineStore('teams', () => {
   async function runDetailMutation(
     day: string,
     work: (sid: string) => Promise<TeamDetail>,
-    options: { successNotice?: string; reloadMyTasks?: boolean } = {},
+    options: { successNotice?: string; reloadMyTasks?: boolean; reloadMyProjects?: boolean } = {},
   ): Promise<boolean> {
     const sid = account.sessionId;
     if (!sid || busy.value) return false;
@@ -126,6 +150,9 @@ export const useTeams = defineStore('teams', () => {
       syncSummary(detail.team);
       if (options.reloadMyTasks) {
         myTasks.value = await account.client.listMyTeamTasks(day, sid);
+      }
+      if (options.reloadMyProjects) {
+        myProjects.value = await account.client.listMyTeamProjects(day, sid);
       }
       if (options.successNotice) notice.value = options.successNotice;
       return true;
@@ -243,28 +270,104 @@ export const useTeams = defineStore('teams', () => {
     );
   }
 
+  async function createProject(
+    teamId: string,
+    input: {
+      title: string;
+      description?: string;
+      color?: string;
+      startOn?: string | null;
+      dueOn?: string | null;
+      notes?: string;
+      initialTasks?: { title: string; stageTitle?: string }[];
+    },
+    day = localDate(),
+  ) {
+    return runDetailMutation(
+      day,
+      (sid) => account.client.createTeamProject(teamId, { ...input, day }, sid),
+      { successNotice: '已创建小队协作项目', reloadMyProjects: true },
+    );
+  }
+
+  async function updateProject(
+    teamId: string,
+    projectId: string,
+    input: {
+      title?: string;
+      description?: string;
+      color?: string;
+      status?: TeamProjectStatus;
+      startOn?: string | null;
+      clearStartOn?: boolean;
+      dueOn?: string | null;
+      clearDueOn?: boolean;
+      notes?: string;
+    },
+    day = localDate(),
+  ) {
+    return runDetailMutation(
+      day,
+      (sid) => account.client.updateTeamProject(teamId, projectId, { ...input, day }, sid),
+      { successNotice: '协作项目已更新', reloadMyProjects: true },
+    );
+  }
+
+  async function deleteProject(teamId: string, projectId: string, day = localDate()) {
+    return runDetailMutation(
+      day,
+      (sid) => account.client.deleteTeamProject(teamId, projectId, day, sid),
+      { successNotice: '已删除协作项目', reloadMyProjects: true },
+    );
+  }
+
   async function createTask(
     teamId: string,
-    input: { title: string; note?: string; scheduledOn?: string | null; assignToMe?: boolean },
+    input: {
+      projectId?: string | null;
+      title: string;
+      note?: string;
+      stageTitle?: string;
+      scheduledOn?: string | null;
+      dueOn?: string | null;
+      assignToMe?: boolean;
+    },
     day = localDate(),
   ) {
     return runDetailMutation(
       day,
       (sid) => account.client.createTeamTask(teamId, { ...input, day }, sid),
-      { successNotice: '已添加共享任务', reloadMyTasks: !!input.assignToMe },
+      {
+        successNotice: '已添加共享任务',
+        reloadMyTasks: !!input.assignToMe,
+        reloadMyProjects: !!input.projectId,
+      },
     );
   }
 
   async function updateTask(
     teamId: string,
     taskId: string,
-    input: { claim?: boolean; unclaim?: boolean; status?: 'todo' | 'done' },
+    input: {
+      projectId?: string | null;
+      clearProjectId?: boolean;
+      title?: string;
+      note?: string;
+      stageTitle?: string;
+      scheduledOn?: string | null;
+      clearScheduledOn?: boolean;
+      dueOn?: string | null;
+      clearDueOn?: boolean;
+      claim?: boolean;
+      unclaim?: boolean;
+      status?: TeamTaskStatus;
+    },
     day = localDate(),
   ) {
     return runDetailMutation(
       day,
       (sid) => account.client.updateTeamTask(teamId, taskId, { ...input, day }, sid),
-      { reloadMyTasks: true },
+      { reloadMyTasks: true, reloadMyProjects: true },
     );
   }
 
@@ -272,7 +375,7 @@ export const useTeams = defineStore('teams', () => {
     return runDetailMutation(
       day,
       (sid) => account.client.deleteTeamTask(teamId, taskId, day, sid),
-      { reloadMyTasks: true },
+      { reloadMyTasks: true, reloadMyProjects: true },
     );
   }
 
@@ -318,12 +421,14 @@ export const useTeams = defineStore('teams', () => {
     teams,
     activeTeam,
     myTasks,
+    myProjects,
     loading,
     busy,
     error,
     notice,
     clear,
     refreshMyTasks,
+    refreshMyProjects,
     refreshAll,
     selectTeam,
     createTeam,
@@ -336,6 +441,9 @@ export const useTeams = defineStore('teams', () => {
     deleteHabit,
     checkInHabit,
     echoCheckin,
+    createProject,
+    updateProject,
+    deleteProject,
     createTask,
     updateTask,
     deleteTask,

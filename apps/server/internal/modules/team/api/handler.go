@@ -25,6 +25,7 @@ func (h *Handler) RegisterRoutes(protected *gin.RouterGroup) {
 	teams := protected.Group("/teams")
 	teams.GET("", h.listTeams)
 	teams.GET("/my-tasks", h.listMyTasks)
+	teams.GET("/my-projects", h.listMyProjects)
 	teams.POST("", h.createTeam)
 	teams.POST("/join", h.joinTeam)
 
@@ -39,6 +40,10 @@ func (h *Handler) RegisterRoutes(protected *gin.RouterGroup) {
 	teams.DELETE("/:teamId/habits/:habitId", h.deleteHabit)
 	teams.POST("/:teamId/habits/:habitId/checkin", h.checkInHabit)
 	teams.POST("/:teamId/habits/:habitId/echo", h.echoHabitCheckin)
+
+	teams.POST("/:teamId/projects", h.createProject)
+	teams.PATCH("/:teamId/projects/:projectId", h.updateProject)
+	teams.DELETE("/:teamId/projects/:projectId", h.deleteProject)
 
 	teams.POST("/:teamId/tasks", h.createTask)
 	teams.PATCH("/:teamId/tasks/:taskId", h.updateTask)
@@ -77,6 +82,19 @@ func (h *Handler) listMyTasks(c *gin.Context) {
 		return
 	}
 	items, err := h.service.ListMyTasks(c.Request.Context(), uid, c.Query("day"))
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"items": items})
+}
+
+func (h *Handler) listMyProjects(c *gin.Context) {
+	uid, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	items, err := h.service.ListMyProjects(c.Request.Context(), uid, c.Query("day"))
 	if err != nil {
 		writeError(c, err)
 		return
@@ -339,10 +357,115 @@ func (h *Handler) echoHabitCheckin(c *gin.Context) {
 	response.OK(c, detail)
 }
 
+type initialProjectTaskDTO struct {
+	Title      string `json:"title"`
+	StageTitle string `json:"stageTitle"`
+}
+
+type createProjectRequest struct {
+	Title        string                  `json:"title"`
+	Description  string                  `json:"description"`
+	Color        string                  `json:"color"`
+	StartOn      *string                 `json:"startOn"`
+	DueOn        *string                 `json:"dueOn"`
+	Notes        string                  `json:"notes"`
+	InitialTasks []initialProjectTaskDTO `json:"initialTasks"`
+	Day          string                  `json:"day"`
+}
+
+func (h *Handler) createProject(c *gin.Context) {
+	uid, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	var req createProjectRequest
+	if err := request.BindJSON(c, &req); err != nil {
+		response.Error(c, err)
+		return
+	}
+	initTasks := make([]team.InitialProjectTask, 0, len(req.InitialTasks))
+	for _, it := range req.InitialTasks {
+		initTasks = append(initTasks, team.InitialProjectTask{Title: it.Title, StageTitle: it.StageTitle})
+	}
+	detail, err := h.service.CreateProject(c.Request.Context(), uid, c.Param("teamId"), team.CreateProjectInput{
+		Title:        req.Title,
+		Description:  req.Description,
+		Color:        req.Color,
+		StartOn:      req.StartOn,
+		DueOn:        req.DueOn,
+		Notes:        req.Notes,
+		InitialTasks: initTasks,
+		Day:          req.Day,
+	})
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	response.OK(c, detail)
+}
+
+type updateProjectRequest struct {
+	Title        *string `json:"title"`
+	Description  *string `json:"description"`
+	Color        *string `json:"color"`
+	Status       *string `json:"status"`
+	StartOn      *string `json:"startOn"`
+	ClearStartOn bool    `json:"clearStartOn"`
+	DueOn        *string `json:"dueOn"`
+	ClearDueOn   bool    `json:"clearDueOn"`
+	Notes        *string `json:"notes"`
+	Day          string  `json:"day"`
+}
+
+func (h *Handler) updateProject(c *gin.Context) {
+	uid, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	var req updateProjectRequest
+	if err := request.BindJSON(c, &req); err != nil {
+		response.Error(c, err)
+		return
+	}
+	detail, err := h.service.UpdateProject(c.Request.Context(), uid, c.Param("teamId"), c.Param("projectId"), team.UpdateProjectInput{
+		Title:        req.Title,
+		Description:  req.Description,
+		Color:        req.Color,
+		Status:       req.Status,
+		StartOn:      req.StartOn,
+		ClearStartOn: req.ClearStartOn,
+		DueOn:        req.DueOn,
+		ClearDueOn:   req.ClearDueOn,
+		Notes:        req.Notes,
+		Day:          req.Day,
+	})
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	response.OK(c, detail)
+}
+
+func (h *Handler) deleteProject(c *gin.Context) {
+	uid, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	detail, err := h.service.DeleteProject(c.Request.Context(), uid, c.Param("teamId"), c.Param("projectId"), c.Query("day"))
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	response.OK(c, detail)
+}
+
 type createTaskRequest struct {
+	ProjectID   *string `json:"projectId"`
 	Title       string  `json:"title"`
 	Note        string  `json:"note"`
+	StageTitle  string  `json:"stageTitle"`
 	ScheduledOn *string `json:"scheduledOn"`
+	DueOn       *string `json:"dueOn"`
 	AssignToMe  bool    `json:"assignToMe"`
 	Day         string  `json:"day"`
 }
@@ -358,9 +481,12 @@ func (h *Handler) createTask(c *gin.Context) {
 		return
 	}
 	detail, err := h.service.CreateTask(c.Request.Context(), uid, c.Param("teamId"), team.CreateTaskInput{
+		ProjectID:   req.ProjectID,
 		Title:       req.Title,
 		Note:        req.Note,
+		StageTitle:  req.StageTitle,
 		ScheduledOn: req.ScheduledOn,
+		DueOn:       req.DueOn,
 		AssignToMe:  req.AssignToMe,
 		Day:         req.Day,
 	})
@@ -372,10 +498,15 @@ func (h *Handler) createTask(c *gin.Context) {
 }
 
 type updateTaskRequest struct {
+	ProjectID        *string `json:"projectId"`
+	ClearProjectID   bool    `json:"clearProjectId"`
 	Title            *string `json:"title"`
 	Note             *string `json:"note"`
+	StageTitle       *string `json:"stageTitle"`
 	ScheduledOn      *string `json:"scheduledOn"`
 	ClearScheduledOn bool    `json:"clearScheduledOn"`
+	DueOn            *string `json:"dueOn"`
+	ClearDueOn       bool    `json:"clearDueOn"`
 	Claim            bool    `json:"claim"`
 	Unclaim          bool    `json:"unclaim"`
 	Status           *string `json:"status"`
@@ -393,10 +524,15 @@ func (h *Handler) updateTask(c *gin.Context) {
 		return
 	}
 	detail, err := h.service.UpdateTask(c.Request.Context(), uid, c.Param("teamId"), c.Param("taskId"), team.UpdateTaskInput{
+		ProjectID:        req.ProjectID,
+		ClearProjectID:   req.ClearProjectID,
 		Title:            req.Title,
 		Note:             req.Note,
+		StageTitle:       req.StageTitle,
 		ScheduledOn:      req.ScheduledOn,
 		ClearScheduledOn: req.ClearScheduledOn,
+		DueOn:            req.DueOn,
+		ClearDueOn:       req.ClearDueOn,
 		Claim:            req.Claim,
 		Unclaim:          req.Unclaim,
 		Status:           req.Status,

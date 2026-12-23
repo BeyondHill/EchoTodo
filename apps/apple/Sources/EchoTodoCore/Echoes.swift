@@ -301,3 +301,227 @@ enum EchoAnalytics {
         )
     }
 }
+
+struct ProjectTemplateStage: Equatable {
+    let title: String
+    let steps: [String]
+}
+
+struct ProjectTemplate: Equatable, Identifiable {
+    let id: String
+    let name: String
+    let summary: String
+    let defaultColor: HabitColor
+    let stages: [ProjectTemplateStage]
+}
+
+enum ProjectTemplates {
+    static let all: [ProjectTemplate] = [
+        ProjectTemplate(
+            id: "blank",
+            name: "空白项目",
+            summary: "轻装出发，自由添加阶段与步骤",
+            defaultColor: .ocean,
+            stages: []
+        ),
+        ProjectTemplate(
+            id: "product-launch",
+            name: "产品开发上线",
+            summary: "需求、实现、测试与上线回响",
+            defaultColor: .ocean,
+            stages: [
+                ProjectTemplateStage(title: "需求与设计", steps: ["梳理核心目标与边界", "确认界面草图与数据契约"]),
+                ProjectTemplateStage(title: "开发实现", steps: ["搭建核心功能与数据层", "打通关键交互流程"]),
+                ProjectTemplateStage(title: "测试与上线", steps: ["核心路径回归检查", "发布上线并记录复盘"]),
+            ]
+        ),
+        ProjectTemplate(
+            id: "study-sprint",
+            name: "学习备考冲刺",
+            summary: "夯实基础、专项演练、复盘查漏",
+            defaultColor: .sage,
+            stages: [
+                ProjectTemplateStage(title: "梳理知识框架", steps: ["整理目录与重点清单", "完成首轮精读笔记"]),
+                ProjectTemplateStage(title: "专项练习与模拟", steps: ["按模块完成练习题", "限时模拟并统计薄弱项"]),
+                ProjectTemplateStage(title: "冲刺复盘", steps: ["重做错题本", "调整作息与考前清单"]),
+            ]
+        ),
+        ProjectTemplate(
+            id: "trip-event",
+            name: "旅行活动筹备",
+            summary: "路线预算、预订确认、行前准备",
+            defaultColor: .amber,
+            stages: [
+                ProjectTemplateStage(title: "路线与预算", steps: ["确定出行日期与同行人", "列出交通住宿与必去清单"]),
+                ProjectTemplateStage(title: "预订与确认", steps: ["预订车票/机票与住宿", "预约门票或餐厅"]),
+                ProjectTemplateStage(title: "行前准备", steps: ["核对证件与行李清单", "整理随行备忘与紧急联络"]),
+            ]
+        ),
+    ]
+
+    static func instantiate(projectID: String, templateID: String, category: TaskCategory = .work) -> [TodoTask] {
+        guard let tpl = all.first(where: { $0.id == templateID }), !tpl.stages.isEmpty else {
+            return []
+        }
+        var out: [TodoTask] = []
+        for st in tpl.stages {
+            let stage = TodoTask(title: st.title, kind: .stage, category: category, projectId: projectID)
+            out.append(stage)
+            for step in st.steps {
+                out.append(TodoTask(title: step, kind: .task, category: category, projectId: projectID, parentId: stage.id))
+            }
+        }
+        return out
+    }
+
+    static func initialTeamTasks(templateID: String) -> [InitialProjectTaskInput] {
+        guard let tpl = all.first(where: { $0.id == templateID }), !tpl.stages.isEmpty else {
+            return []
+        }
+        var out: [InitialProjectTaskInput] = []
+        for st in tpl.stages {
+            for step in st.steps {
+                out.append(InitialProjectTaskInput(title: step, stageTitle: st.title))
+            }
+        }
+        return out
+    }
+}
+
+struct ProjectHealthSummary: Equatable {
+    let total: Int
+    let done: Int
+    let doing: Int
+    let todo: Int
+    let ratio: Double
+    let stagesTotal: Int
+    let stagesDone: Int
+    let overdue: Int
+    let dueThisWeek: Int
+    let daysRemaining: Int?
+    let nextStepTask: TodoTask?
+}
+
+struct ProjectKanbanColumns: Equatable {
+    let todo: [TodoTask]
+    let doing: [TodoTask]
+    let done: [TodoTask]
+}
+
+struct RoadmapStageItem: Equatable, Identifiable {
+    var id: String { stage.id }
+    let stage: TodoTask
+    let children: [TodoTask]
+    let completed: Int
+    let total: Int
+    let ratio: Double
+    let startOn: String?
+    let dueOn: String?
+    let overdue: Bool
+}
+
+struct ProjectRoadmapData: Equatable {
+    let stages: [RoadmapStageItem]
+    let looseTasks: [TodoTask]
+    let rangeStart: String?
+    let rangeEnd: String?
+}
+
+enum ProjectAnalytics {
+    static func diffDays(from: String, to: String) -> Int? {
+        guard let a = LocalDay.date(from: from, timeZone: LocalDay.calendarTimeZone),
+              let b = LocalDay.date(from: to, timeZone: LocalDay.calendarTimeZone) else { return nil }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = LocalDay.calendarTimeZone
+        return cal.dateComponents([.day], from: a, to: b).day
+    }
+
+    static func actionableTasks(in workspace: Workspace, projectID: String) -> [TodoTask] {
+        let all = workspace.tasks.filter { $0.projectId == projectID }
+        let parents = Set(all.compactMap(\.parentId))
+        return all.filter { !($0.kind == .stage && parents.contains($0.id)) }
+    }
+
+    static func health(of project: TodoProject, in workspace: Workspace, today: String) -> ProjectHealthSummary {
+        let all = workspace.tasks.filter { $0.projectId == project.id }
+        let stages = all.filter { $0.kind == .stage }
+        let actionable = actionableTasks(in: workspace, projectID: project.id)
+        let done = actionable.filter { $0.status == .done }.count
+        let doing = actionable.filter { $0.status == .doing }.count
+        let todo = actionable.filter { $0.status == .todo }.count
+        let weekEnd = EchoAnalytics.shiftDay(today, by: 7)
+        let overdue = actionable.filter { $0.status != .done && ($0.dueOn.map { $0 < today } ?? false) }.count
+        let dueThisWeek = actionable.filter {
+            $0.status != .done && ($0.dueOn.map { $0 >= today && $0 <= weekEnd } ?? false)
+        }.count
+        let daysRemaining = project.dueOn.flatMap { diffDays(from: today, to: $0) }
+        let open = actionable.filter { $0.status != .done }.sorted { a, b in
+            if (a.status == .doing) != (b.status == .doing) { return a.status == .doing }
+            let ad = a.dueOn ?? a.scheduledOn ?? "9999-99-99"
+            let bd = b.dueOn ?? b.scheduledOn ?? "9999-99-99"
+            if ad != bd { return ad < bd }
+            return a.important && !b.important
+        }
+        let ratio = actionable.isEmpty ? (project.status == .completed ? 1.0 : 0.0) : Double(done) / Double(actionable.count)
+        return ProjectHealthSummary(
+            total: actionable.count,
+            done: done,
+            doing: doing,
+            todo: todo,
+            ratio: ratio,
+            stagesTotal: stages.count,
+            stagesDone: stages.filter { $0.status == .done }.count,
+            overdue: overdue,
+            dueThisWeek: dueThisWeek,
+            daysRemaining: daysRemaining,
+            nextStepTask: open.first
+        )
+    }
+
+    static func kanban(for projectID: String, in workspace: Workspace) -> ProjectKanbanColumns {
+        let actionable = actionableTasks(in: workspace, projectID: projectID)
+        return ProjectKanbanColumns(
+            todo: actionable.filter { $0.status == .todo },
+            doing: actionable.filter { $0.status == .doing },
+            done: actionable.filter { $0.status == .done }
+        )
+    }
+
+    static func roadmap(of project: TodoProject, in workspace: Workspace, today: String) -> ProjectRoadmapData {
+        let all = workspace.tasks.filter { $0.projectId == project.id }
+        let stageTasks = all.filter { $0.kind == .stage }
+        let stageIDs = Set(stageTasks.map(\.id))
+        let loose = all.filter { $0.kind != .stage && ($0.parentId == nil || !stageIDs.contains($0.parentId!)) }
+        var candidates: [String] = []
+        if let s = project.startOn { candidates.append(s) }
+        if let d = project.dueOn { candidates.append(d) }
+        let stages: [RoadmapStageItem] = stageTasks.map { stage in
+            let children = all.filter { $0.parentId == stage.id }
+            let prog = WorkspaceRules.progress(of: stage.id, in: workspace)
+            let starts = ([stage.startOn] + children.map { $0.startOn ?? $0.scheduledOn }).compactMap { $0 }.sorted()
+            let dues = ([stage.dueOn] + children.map { $0.dueOn ?? $0.scheduledOn }).compactMap { $0 }.sorted()
+            let startOn = starts.first
+            let dueOn = dues.last
+            if let startOn { candidates.append(startOn) }
+            if let dueOn { candidates.append(dueOn) }
+            let overdue = stage.status != .done && (dueOn.map { $0 < today } ?? false)
+            return RoadmapStageItem(
+                stage: stage,
+                children: children,
+                completed: prog.completed,
+                total: prog.total,
+                ratio: prog.ratio,
+                startOn: startOn,
+                dueOn: dueOn,
+                overdue: overdue
+            )
+        }
+        candidates.sort()
+        return ProjectRoadmapData(
+            stages: stages,
+            looseTasks: loose,
+            rangeStart: candidates.first,
+            rangeEnd: candidates.last
+        )
+    }
+}

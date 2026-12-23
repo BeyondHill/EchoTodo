@@ -149,6 +149,18 @@ enum WorkspaceRules {
             guard !project.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw WorkspaceError.invalid("项目名称不能为空。")
             }
+            if let s = project.startOn, !LocalDay.isValid(s) {
+                throw WorkspaceError.invalid("项目开始日期无效。")
+            }
+            if let d = project.dueOn, !LocalDay.isValid(d) {
+                throw WorkspaceError.invalid("项目截止日期无效。")
+            }
+            if let s = project.startOn, let d = project.dueOn, s > d {
+                throw WorkspaceError.invalid("项目截止日期不能早于开始日期。")
+            }
+            if project.notes.count > 10_000 {
+                throw WorkspaceError.invalid("项目备忘最多 10000 字。")
+            }
             if project.status == .completed && workspace.tasks.contains(where: { $0.projectId == project.id && $0.status != .done }) {
                 throw WorkspaceError.invalid("已完成项目中仍有未完成任务，请保留原文件并核对。")
             }

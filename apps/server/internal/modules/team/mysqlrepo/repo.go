@@ -79,7 +79,7 @@ func (r *Repository) fillSummaryStats(ctx context.Context, q queryer, s *team.Te
 		return err
 	}
 	if err := q.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM team_tasks WHERE team_id = ? AND deleted_at IS NULL AND status = 'todo'
+		SELECT COUNT(*) FROM team_tasks WHERE team_id = ? AND deleted_at IS NULL AND status <> 'done'
 	`, s.ID).Scan(&s.PendingTaskCount); err != nil {
 		return err
 	}
@@ -101,23 +101,25 @@ func (r *Repository) ListMyTasks(ctx context.Context, userID uint64, day string)
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT
 			t.id, t.name,
-			tk.id, tk.title, tk.note, tk.status,
+			tk.id, tk.project_id, tp.title, tk.title, tk.note, tk.stage_title, tk.status,
 			DATE_FORMAT(tk.scheduled_on, '%Y-%m-%d'),
+			DATE_FORMAT(tk.due_on, '%Y-%m-%d'),
 			tk.assignee_user_id, au.nickname, au.username,
 			tk.completed_by_user_id, cu.nickname, cu.username,
 			tk.completed_at, tk.created_by, tk.version
 		FROM team_tasks tk
 		JOIN teams t ON t.id = tk.team_id AND t.deleted_at IS NULL
 		JOIN team_members tm ON tm.team_id = t.id AND tm.user_id = ?
+		LEFT JOIN team_projects tp ON tp.id = tk.project_id AND tp.deleted_at IS NULL
 		LEFT JOIN users au ON au.id = tk.assignee_user_id
 		LEFT JOIN users cu ON cu.id = tk.completed_by_user_id
 		WHERE tk.deleted_at IS NULL
 		  AND tk.assignee_user_id = ?
 		  AND (
-		      (tk.status = 'todo' AND (tk.scheduled_on IS NULL OR tk.scheduled_on <= ?))
+		      (tk.status IN ('todo','doing') AND (tk.scheduled_on IS NULL OR tk.scheduled_on <= ?))
 		      OR (tk.status = 'done' AND DATE(tk.completed_at) = ?)
 		  )
-		ORDER BY tk.status ASC, tk.scheduled_on ASC, tk.created_at ASC
+		ORDER BY (tk.status = 'done') ASC, (tk.status = 'doing') DESC, tk.scheduled_on ASC, tk.created_at ASC
 	`, userID, userID, day, day)
 	if err != nil {
 		return nil, err
@@ -127,15 +129,15 @@ func (r *Repository) ListMyTasks(ctx context.Context, userID uint64, day string)
 	items := []team.MyTeamTaskItem{}
 	for rows.Next() {
 		var item team.MyTeamTaskItem
-		var sched sql.NullString
+		var projID, projTitle, sched, due sql.NullString
 		var assigneeID, completedByID sql.NullInt64
 		var aNick, aUser, cNick, cUser sql.NullString
 		var completedAt sql.NullTime
 		var createdBy uint64
 		if err := rows.Scan(
 			&item.TeamID, &item.TeamName,
-			&item.Task.ID, &item.Task.Title, &item.Task.Note, &item.Task.Status,
-			&sched,
+			&item.Task.ID, &projID, &projTitle, &item.Task.Title, &item.Task.Note, &item.Task.StageTitle, &item.Task.Status,
+			&sched, &due,
 			&assigneeID, &aNick, &aUser,
 			&completedByID, &cNick, &cUser,
 			&completedAt, &createdBy, &item.Task.Version,
@@ -143,9 +145,21 @@ func (r *Repository) ListMyTasks(ctx context.Context, userID uint64, day string)
 			return nil, err
 		}
 		item.Task.CreatedBy = strconv.FormatUint(createdBy, 10)
+		if projID.Valid {
+			v := projID.String
+			item.Task.ProjectID = &v
+		}
+		if projTitle.Valid {
+			v := projTitle.String
+			item.Task.ProjectTitle = &v
+		}
 		if sched.Valid {
 			v := sched.String
 			item.Task.ScheduledOn = &v
+		}
+		if due.Valid {
+			v := due.String
+			item.Task.DueOn = &v
 		}
 		if assigneeID.Valid {
 			idStr := strconv.FormatInt(assigneeID.Int64, 10)
@@ -162,6 +176,56 @@ func (r *Repository) ListMyTasks(ctx context.Context, userID uint64, day string)
 		if completedAt.Valid {
 			ts := completedAt.Time.UTC().Format(time.RFC3339)
 			item.Task.CompletedAt = &ts
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+func (r *Repository) ListMyProjects(ctx context.Context, userID uint64, day string) ([]team.MyTeamProjectItem, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT
+			t.id, t.name,
+			tp.id, tp.title, tp.description, tp.color, tp.status,
+			DATE_FORMAT(tp.start_on, '%Y-%m-%d'),
+			DATE_FORMAT(tp.due_on, '%Y-%m-%d'),
+			COALESCE(tp.notes, ''), tp.created_by,
+			(SELECT COUNT(*) FROM team_tasks tk WHERE tk.project_id = tp.id AND tk.deleted_at IS NULL) AS total_tasks,
+			(SELECT COUNT(*) FROM team_tasks tk WHERE tk.project_id = tp.id AND tk.deleted_at IS NULL AND tk.status = 'doing') AS doing_tasks,
+			(SELECT COUNT(*) FROM team_tasks tk WHERE tk.project_id = tp.id AND tk.deleted_at IS NULL AND tk.status = 'done') AS done_tasks,
+			(SELECT COUNT(*) FROM team_tasks tk WHERE tk.project_id = tp.id AND tk.deleted_at IS NULL AND tk.status <> 'done' AND tk.due_on IS NOT NULL AND tk.due_on < ?) AS overdue_tasks
+		FROM team_projects tp
+		JOIN teams t ON t.id = tp.team_id AND t.deleted_at IS NULL
+		JOIN team_members tm ON tm.team_id = t.id AND tm.user_id = ?
+		WHERE tp.deleted_at IS NULL
+		ORDER BY (tp.status = 'archived') ASC, (tp.status = 'completed') ASC, tp.updated_at DESC
+	`, day, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	items := []team.MyTeamProjectItem{}
+	for rows.Next() {
+		var item team.MyTeamProjectItem
+		var startOn, dueOn sql.NullString
+		var createdBy uint64
+		if err := rows.Scan(
+			&item.TeamID, &item.TeamName,
+			&item.Project.ID, &item.Project.Title, &item.Project.Description, &item.Project.Color, &item.Project.Status,
+			&startOn, &dueOn, &item.Project.Notes, &createdBy,
+			&item.Project.TotalTasks, &item.Project.DoingTasks, &item.Project.DoneTasks, &item.Project.OverdueTasks,
+		); err != nil {
+			return nil, err
+		}
+		item.Project.CreatedBy = strconv.FormatUint(createdBy, 10)
+		if startOn.Valid {
+			v := startOn.String
+			item.Project.StartOn = &v
+		}
+		if dueOn.Valid {
+			v := dueOn.String
+			item.Project.DueOn = &v
 		}
 		items = append(items, item)
 	}
@@ -246,6 +310,13 @@ func (r *Repository) loadTeamDetail(ctx context.Context, q queryer, userID uint6
 	}
 	detail.Tasks = tasks
 	detail.Team.PendingTaskCount = pendingCount
+
+	// Projects
+	projects, err := r.loadProjects(ctx, q, teamID, tasks, day)
+	if err != nil {
+		return team.TeamDetail{}, err
+	}
+	detail.Projects = projects
 
 	// Rewards
 	rewards, err := r.loadRewards(ctx, q, teamID)
@@ -381,19 +452,87 @@ func (r *Repository) loadHabits(ctx context.Context, q queryer, userID uint64, t
 	return habits, len(checkedUsers), todayRows.Err()
 }
 
+func (r *Repository) loadProjects(ctx context.Context, q queryer, teamID string, tasks []team.TeamTask, day string) ([]team.TeamProject, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT
+			id, title, description, color, status,
+			DATE_FORMAT(start_on, '%Y-%m-%d'),
+			DATE_FORMAT(due_on, '%Y-%m-%d'),
+			COALESCE(notes, ''), created_by
+		FROM team_projects
+		WHERE team_id = ? AND deleted_at IS NULL
+		ORDER BY (status = 'archived') ASC, (status = 'completed') ASC, created_at DESC
+	`, teamID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	projects := []team.TeamProject{}
+	byID := map[string]int{}
+	for rows.Next() {
+		var p team.TeamProject
+		var startOn, dueOn sql.NullString
+		var createdBy uint64
+		if err := rows.Scan(&p.ID, &p.Title, &p.Description, &p.Color, &p.Status, &startOn, &dueOn, &p.Notes, &createdBy); err != nil {
+			return nil, err
+		}
+		p.CreatedBy = strconv.FormatUint(createdBy, 10)
+		if startOn.Valid {
+			v := startOn.String
+			p.StartOn = &v
+		}
+		if dueOn.Valid {
+			v := dueOn.String
+			p.DueOn = &v
+		}
+		byID[p.ID] = len(projects)
+		projects = append(projects, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, tk := range tasks {
+		if tk.ProjectID == nil {
+			continue
+		}
+		idx, ok := byID[*tk.ProjectID]
+		if !ok {
+			continue
+		}
+		projects[idx].TotalTasks++
+		switch tk.Status {
+		case "done":
+			projects[idx].DoneTasks++
+		case "doing":
+			projects[idx].DoingTasks++
+			if tk.DueOn != nil && *tk.DueOn < day {
+				projects[idx].OverdueTasks++
+			}
+		default:
+			if tk.DueOn != nil && *tk.DueOn < day {
+				projects[idx].OverdueTasks++
+			}
+		}
+	}
+	return projects, nil
+}
+
 func (r *Repository) loadTasks(ctx context.Context, q queryer, teamID string) ([]team.TeamTask, int, error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT
-			tk.id, tk.title, tk.note, tk.status,
+			tk.id, tk.project_id, tp.title, tk.title, tk.note, tk.stage_title, tk.status,
 			DATE_FORMAT(tk.scheduled_on, '%Y-%m-%d'),
+			DATE_FORMAT(tk.due_on, '%Y-%m-%d'),
 			tk.assignee_user_id, au.nickname, au.username,
 			tk.completed_by_user_id, cu.nickname, cu.username,
 			tk.completed_at, tk.created_by, tk.version
 		FROM team_tasks tk
+		LEFT JOIN team_projects tp ON tp.id = tk.project_id AND tp.deleted_at IS NULL
 		LEFT JOIN users au ON au.id = tk.assignee_user_id
 		LEFT JOIN users cu ON cu.id = tk.completed_by_user_id
 		WHERE tk.team_id = ? AND tk.deleted_at IS NULL
-		ORDER BY (tk.status = 'done') ASC, tk.scheduled_on IS NULL ASC, tk.scheduled_on ASC, tk.created_at DESC
+		ORDER BY (tk.status = 'done') ASC, (tk.status = 'doing') DESC, tk.scheduled_on IS NULL ASC, tk.scheduled_on ASC, tk.created_at DESC
 	`, teamID)
 	if err != nil {
 		return nil, 0, err
@@ -404,14 +543,14 @@ func (r *Repository) loadTasks(ctx context.Context, q queryer, teamID string) ([
 	pending := 0
 	for rows.Next() {
 		var t team.TeamTask
-		var sched sql.NullString
+		var projID, projTitle, sched, due sql.NullString
 		var assigneeID, completedByID sql.NullInt64
 		var aNick, aUser, cNick, cUser sql.NullString
 		var completedAt sql.NullTime
 		var createdBy uint64
 		if err := rows.Scan(
-			&t.ID, &t.Title, &t.Note, &t.Status,
-			&sched,
+			&t.ID, &projID, &projTitle, &t.Title, &t.Note, &t.StageTitle, &t.Status,
+			&sched, &due,
 			&assigneeID, &aNick, &aUser,
 			&completedByID, &cNick, &cUser,
 			&completedAt, &createdBy, &t.Version,
@@ -419,12 +558,24 @@ func (r *Repository) loadTasks(ctx context.Context, q queryer, teamID string) ([
 			return nil, 0, err
 		}
 		t.CreatedBy = strconv.FormatUint(createdBy, 10)
-		if t.Status == "todo" {
+		if t.Status != "done" {
 			pending++
+		}
+		if projID.Valid {
+			v := projID.String
+			t.ProjectID = &v
+		}
+		if projTitle.Valid {
+			v := projTitle.String
+			t.ProjectTitle = &v
 		}
 		if sched.Valid {
 			v := sched.String
 			t.ScheduledOn = &v
+		}
+		if due.Valid {
+			v := due.String
+			t.DueOn = &v
 		}
 		if assigneeID.Valid {
 			idStr := strconv.FormatInt(assigneeID.Int64, 10)
@@ -1029,7 +1180,213 @@ func (r *Repository) EchoHabitCheckin(ctx context.Context, userID uint64, teamID
 	return detail, nil
 }
 
-func (r *Repository) CreateTask(ctx context.Context, userID uint64, teamID, taskID, title, note string, scheduledOn *string, assignToMe bool, day string) (team.TeamDetail, error) {
+func (r *Repository) CreateProject(ctx context.Context, userID uint64, teamID, projectID string, input team.CreateProjectInput, initialTaskIDs []string) (team.TeamDetail, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return team.TeamDetail{}, err
+	}
+	defer tx.Rollback()
+
+	if _, err := r.loadMemberRole(ctx, tx, teamID, userID); err != nil {
+		return team.TeamDetail{}, err
+	}
+	var count int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM team_projects WHERE team_id = ? AND deleted_at IS NULL`, teamID).Scan(&count); err != nil {
+		return team.TeamDetail{}, err
+	}
+	if count >= team.MaxTeamProjects {
+		return team.TeamDetail{}, &team.ValidationError{Field: "projects", Reason: "limit", Message: "小队协作项目数量已达上限"}
+	}
+	var startVal, dueVal any
+	if input.StartOn != nil {
+		startVal = *input.StartOn
+	}
+	if input.DueOn != nil {
+		dueVal = *input.DueOn
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO team_projects (id, team_id, title, description, color, status, start_on, due_on, notes, created_by)
+		VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+	`, projectID, teamID, input.Title, input.Description, input.Color, startVal, dueVal, input.Notes, userID); err != nil {
+		return team.TeamDetail{}, err
+	}
+	if len(input.InitialTasks) > 0 {
+		var taskCount int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM team_tasks WHERE team_id = ? AND deleted_at IS NULL`, teamID).Scan(&taskCount); err != nil {
+			return team.TeamDetail{}, err
+		}
+		if taskCount+len(input.InitialTasks) > team.MaxTeamTasks {
+			return team.TeamDetail{}, &team.ValidationError{Field: "tasks", Reason: "limit", Message: "小队任务数量将超出上限"}
+		}
+		for i, it := range input.InitialTasks {
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO team_tasks (id, team_id, project_id, title, note, stage_title, status, created_by)
+				VALUES (?, ?, ?, ?, '', ?, 'todo', ?)
+			`, initialTaskIDs[i], teamID, projectID, it.Title, it.StageTitle, userID); err != nil {
+				return team.TeamDetail{}, err
+			}
+		}
+	}
+	if err := r.recordEvent(ctx, tx, teamID, "joined", userID, fmt.Sprintf("新建了协作项目「%s」", input.Title)); err != nil {
+		return team.TeamDetail{}, err
+	}
+	detail, err := r.loadTeamDetail(ctx, tx, userID, teamID, input.Day)
+	if err != nil {
+		return team.TeamDetail{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return team.TeamDetail{}, err
+	}
+	return detail, nil
+}
+
+func (r *Repository) UpdateProject(ctx context.Context, userID uint64, teamID, projectID string, input team.UpdateProjectInput) (team.TeamDetail, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return team.TeamDetail{}, err
+	}
+	defer tx.Rollback()
+
+	if _, err := r.loadMemberRole(ctx, tx, teamID, userID); err != nil {
+		return team.TeamDetail{}, err
+	}
+	var curTitle, curDesc, curColor, curStatus, curNotes string
+	var curStart, curDue sql.NullString
+	err = tx.QueryRowContext(ctx, `
+		SELECT title, description, color, status,
+			DATE_FORMAT(start_on, '%Y-%m-%d'), DATE_FORMAT(due_on, '%Y-%m-%d'),
+			COALESCE(notes, '')
+		FROM team_projects
+		WHERE id = ? AND team_id = ? AND deleted_at IS NULL
+		FOR UPDATE
+	`, projectID, teamID).Scan(&curTitle, &curDesc, &curColor, &curStatus, &curStart, &curDue, &curNotes)
+	if errors.Is(err, sql.ErrNoRows) {
+		return team.TeamDetail{}, team.ErrNotFound
+	}
+	if err != nil {
+		return team.TeamDetail{}, err
+	}
+
+	nextTitle := curTitle
+	if input.Title != nil {
+		nextTitle = *input.Title
+	}
+	nextDesc := curDesc
+	if input.Description != nil {
+		nextDesc = *input.Description
+	}
+	nextColor := curColor
+	if input.Color != nil {
+		nextColor = *input.Color
+	}
+	nextStatus := curStatus
+	if input.Status != nil {
+		nextStatus = *input.Status
+	}
+	nextNotes := curNotes
+	if input.Notes != nil {
+		nextNotes = *input.Notes
+	}
+	var nextStart, nextDue *string
+	if curStart.Valid {
+		v := curStart.String
+		nextStart = &v
+	}
+	if input.ClearStartOn {
+		nextStart = nil
+	} else if input.StartOn != nil {
+		nextStart = input.StartOn
+	}
+	if curDue.Valid {
+		v := curDue.String
+		nextDue = &v
+	}
+	if input.ClearDueOn {
+		nextDue = nil
+	} else if input.DueOn != nil {
+		nextDue = input.DueOn
+	}
+	if nextStart != nil && nextDue != nil && *nextStart > *nextDue {
+		return team.TeamDetail{}, &team.ValidationError{Field: "dueOn", Reason: "date_range", Message: "目标截止日期不能早于计划开始日期"}
+	}
+	if nextStatus == "completed" && curStatus != "completed" {
+		var openTasks int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM team_tasks WHERE team_id = ? AND project_id = ? AND deleted_at IS NULL AND status <> 'done'`, teamID, projectID).Scan(&openTasks); err != nil {
+			return team.TeamDetail{}, err
+		}
+		if openTasks > 0 {
+			return team.TeamDetail{}, &team.ValidationError{Field: "status", Reason: "open_tasks", Message: "项目还有未完成任务，处理后再结项吧"}
+		}
+	}
+
+	var startArg, dueArg any
+	if nextStart != nil {
+		startArg = *nextStart
+	}
+	if nextDue != nil {
+		dueArg = *nextDue
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE team_projects
+		SET title = ?, description = ?, color = ?, status = ?, start_on = ?, due_on = ?, notes = ?
+		WHERE id = ? AND team_id = ?
+	`, nextTitle, nextDesc, nextColor, nextStatus, startArg, dueArg, nextNotes, projectID, teamID); err != nil {
+		return team.TeamDetail{}, err
+	}
+	if nextStatus == "completed" && curStatus != "completed" {
+		if err := r.recordEvent(ctx, tx, teamID, "task_done", userID, fmt.Sprintf("完成了协作项目「%s」🎉", nextTitle)); err != nil {
+			return team.TeamDetail{}, err
+		}
+	}
+	detail, err := r.loadTeamDetail(ctx, tx, userID, teamID, input.Day)
+	if err != nil {
+		return team.TeamDetail{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return team.TeamDetail{}, err
+	}
+	return detail, nil
+}
+
+func (r *Repository) DeleteProject(ctx context.Context, userID uint64, teamID, projectID, day string) (team.TeamDetail, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return team.TeamDetail{}, err
+	}
+	defer tx.Rollback()
+
+	role, err := r.loadMemberRole(ctx, tx, teamID, userID)
+	if err != nil {
+		return team.TeamDetail{}, err
+	}
+	var createdBy uint64
+	err = tx.QueryRowContext(ctx, `SELECT created_by FROM team_projects WHERE id = ? AND team_id = ? AND deleted_at IS NULL`, projectID, teamID).Scan(&createdBy)
+	if errors.Is(err, sql.ErrNoRows) {
+		return team.TeamDetail{}, team.ErrNotFound
+	}
+	if err != nil {
+		return team.TeamDetail{}, err
+	}
+	if role != "owner" && createdBy != userID {
+		return team.TeamDetail{}, team.ErrForbidden
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE team_tasks SET project_id = NULL WHERE team_id = ? AND project_id = ?`, teamID, projectID); err != nil {
+		return team.TeamDetail{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE team_projects SET deleted_at = CURRENT_TIMESTAMP(3) WHERE id = ? AND team_id = ?`, projectID, teamID); err != nil {
+		return team.TeamDetail{}, err
+	}
+	detail, err := r.loadTeamDetail(ctx, tx, userID, teamID, day)
+	if err != nil {
+		return team.TeamDetail{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return team.TeamDetail{}, err
+	}
+	return detail, nil
+}
+
+func (r *Repository) CreateTask(ctx context.Context, userID uint64, teamID, taskID string, input team.CreateTaskInput) (team.TeamDetail, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return team.TeamDetail{}, err
@@ -1046,21 +1403,36 @@ func (r *Repository) CreateTask(ctx context.Context, userID uint64, teamID, task
 	if count >= team.MaxTeamTasks {
 		return team.TeamDetail{}, &team.ValidationError{Field: "tasks", Reason: "limit", Message: "小队任务数量已达上限"}
 	}
+	var projArg any
+	if input.ProjectID != nil {
+		var exists int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM team_projects WHERE id = ? AND team_id = ? AND deleted_at IS NULL`, *input.ProjectID, teamID).Scan(&exists); err != nil {
+			return team.TeamDetail{}, err
+		}
+		if exists == 0 {
+			return team.TeamDetail{}, &team.ValidationError{Field: "projectId", Reason: "not_found", Message: "关联的小队项目不存在"}
+		}
+		projArg = *input.ProjectID
+	}
 	var assignee any
-	if assignToMe {
+	if input.AssignToMe {
 		assignee = userID
 	}
 	var sched any
-	if scheduledOn != nil {
-		sched = *scheduledOn
+	if input.ScheduledOn != nil {
+		sched = *input.ScheduledOn
+	}
+	var due any
+	if input.DueOn != nil {
+		due = *input.DueOn
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO team_tasks (id, team_id, title, note, status, scheduled_on, assignee_user_id, created_by)
-		VALUES (?, ?, ?, ?, 'todo', ?, ?, ?)
-	`, taskID, teamID, title, note, sched, assignee, userID); err != nil {
+		INSERT INTO team_tasks (id, team_id, project_id, title, note, stage_title, status, scheduled_on, due_on, assignee_user_id, created_by)
+		VALUES (?, ?, ?, ?, ?, ?, 'todo', ?, ?, ?, ?)
+	`, taskID, teamID, projArg, input.Title, input.Note, input.StageTitle, sched, due, assignee, userID); err != nil {
 		return team.TeamDetail{}, err
 	}
-	detail, err := r.loadTeamDetail(ctx, tx, userID, teamID, day)
+	detail, err := r.loadTeamDetail(ctx, tx, userID, teamID, input.Day)
 	if err != nil {
 		return team.TeamDetail{}, err
 	}
@@ -1080,20 +1452,39 @@ func (r *Repository) UpdateTask(ctx context.Context, userID uint64, teamID, task
 	if _, err := r.loadMemberRole(ctx, tx, teamID, userID); err != nil {
 		return team.TeamDetail{}, err
 	}
-	var curTitle, curNote, curStatus string
-	var curSched sql.NullString
+	var curTitle, curNote, curStage, curStatus string
+	var curProj, curSched, curDue sql.NullString
 	var curAssignee sql.NullInt64
 	err = tx.QueryRowContext(ctx, `
-		SELECT title, note, status, DATE_FORMAT(scheduled_on, '%Y-%m-%d'), assignee_user_id
+		SELECT project_id, title, note, stage_title, status,
+			DATE_FORMAT(scheduled_on, '%Y-%m-%d'), DATE_FORMAT(due_on, '%Y-%m-%d'),
+			assignee_user_id
 		FROM team_tasks
 		WHERE id = ? AND team_id = ? AND deleted_at IS NULL
 		FOR UPDATE
-	`, taskID, teamID).Scan(&curTitle, &curNote, &curStatus, &curSched, &curAssignee)
+	`, taskID, teamID).Scan(&curProj, &curTitle, &curNote, &curStage, &curStatus, &curSched, &curDue, &curAssignee)
 	if errors.Is(err, sql.ErrNoRows) {
 		return team.TeamDetail{}, team.ErrNotFound
 	}
 	if err != nil {
 		return team.TeamDetail{}, err
+	}
+
+	var nextProj any
+	if curProj.Valid {
+		nextProj = curProj.String
+	}
+	if input.ClearProjectID {
+		nextProj = nil
+	} else if input.ProjectID != nil {
+		var exists int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM team_projects WHERE id = ? AND team_id = ? AND deleted_at IS NULL`, *input.ProjectID, teamID).Scan(&exists); err != nil {
+			return team.TeamDetail{}, err
+		}
+		if exists == 0 {
+			return team.TeamDetail{}, &team.ValidationError{Field: "projectId", Reason: "not_found", Message: "关联的小队项目不存在"}
+		}
+		nextProj = *input.ProjectID
 	}
 
 	nextTitle := curTitle
@@ -1104,6 +1495,10 @@ func (r *Repository) UpdateTask(ctx context.Context, userID uint64, teamID, task
 	if input.Note != nil {
 		nextNote = *input.Note
 	}
+	nextStage := curStage
+	if input.StageTitle != nil {
+		nextStage = *input.StageTitle
+	}
 	var nextSched any
 	if curSched.Valid {
 		nextSched = curSched.String
@@ -1112,6 +1507,15 @@ func (r *Repository) UpdateTask(ctx context.Context, userID uint64, teamID, task
 		nextSched = nil
 	} else if input.ScheduledOn != nil {
 		nextSched = *input.ScheduledOn
+	}
+	var nextDue any
+	if curDue.Valid {
+		nextDue = curDue.String
+	}
+	if input.ClearDueOn {
+		nextDue = nil
+	} else if input.DueOn != nil {
+		nextDue = *input.DueOn
 	}
 
 	var nextAssignee any
@@ -1134,26 +1538,26 @@ func (r *Repository) UpdateTask(ctx context.Context, userID uint64, teamID, task
 		if becameDone {
 			_, err = tx.ExecContext(ctx, `
 				UPDATE team_tasks
-				SET title = ?, note = ?, scheduled_on = ?, assignee_user_id = ?,
+				SET project_id = ?, title = ?, note = ?, stage_title = ?, scheduled_on = ?, due_on = ?, assignee_user_id = ?,
 				    status = 'done', completed_by_user_id = ?, completed_at = CURRENT_TIMESTAMP(3),
 				    version = version + 1
 				WHERE id = ? AND team_id = ?
-			`, nextTitle, nextNote, nextSched, nextAssignee, userID, taskID, teamID)
+			`, nextProj, nextTitle, nextNote, nextStage, nextSched, nextDue, nextAssignee, userID, taskID, teamID)
 		} else {
 			_, err = tx.ExecContext(ctx, `
 				UPDATE team_tasks
-				SET title = ?, note = ?, scheduled_on = ?, assignee_user_id = ?, version = version + 1
+				SET project_id = ?, title = ?, note = ?, stage_title = ?, scheduled_on = ?, due_on = ?, assignee_user_id = ?, version = version + 1
 				WHERE id = ? AND team_id = ?
-			`, nextTitle, nextNote, nextSched, nextAssignee, taskID, teamID)
+			`, nextProj, nextTitle, nextNote, nextStage, nextSched, nextDue, nextAssignee, taskID, teamID)
 		}
 	} else {
 		_, err = tx.ExecContext(ctx, `
 			UPDATE team_tasks
-			SET title = ?, note = ?, scheduled_on = ?, assignee_user_id = ?,
-			    status = 'todo', completed_by_user_id = NULL, completed_at = NULL,
+			SET project_id = ?, title = ?, note = ?, stage_title = ?, scheduled_on = ?, due_on = ?, assignee_user_id = ?,
+			    status = ?, completed_by_user_id = NULL, completed_at = NULL,
 			    version = version + 1
 			WHERE id = ? AND team_id = ?
-		`, nextTitle, nextNote, nextSched, nextAssignee, taskID, teamID)
+		`, nextProj, nextTitle, nextNote, nextStage, nextSched, nextDue, nextAssignee, nextStatus, taskID, teamID)
 	}
 	if err != nil {
 		return team.TeamDetail{}, err

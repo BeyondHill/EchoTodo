@@ -392,6 +392,20 @@ class CloudClient {
     return (data['items'] as List).map(MyTeamTaskItem.fromJson).toList();
   }, expectedSessionId: expectedSessionId);
 
+  Future<List<MyTeamProjectItem>> listMyTeamProjects(
+    String day, {
+    String? expectedSessionId,
+  }) => _authenticated((s) async {
+    final data = await _send(
+      s,
+      '/teams/my-projects?day=${Uri.encodeQueryComponent(day)}',
+    );
+    if (data is! Map<String, dynamic> || data['items'] is! List) {
+      return const [];
+    }
+    return (data['items'] as List).map(MyTeamProjectItem.fromJson).toList();
+  }, expectedSessionId: expectedSessionId);
+
   Future<TeamDetail> getTeamDetail(
     String teamId,
     String day, {
@@ -577,11 +591,99 @@ class CloudClient {
     expectedSessionId: expectedSessionId,
   );
 
-  Future<TeamDetail> createTeamTask(
+  Future<TeamDetail> createTeamProject(
     String teamId, {
     required String title,
+    String description = '',
+    String color = 'ocean',
+    String? startOn,
+    String? dueOn,
+    String notes = '',
+    List<Map<String, String>> initialTasks = const [],
+    required String day,
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => TeamDetail.fromJson(
+      await _send(
+        s,
+        '/teams/${Uri.encodeComponent(teamId)}/projects',
+        method: 'POST',
+        body: {
+          'title': title,
+          'description': description,
+          'color': color,
+          if (startOn != null && startOn.isNotEmpty) 'startOn': startOn,
+          if (dueOn != null && dueOn.isNotEmpty) 'dueOn': dueOn,
+          'notes': notes,
+          if (initialTasks.isNotEmpty) 'initialTasks': initialTasks,
+          'day': day,
+        },
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<TeamDetail> updateTeamProject(
+    String teamId,
+    String projectId, {
+    String? title,
+    String? description,
+    String? color,
+    String? status,
+    String? startOn,
+    bool clearStartOn = false,
+    String? dueOn,
+    bool clearDueOn = false,
+    String? notes,
+    required String day,
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => TeamDetail.fromJson(
+      await _send(
+        s,
+        '/teams/${Uri.encodeComponent(teamId)}/projects/${Uri.encodeComponent(projectId)}',
+        method: 'PATCH',
+        body: {
+          if (title != null) 'title': title,
+          if (description != null) 'description': description,
+          if (color != null) 'color': color,
+          if (status != null) 'status': status,
+          if (startOn != null) 'startOn': startOn,
+          if (clearStartOn) 'clearStartOn': true,
+          if (dueOn != null) 'dueOn': dueOn,
+          if (clearDueOn) 'clearDueOn': true,
+          if (notes != null) 'notes': notes,
+          'day': day,
+        },
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<TeamDetail> deleteTeamProject(
+    String teamId,
+    String projectId,
+    String day, {
+    String? expectedSessionId,
+  }) => _authenticated(
+    (s) async => TeamDetail.fromJson(
+      await _send(
+        s,
+        '/teams/${Uri.encodeComponent(teamId)}/projects/${Uri.encodeComponent(projectId)}?day=${Uri.encodeQueryComponent(day)}',
+        method: 'DELETE',
+      ),
+    ),
+    expectedSessionId: expectedSessionId,
+  );
+
+  Future<TeamDetail> createTeamTask(
+    String teamId, {
+    String? projectId,
+    required String title,
     String note = '',
+    String stageTitle = '',
     String? scheduledOn,
+    String? dueOn,
     bool assignToMe = false,
     required String day,
     String? expectedSessionId,
@@ -592,10 +694,13 @@ class CloudClient {
         '/teams/${Uri.encodeComponent(teamId)}/tasks',
         method: 'POST',
         body: {
+          if (projectId != null && projectId.isNotEmpty) 'projectId': projectId,
           'title': title,
           'note': note,
+          if (stageTitle.isNotEmpty) 'stageTitle': stageTitle,
           if (scheduledOn != null && scheduledOn.isNotEmpty)
             'scheduledOn': scheduledOn,
+          if (dueOn != null && dueOn.isNotEmpty) 'dueOn': dueOn,
           'assignToMe': assignToMe,
           'day': day,
         },
@@ -607,10 +712,15 @@ class CloudClient {
   Future<TeamDetail> updateTeamTask(
     String teamId,
     String taskId, {
+    String? projectId,
+    bool clearProjectId = false,
     String? title,
     String? note,
+    String? stageTitle,
     String? scheduledOn,
     bool clearScheduledOn = false,
+    String? dueOn,
+    bool clearDueOn = false,
     bool claim = false,
     bool unclaim = false,
     String? status,
@@ -623,10 +733,15 @@ class CloudClient {
         '/teams/${Uri.encodeComponent(teamId)}/tasks/${Uri.encodeComponent(taskId)}',
         method: 'PATCH',
         body: {
+          if (projectId != null) 'projectId': projectId,
+          if (clearProjectId) 'clearProjectId': true,
           if (title != null) 'title': title,
           if (note != null) 'note': note,
+          if (stageTitle != null) 'stageTitle': stageTitle,
           if (scheduledOn != null) 'scheduledOn': scheduledOn,
           if (clearScheduledOn) 'clearScheduledOn': true,
+          if (dueOn != null) 'dueOn': dueOn,
+          if (clearDueOn) 'clearDueOn': true,
           if (claim) 'claim': true,
           if (unclaim) 'unclaim': true,
           if (status != null) 'status': status,

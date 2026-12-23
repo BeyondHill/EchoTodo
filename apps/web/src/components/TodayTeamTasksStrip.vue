@@ -31,9 +31,9 @@ const pendingCount = computed(() => props.items.filter((i) => i.task.status !== 
         :disabled="busy"
         @click="emit('toggle', item)"
       >
-        <span aria-hidden="true">{{ item.task.status === 'done' ? '✓' : '○' }}</span>
+        <span aria-hidden="true">{{ item.task.status === 'done' ? '✓' : item.task.status === 'doing' ? '◐' : '○' }}</span>
         <span>{{ item.task.title }}</span>
-        <small>{{ item.teamName }}</small>
+        <small>{{ item.task.projectTitle ? `${item.teamName} · ${item.task.projectTitle}` : item.teamName }}</small>
       </button>
     </div>
   </section>

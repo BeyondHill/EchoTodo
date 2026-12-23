@@ -175,18 +175,22 @@ func readRecords(ctx context.Context, tx *sql.Tx, userID uint64) (workspace.Snap
 	if s.ServerRevision == 0 || s.ServerRevision > workspace.MaxServerRevision || s.RecordVersions.Settings == 0 || s.RecordVersions.Settings > workspace.MaxServerRevision {
 		return workspace.Snapshot{}, errors.New("invalid stored settings version")
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id,title,description,status,building,version,deleted_at FROM projects WHERE user_id=? ORDER BY sort_order,id`, userID)
+	rows, err := tx.QueryContext(ctx, `SELECT id,title,description,status,building,color,start_on,due_on,COALESCE(notes,''),version,deleted_at FROM projects WHERE user_id=? ORDER BY sort_order,id`, userID)
 	if err != nil {
 		return workspace.Snapshot{}, err
 	}
 	for rows.Next() {
 		var p workspace.Project
 		var version uint64
-		var deleted sql.NullTime
-		if err = rows.Scan(&p.ID, &p.Title, &p.Description, &p.Status, &p.Building, &version, &deleted); err != nil {
+		var start, due, deleted sql.NullTime
+		if err = rows.Scan(&p.ID, &p.Title, &p.Description, &p.Status, &p.Building, &p.Color, &start, &due, &p.Notes, &version, &deleted); err != nil {
 			rows.Close()
 			return workspace.Snapshot{}, err
 		}
+		if p.Color == "" {
+			p.Color = "ocean"
+		}
+		p.StartOn, p.DueOn = nullableDate(start), nullableDate(due)
 		if version == 0 || version > workspace.MaxServerRevision {
 			rows.Close()
 			return workspace.Snapshot{}, errors.New("invalid stored project version")
@@ -373,7 +377,11 @@ func persistRecords(ctx context.Context, tx *sql.Tx, userID uint64, base, candid
 		if candidate.RecordVersions.Projects[p.ID] == base.RecordVersions.Projects[p.ID] {
 			continue
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO projects (user_id,id,title,description,status,building,version,sort_order,created_at,updated_at,deleted_at) VALUES (?,?,?,?,?,?,?,?,?,?,NULL) ON DUPLICATE KEY UPDATE title=VALUES(title),description=VALUES(description),status=VALUES(status),building=VALUES(building),version=VALUES(version),updated_at=VALUES(updated_at),deleted_at=NULL`, userID, p.ID, p.Title, p.Description, p.Status, p.Building, candidate.RecordVersions.Projects[p.ID], projectOrder, now, now)
+		color := p.Color
+		if color == "" {
+			color = "ocean"
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO projects (user_id,id,title,description,status,building,color,start_on,due_on,notes,version,sort_order,created_at,updated_at,deleted_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL) ON DUPLICATE KEY UPDATE title=VALUES(title),description=VALUES(description),status=VALUES(status),building=VALUES(building),color=VALUES(color),start_on=VALUES(start_on),due_on=VALUES(due_on),notes=VALUES(notes),version=VALUES(version),updated_at=VALUES(updated_at),deleted_at=NULL`, userID, p.ID, p.Title, p.Description, p.Status, p.Building, color, p.StartOn, p.DueOn, p.Notes, candidate.RecordVersions.Projects[p.ID], projectOrder, now, now)
 		if err != nil {
 			return err
 		}

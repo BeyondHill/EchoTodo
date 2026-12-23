@@ -20,11 +20,25 @@ type memTeam struct {
 	deleted    bool
 	members    map[uint64]string
 	habits     []memHabit
+	projects   []memProject
 	checkins   map[string]map[uint64]map[string]bool            // habitID -> userID -> day
 	echoes     map[string]map[uint64]map[string]map[uint64]bool // habitID -> targetUserID -> day -> fromUserID
 	tasks      []memTask
 	rewards    []memReward
 	events     []team.TeamEchoEvent
+}
+
+type memProject struct {
+	id          string
+	title       string
+	description string
+	status      string
+	color       string
+	startOn     *string
+	dueOn       *string
+	notes       string
+	createdBy   uint64
+	deleted     bool
 }
 
 type memHabit struct {
@@ -38,10 +52,13 @@ type memHabit struct {
 
 type memTask struct {
 	id            string
+	projectID     *string
 	title         string
 	note          string
+	stageTitle    string
 	status        string
 	scheduledOn   *string
+	dueOn         *string
 	assigneeID    *uint64
 	completedByID *uint64
 	completedAt   *string
@@ -166,6 +183,16 @@ func (m *memoryRepo) detailFor(t *memTeam, userID uint64, day string) (team.Team
 			TodayCheckins:  todayCheckins,
 		})
 	}
+	projectTitleByID := map[string]string{}
+	projectTotal := map[string]int{}
+	projectDoing := map[string]int{}
+	projectDone := map[string]int{}
+	projectOverdue := map[string]int{}
+	for _, pr := range t.projects {
+		if !pr.deleted {
+			projectTitleByID[pr.id] = pr.title
+		}
+	}
 	tasks := []team.TeamTask{}
 	pendingTasks := 0
 	doneTasks := 0
@@ -173,20 +200,41 @@ func (m *memoryRepo) detailFor(t *memTeam, userID uint64, day string) (team.Team
 		if tk.deleted {
 			continue
 		}
-		if tk.status == "todo" {
-			pendingTasks++
-		} else {
+		if tk.status == "done" {
 			doneTasks++
+		} else {
+			pendingTasks++
+		}
+		if tk.projectID != nil {
+			pid := *tk.projectID
+			projectTotal[pid]++
+			if tk.status == "doing" {
+				projectDoing[pid]++
+			} else if tk.status == "done" {
+				projectDone[pid]++
+			}
+			if tk.status != "done" && tk.dueOn != nil && *tk.dueOn < day {
+				projectOverdue[pid]++
+			}
 		}
 		out := team.TeamTask{
 			ID:          tk.id,
+			ProjectID:   tk.projectID,
 			Title:       tk.title,
 			Note:        tk.note,
+			StageTitle:  tk.stageTitle,
 			Status:      tk.status,
 			ScheduledOn: tk.scheduledOn,
+			DueOn:       tk.dueOn,
 			CompletedAt: tk.completedAt,
 			CreatedBy:   strconv.FormatUint(tk.createdBy, 10),
 			Version:     tk.version,
+		}
+		if tk.projectID != nil {
+			if pt, ok := projectTitleByID[*tk.projectID]; ok {
+				ptCopy := pt
+				out.ProjectTitle = &ptCopy
+			}
 		}
 		if tk.assigneeID != nil {
 			s := strconv.FormatUint(*tk.assigneeID, 10)
@@ -201,6 +249,27 @@ func (m *memoryRepo) detailFor(t *memTeam, userID uint64, day string) (team.Team
 			out.CompletedByName = &n
 		}
 		tasks = append(tasks, out)
+	}
+	projects := []team.TeamProject{}
+	for _, pr := range t.projects {
+		if pr.deleted {
+			continue
+		}
+		projects = append(projects, team.TeamProject{
+			ID:           pr.id,
+			Title:        pr.title,
+			Description:  pr.description,
+			Status:       pr.status,
+			Color:        pr.color,
+			StartOn:      pr.startOn,
+			DueOn:        pr.dueOn,
+			Notes:        pr.notes,
+			CreatedBy:    strconv.FormatUint(pr.createdBy, 10),
+			TotalTasks:   projectTotal[pr.id],
+			DoingTasks:   projectDoing[pr.id],
+			DoneTasks:    projectDone[pr.id],
+			OverdueTasks: projectOverdue[pr.id],
+		})
 	}
 	rewards := []team.TeamReward{}
 	unlockedCount := 0
@@ -254,12 +323,13 @@ func (m *memoryRepo) detailFor(t *memTeam, userID uint64, day string) (team.Team
 			PendingTaskCount:    pendingTasks,
 			UnlockedRewardCount: unlockedCount,
 		},
-		Day:     day,
-		Members: members,
-		Habits:  habits,
-		Tasks:   tasks,
-		Rewards: rewards,
-		Echoes:  t.events,
+		Day:      day,
+		Members:  members,
+		Habits:   habits,
+		Projects: projects,
+		Tasks:    tasks,
+		Rewards:  rewards,
+		Echoes:   t.events,
 	}, nil
 }
 
@@ -295,9 +365,31 @@ func (m *memoryRepo) ListMyTasks(ctx context.Context, userID uint64, day string)
 		}
 		for _, tk := range d.Tasks {
 			if tk.AssigneeUserID != nil && *tk.AssigneeUserID == strconv.FormatUint(userID, 10) {
-				if tk.Status == "todo" && (tk.ScheduledOn == nil || *tk.ScheduledOn <= day) {
+				if tk.Status != "done" && (tk.ScheduledOn == nil || *tk.ScheduledOn <= day) {
 					out = append(out, team.MyTeamTaskItem{TeamID: t.id, TeamName: t.name, Task: tk})
 				}
+			}
+		}
+	}
+	return out, nil
+}
+
+func (m *memoryRepo) ListMyProjects(ctx context.Context, userID uint64, day string) ([]team.MyTeamProjectItem, error) {
+	out := []team.MyTeamProjectItem{}
+	for _, t := range m.teams {
+		if t.deleted {
+			continue
+		}
+		if _, ok := t.members[userID]; !ok {
+			continue
+		}
+		d, err := m.detailFor(t, userID, day)
+		if err != nil {
+			return nil, err
+		}
+		for _, pr := range d.Projects {
+			if pr.Status != "archived" {
+				out = append(out, team.MyTeamProjectItem{TeamID: t.id, TeamName: t.name, Project: pr})
 			}
 		}
 	}
@@ -478,27 +570,147 @@ func (m *memoryRepo) EchoHabitCheckin(ctx context.Context, userID uint64, teamID
 	return m.detailFor(t, userID, day)
 }
 
-func (m *memoryRepo) CreateTask(ctx context.Context, userID uint64, teamID, taskID, title, note string, scheduledOn *string, assignToMe bool, day string) (team.TeamDetail, error) {
+func (m *memoryRepo) CreateProject(ctx context.Context, userID uint64, teamID, projectID string, input team.CreateProjectInput, initialTaskIDs []string) (team.TeamDetail, error) {
 	t := m.teams[teamID]
 	if t == nil || t.deleted || t.members[userID] == "" {
 		return team.TeamDetail{}, team.ErrNotFound
 	}
+	t.projects = append(t.projects, memProject{
+		id:          projectID,
+		title:       input.Title,
+		description: input.Description,
+		status:      "active",
+		color:       input.Color,
+		startOn:     input.StartOn,
+		dueOn:       input.DueOn,
+		notes:       input.Notes,
+		createdBy:   userID,
+	})
+	for i, initTask := range input.InitialTasks {
+		pid := projectID
+		t.tasks = append(t.tasks, memTask{
+			id:         initialTaskIDs[i],
+			projectID:  &pid,
+			title:      initTask.Title,
+			stageTitle: initTask.StageTitle,
+			status:     "todo",
+			createdBy:  userID,
+			version:    1,
+		})
+	}
+	m.addEvent(t, "project_created", userID, fmt.Sprintf("新建了协作项目「%s」", input.Title))
+	return m.detailFor(t, userID, input.Day)
+}
+
+func (m *memoryRepo) UpdateProject(ctx context.Context, userID uint64, teamID, projectID string, input team.UpdateProjectInput) (team.TeamDetail, error) {
+	t := m.teams[teamID]
+	if t == nil || t.deleted || t.members[userID] == "" {
+		return team.TeamDetail{}, team.ErrNotFound
+	}
+	for i := range t.projects {
+		pr := &t.projects[i]
+		if pr.id != projectID || pr.deleted {
+			continue
+		}
+		if input.Title != nil {
+			pr.title = *input.Title
+		}
+		if input.Description != nil {
+			pr.description = *input.Description
+		}
+		if input.Color != nil {
+			pr.color = *input.Color
+		}
+		if input.Notes != nil {
+			pr.notes = *input.Notes
+		}
+		if input.ClearStartOn {
+			pr.startOn = nil
+		} else if input.StartOn != nil {
+			pr.startOn = input.StartOn
+		}
+		if input.ClearDueOn {
+			pr.dueOn = nil
+		} else if input.DueOn != nil {
+			pr.dueOn = input.DueOn
+		}
+		if pr.startOn != nil && pr.dueOn != nil && *pr.dueOn < *pr.startOn {
+			return team.TeamDetail{}, &team.ValidationError{Field: "dueOn", Reason: "date_range", Message: "截止日期不能早于开始日期"}
+		}
+		if input.Status != nil {
+			if *input.Status == "completed" {
+				for _, tk := range t.tasks {
+					if !tk.deleted && tk.projectID != nil && *tk.projectID == projectID && tk.status != "done" {
+						return team.TeamDetail{}, &team.ValidationError{Field: "status", Reason: "open_tasks", Message: "项目还有未完成的任务，无法标记为已完成"}
+					}
+				}
+			}
+			pr.status = *input.Status
+		}
+		return m.detailFor(t, userID, input.Day)
+	}
+	return team.TeamDetail{}, team.ErrNotFound
+}
+
+func (m *memoryRepo) DeleteProject(ctx context.Context, userID uint64, teamID, projectID, day string) (team.TeamDetail, error) {
+	t := m.teams[teamID]
+	if t == nil || t.deleted {
+		return team.TeamDetail{}, team.ErrNotFound
+	}
+	role := t.members[userID]
+	for i := range t.projects {
+		if t.projects[i].id == projectID && !t.projects[i].deleted {
+			if role != "owner" && t.projects[i].createdBy != userID {
+				return team.TeamDetail{}, team.ErrForbidden
+			}
+			t.projects[i].deleted = true
+			for j := range t.tasks {
+				if t.tasks[j].projectID != nil && *t.tasks[j].projectID == projectID {
+					t.tasks[j].projectID = nil
+				}
+			}
+			return m.detailFor(t, userID, day)
+		}
+	}
+	return team.TeamDetail{}, team.ErrNotFound
+}
+
+func (m *memoryRepo) CreateTask(ctx context.Context, userID uint64, teamID, taskID string, input team.CreateTaskInput) (team.TeamDetail, error) {
+	t := m.teams[teamID]
+	if t == nil || t.deleted || t.members[userID] == "" {
+		return team.TeamDetail{}, team.ErrNotFound
+	}
+	if input.ProjectID != nil {
+		found := false
+		for _, pr := range t.projects {
+			if !pr.deleted && pr.id == *input.ProjectID {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return team.TeamDetail{}, &team.ValidationError{Field: "projectId", Reason: "missing_project", Message: "所选协作项目不存在"}
+		}
+	}
 	var assignee *uint64
-	if assignToMe {
+	if input.AssignToMe {
 		u := userID
 		assignee = &u
 	}
 	t.tasks = append(t.tasks, memTask{
 		id:          taskID,
-		title:       title,
-		note:        note,
+		projectID:   input.ProjectID,
+		title:       input.Title,
+		note:        input.Note,
+		stageTitle:  input.StageTitle,
 		status:      "todo",
-		scheduledOn: scheduledOn,
+		scheduledOn: input.ScheduledOn,
+		dueOn:       input.DueOn,
 		assigneeID:  assignee,
 		createdBy:   userID,
 		version:     1,
 	})
-	return m.detailFor(t, userID, day)
+	return m.detailFor(t, userID, input.Day)
 }
 
 func (m *memoryRepo) UpdateTask(ctx context.Context, userID uint64, teamID, taskID string, input team.UpdateTaskInput) (team.TeamDetail, error) {
@@ -517,10 +729,23 @@ func (m *memoryRepo) UpdateTask(ctx context.Context, userID uint64, teamID, task
 		if input.Note != nil {
 			tk.note = *input.Note
 		}
+		if input.StageTitle != nil {
+			tk.stageTitle = *input.StageTitle
+		}
+		if input.ClearProjectID {
+			tk.projectID = nil
+		} else if input.ProjectID != nil {
+			tk.projectID = input.ProjectID
+		}
 		if input.ClearScheduledOn {
 			tk.scheduledOn = nil
 		} else if input.ScheduledOn != nil {
 			tk.scheduledOn = input.ScheduledOn
+		}
+		if input.ClearDueOn {
+			tk.dueOn = nil
+		} else if input.DueOn != nil {
+			tk.dueOn = input.DueOn
 		}
 		if input.Claim {
 			u := userID
@@ -797,5 +1022,117 @@ func TestTeamFullLifecycleCheckinTasksAndRewards(t *testing.T) {
 	}
 	if err := svc.LeaveTeam(ctx, 3, detail.Team.ID); err != nil {
 		t.Fatalf("member leave: %v", err)
+	}
+}
+
+func TestTeamProjectsKanbanAndLifecycle(t *testing.T) {
+	ctx := context.Background()
+	fixedNow := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	svc := team.NewService(newMemoryRepo()).WithClock(func() time.Time { return fixedNow })
+
+	detail, err := svc.CreateTeam(ctx, 1, team.CreateTeamInput{
+		Name: "冬日上线小队",
+		Day:  "2026-12-23",
+	})
+	if err != nil {
+		t.Fatalf("create team: %v", err)
+	}
+	if _, err := svc.JoinTeam(ctx, 2, detail.Team.InviteCode, "2026-12-23"); err != nil {
+		t.Fatalf("join team: %v", err)
+	}
+
+	start := "2026-12-23"
+	due := "2026-12-30"
+	detail, err = svc.CreateProject(ctx, 1, detail.Team.ID, team.CreateProjectInput{
+		Title:       "v2.0 发布冲刺",
+		Description: "联合完成看板与小队项目",
+		Color:       "sage",
+		StartOn:     &start,
+		DueOn:       &due,
+		Notes:       "每周五同步一次进展",
+		InitialTasks: []team.InitialProjectTask{
+			{Title: "确认接口契约", StageTitle: "需求与设计"},
+			{Title: "完成前端页面", StageTitle: "开发实现"},
+		},
+		Day: "2026-12-23",
+	})
+	if err != nil {
+		t.Fatalf("create project: %v", err)
+	}
+	if len(detail.Projects) != 1 || detail.Projects[0].Status != "active" {
+		t.Fatalf("expected 1 active project, got %+v", detail.Projects)
+	}
+	projectID := detail.Projects[0].ID
+	if detail.Projects[0].TotalTasks != 2 || len(detail.Tasks) != 2 {
+		t.Fatalf("expected 2 initial tasks, got %+v", detail.Projects[0])
+	}
+
+	// Cross-team my-projects feed
+	myProjects, err := svc.ListMyProjects(ctx, 2, "2026-12-23")
+	if err != nil || len(myProjects) != 1 || myProjects[0].Project.ID != projectID {
+		t.Fatalf("expected 1 my team project, got %+v, err=%v", myProjects, err)
+	}
+
+	// Move first task to doing & claim, verify doingTasks count and ListMyTasks includes doing
+	doing := "doing"
+	t1ID := detail.Tasks[0].ID
+	t2ID := detail.Tasks[1].ID
+	detail, err = svc.UpdateTask(ctx, 2, detail.Team.ID, t1ID, team.UpdateTaskInput{
+		Status: &doing,
+		Claim:  true,
+		Day:    "2026-12-23",
+	})
+	if err != nil {
+		t.Fatalf("move task to doing: %v", err)
+	}
+	if detail.Projects[0].DoingTasks != 1 || detail.Team.PendingTaskCount != 2 {
+		t.Fatalf("expected 1 doing task and 2 pending, got proj=%+v team=%+v", detail.Projects[0], detail.Team)
+	}
+	myTasks, err := svc.ListMyTasks(ctx, 2, "2026-12-23")
+	if err != nil || len(myTasks) != 1 || myTasks[0].Task.Status != "doing" {
+		t.Fatalf("expected doing task in myTasks, got %+v, err=%v", myTasks, err)
+	}
+
+	// Cannot complete project while tasks are still open
+	completed := "completed"
+	var verr *team.ValidationError
+	if _, err := svc.UpdateProject(ctx, 1, detail.Team.ID, projectID, team.UpdateProjectInput{
+		Status: &completed,
+		Day:    "2026-12-23",
+	}); !errors.As(err, &verr) || verr.Reason != "open_tasks" {
+		t.Fatalf("expected ValidationError(open_tasks) when completing project with open tasks, got %v", err)
+	}
+
+	// Complete both tasks then complete project
+	done := "done"
+	if _, err := svc.UpdateTask(ctx, 2, detail.Team.ID, t1ID, team.UpdateTaskInput{Status: &done, Day: "2026-12-23"}); err != nil {
+		t.Fatalf("complete t1: %v", err)
+	}
+	if _, err := svc.UpdateTask(ctx, 1, detail.Team.ID, t2ID, team.UpdateTaskInput{Status: &done, Day: "2026-12-23"}); err != nil {
+		t.Fatalf("complete t2: %v", err)
+	}
+	retro := "如期完成发布，节奏很舒服。"
+	detail, err = svc.UpdateProject(ctx, 1, detail.Team.ID, projectID, team.UpdateProjectInput{
+		Status: &completed,
+		Notes:  &retro,
+		Day:    "2026-12-23",
+	})
+	if err != nil {
+		t.Fatalf("complete project: %v", err)
+	}
+	if detail.Projects[0].Status != "completed" || detail.Projects[0].DoneTasks != 2 || detail.Projects[0].Notes != retro {
+		t.Fatalf("unexpected completed project: %+v", detail.Projects[0])
+	}
+
+	// Member cannot delete project created by owner; owner can delete & unbind tasks
+	if _, err := svc.DeleteProject(ctx, 2, detail.Team.ID, projectID, "2026-12-23"); !errors.Is(err, team.ErrForbidden) {
+		t.Fatalf("expected ErrForbidden for non-creator delete, got %v", err)
+	}
+	detail, err = svc.DeleteProject(ctx, 1, detail.Team.ID, projectID, "2026-12-23")
+	if err != nil {
+		t.Fatalf("delete project: %v", err)
+	}
+	if len(detail.Projects) != 0 || detail.Tasks[0].ProjectID != nil {
+		t.Fatalf("expected project deleted and tasks unbound, got projects=%+v tasks=%+v", detail.Projects, detail.Tasks)
 	}
 }

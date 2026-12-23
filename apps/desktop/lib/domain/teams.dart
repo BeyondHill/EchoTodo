@@ -146,12 +146,91 @@ class TeamHabit {
   }
 }
 
-class TeamTask {
+class TeamProject {
   final String id;
   final String title;
+  final String description;
+  final String color;
+  final String status;
+  final String? startOn;
+  final String? dueOn;
+  final String notes;
+  final String createdBy;
+  final int totalTasks;
+  final int doingTasks;
+  final int doneTasks;
+  final int overdueTasks;
+
+  const TeamProject({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.color,
+    required this.status,
+    this.startOn,
+    this.dueOn,
+    required this.notes,
+    required this.createdBy,
+    required this.totalTasks,
+    required this.doingTasks,
+    required this.doneTasks,
+    required this.overdueTasks,
+  });
+
+  double get ratio =>
+      totalTasks > 0 ? (doneTasks / totalTasks).clamp(0.0, 1.0) : (status == 'completed' ? 1.0 : 0.0);
+
+  factory TeamProject.fromJson(Object? raw) {
+    final map = _asMap(raw, 'teamProject');
+    return TeamProject(
+      id: _reqStr(map, 'id'),
+      title: _reqStr(map, 'title'),
+      description: _optStr(map, 'description'),
+      color: _optStr(map, 'color', fallback: 'ocean'),
+      status: _optStr(map, 'status', fallback: 'active'),
+      startOn: _nullStr(map, 'startOn'),
+      dueOn: _nullStr(map, 'dueOn'),
+      notes: _optStr(map, 'notes'),
+      createdBy: _optStr(map, 'createdBy'),
+      totalTasks: _optInt(map, 'totalTasks'),
+      doingTasks: _optInt(map, 'doingTasks'),
+      doneTasks: _optInt(map, 'doneTasks'),
+      overdueTasks: _optInt(map, 'overdueTasks'),
+    );
+  }
+}
+
+class MyTeamProjectItem {
+  final String teamId;
+  final String teamName;
+  final TeamProject project;
+
+  const MyTeamProjectItem({
+    required this.teamId,
+    required this.teamName,
+    required this.project,
+  });
+
+  factory MyTeamProjectItem.fromJson(Object? raw) {
+    final map = _asMap(raw, 'myTeamProject');
+    return MyTeamProjectItem(
+      teamId: _reqStr(map, 'teamId'),
+      teamName: _reqStr(map, 'teamName'),
+      project: TeamProject.fromJson(map['project']),
+    );
+  }
+}
+
+class TeamTask {
+  final String id;
+  final String? projectId;
+  final String? projectTitle;
+  final String title;
   final String note;
+  final String stageTitle;
   final String status;
   final String? scheduledOn;
+  final String? dueOn;
   final String? assigneeUserId;
   final String? assigneeName;
   final String? completedByUserId;
@@ -162,10 +241,14 @@ class TeamTask {
 
   const TeamTask({
     required this.id,
+    this.projectId,
+    this.projectTitle,
     required this.title,
     required this.note,
+    this.stageTitle = '',
     required this.status,
     this.scheduledOn,
+    this.dueOn,
     this.assigneeUserId,
     this.assigneeName,
     this.completedByUserId,
@@ -176,15 +259,20 @@ class TeamTask {
   });
 
   bool get isDone => status == 'done';
+  bool get isDoing => status == 'doing';
 
   factory TeamTask.fromJson(Object? raw) {
     final map = _asMap(raw, 'task');
     return TeamTask(
       id: _reqStr(map, 'id'),
+      projectId: _nullStr(map, 'projectId'),
+      projectTitle: _nullStr(map, 'projectTitle'),
       title: _reqStr(map, 'title'),
       note: _optStr(map, 'note'),
+      stageTitle: _optStr(map, 'stageTitle'),
       status: _optStr(map, 'status', fallback: 'todo'),
       scheduledOn: _nullStr(map, 'scheduledOn'),
+      dueOn: _nullStr(map, 'dueOn'),
       assigneeUserId: _nullStr(map, 'assigneeUserId'),
       assigneeName: _nullStr(map, 'assigneeName'),
       completedByUserId: _nullStr(map, 'completedByUserId'),
@@ -282,6 +370,7 @@ class TeamDetail {
   final String day;
   final List<TeamMember> members;
   final List<TeamHabit> habits;
+  final List<TeamProject> projects;
   final List<TeamTask> tasks;
   final List<TeamReward> rewards;
   final List<TeamEchoEvent> echoes;
@@ -291,6 +380,7 @@ class TeamDetail {
     required this.day,
     required this.members,
     required this.habits,
+    this.projects = const [],
     required this.tasks,
     required this.rewards,
     required this.echoes,
@@ -303,6 +393,7 @@ class TeamDetail {
       day: _optStr(map, 'day'),
       members: _asList(map['members'], TeamMember.fromJson),
       habits: _asList(map['habits'], TeamHabit.fromJson),
+      projects: _asList(map['projects'], TeamProject.fromJson),
       tasks: _asList(map['tasks'], TeamTask.fromJson),
       rewards: _asList(map['rewards'], TeamReward.fromJson),
       echoes: _asList(map['echoes'], TeamEchoEvent.fromJson),

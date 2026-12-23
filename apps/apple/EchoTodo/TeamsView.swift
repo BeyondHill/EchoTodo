@@ -38,9 +38,9 @@ struct TodayTeamTasksStrip: View {
                                 }
                             } label: {
                                 HStack(spacing: 6) {
-                                    Image(systemName: item.task.isDone ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle(item.task.isDone ? NotebookTheme.accent : NotebookTheme.pencil)
-                                    Text("\(item.task.title) · \(item.teamName)")
+                                    Image(systemName: item.task.isDone ? "checkmark.circle.fill" : (item.task.isDoing ? "play.circle.fill" : "circle"))
+                                        .foregroundStyle((item.task.isDone || item.task.isDoing) ? NotebookTheme.accent : NotebookTheme.pencil)
+                                    Text(item.task.projectTitle.map { "\(item.task.title) · \(item.teamName)/\($0)" } ?? "\(item.task.title) · \(item.teamName)")
                                         .font(.caption)
                                         .strikethrough(item.task.isDone)
                                         .foregroundStyle(item.task.isDone ? NotebookTheme.pencil : NotebookTheme.ink)
@@ -70,23 +70,40 @@ struct TodayTeamTasksStrip: View {
 @MainActor
 struct TeamsView: View {
     private enum TeamSectionTab: String, CaseIterable {
-        case habits = "结伴打卡"
-        case tasks = "一起做"
-        case rewards = "共同心愿"
-        case echoes = "回响动态"
+        case habits = "打卡"
+        case projects = "项目"
+        case tasks = "任务"
+        case rewards = "心愿"
+        case echoes = "动态"
+    }
+
+    let initialTeamID: String?
+    let initialProjectID: String?
+
+    init(initialTeamID: String? = nil, initialProjectID: String? = nil) {
+        self.initialTeamID = initialTeamID
+        self.initialProjectID = initialProjectID
+        _sectionTab = State(initialValue: initialProjectID != nil ? .projects : .habits)
+        _selectedProjectID = State(initialValue: initialProjectID)
     }
 
     @EnvironmentObject private var store: WorkspaceStore
-    @State private var sectionTab: TeamSectionTab = .habits
+    @State private var sectionTab: TeamSectionTab
+    @State private var selectedProjectID: String?
     @State private var showingAccount = false
     @State private var showingCreateTeam = false
     @State private var editingTeam: TeamSummary?
     @State private var showingJoinTeam = false
     @State private var showingCreateHabit = false
+    @State private var showingCreateProject = false
+    @State private var editingTeamProject: TeamProject?
     @State private var showingCreateReward = false
     @State private var redeemingReward: TeamReward?
     @State private var quickTaskTitle = ""
     @State private var quickAssignToMe = true
+    @State private var projectTaskTitle = ""
+    @State private var projectTaskStage = ""
+    @State private var projectAssignToMe = false
     @State private var copiedCode = false
 
     private var myUserID: String { store.currentUser?.id ?? "" }
@@ -117,7 +134,7 @@ struct TeamsView: View {
         }
         .task {
             if store.isLoggedIn {
-                await store.refreshTeams()
+                await store.refreshTeams(selectTeamID: initialTeamID)
             }
         }
         .sheet(isPresented: $showingAccount) { AccountView() }
@@ -127,6 +144,16 @@ struct TeamsView: View {
         .sheet(isPresented: $showingCreateHabit) {
             if let teamID = store.activeTeam?.team.id {
                 TeamHabitFormSheet(teamID: teamID)
+            }
+        }
+        .sheet(isPresented: $showingCreateProject) {
+            if let teamID = store.activeTeam?.team.id {
+                TeamProjectFormSheet(teamID: teamID, editing: nil)
+            }
+        }
+        .sheet(item: $editingTeamProject) { proj in
+            if let teamID = store.activeTeam?.team.id {
+                TeamProjectFormSheet(teamID: teamID, editing: proj)
             }
         }
         .sheet(isPresented: $showingCreateReward) {
@@ -247,6 +274,8 @@ struct TeamsView: View {
                     switch sectionTab {
                     case .habits:
                         habitsSection(detail)
+                    case .projects:
+                        projectsSection(detail)
                     case .tasks:
                         tasksSection(detail)
                     case .rewards:
@@ -415,6 +444,148 @@ struct TeamsView: View {
     }
 
     @ViewBuilder
+    private func projectsSection(_ detail: TeamDetail) -> some View {
+        if let activeProjID = selectedProjectID,
+           let proj = detail.projects.first(where: { $0.id == activeProjID }) {
+            let projTasks = detail.tasks.filter { $0.projectId == proj.id }
+            Section {
+                HStack {
+                    Button("← 返回项目列表") { selectedProjectID = nil }
+                        .font(.caption.weight(.semibold))
+                    Spacer()
+                    Button("编辑") { editingTeamProject = proj }
+                        .font(.caption)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Circle().fill(proj.color.swiftUIColor).frame(width: 9, height: 9)
+                        Text(proj.title).font(.headline)
+                        Spacer()
+                        Text(proj.status.label).font(.caption).foregroundStyle(proj.color.swiftUIColor)
+                    }
+                    if !proj.description.isEmpty {
+                        Text(proj.description).font(.caption).foregroundStyle(NotebookTheme.pencil)
+                    }
+                    ProgressView(value: proj.ratio).tint(proj.color.swiftUIColor)
+                    Text("已完成 \(proj.doneTasks)/\(proj.totalTasks) · 进行中 \(proj.doingTasks)")
+                        .font(.caption2).foregroundStyle(NotebookTheme.pencil)
+                }
+            }
+            Section {
+                TextField("给协作项目添加任务…", text: $projectTaskTitle)
+                TextField("阶段标签（可选）", text: $projectTaskStage)
+                Toggle("我来认领", isOn: $projectAssignToMe).font(.caption)
+                Button("添加任务") {
+                    let title = projectTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !title.isEmpty else { return }
+                    Task {
+                        let ok = await store.createTeamTask(
+                            teamID: detail.team.id,
+                            projectID: proj.id,
+                            title: title,
+                            stageTitle: projectTaskStage.trimmingCharacters(in: .whitespacesAndNewlines),
+                            assignToMe: projectAssignToMe
+                        )
+                        if ok { projectTaskTitle = "" }
+                    }
+                }
+                .disabled(store.teamBusy || projectTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            ForEach([TeamTaskStatus.todo, .doing, .done], id: \.self) { colStatus in
+                let colTasks = projTasks.filter { $0.status == colStatus }
+                let label = colStatus == .todo ? "待办" : (colStatus == .doing ? "进行中" : "已完成")
+                Section {
+                    if colTasks.isEmpty {
+                        Text("暂无任务").font(.footnote).foregroundStyle(NotebookTheme.pencil)
+                    } else {
+                        ForEach(colTasks) { task in
+                            let mine = task.assigneeUserId == myUserID
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(task.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .strikethrough(task.isDone)
+                                    .foregroundStyle(task.isDone ? NotebookTheme.pencil : NotebookTheme.ink)
+                                HStack(spacing: 8) {
+                                    if !task.stageTitle.isEmpty {
+                                        Text(task.stageTitle).font(.caption2).foregroundStyle(NotebookTheme.pencil)
+                                    }
+                                    Text(task.assigneeName.map { "认领：\($0)" } ?? "未认领")
+                                        .font(.caption2)
+                                        .foregroundStyle(task.assigneeName != nil ? NotebookTheme.accent : NotebookTheme.pencil)
+                                }
+                                HStack(spacing: 6) {
+                                    if !task.isDone {
+                                        Button(mine ? "取消认领" : "认领") {
+                                            Task {
+                                                _ = await store.updateTeamTask(teamID: detail.team.id, taskID: task.id, claim: !mine, unclaim: mine)
+                                            }
+                                        }
+                                        .buttonStyle(.bordered).controlSize(.mini)
+                                    }
+                                    if colStatus != .todo {
+                                        Button("待办") {
+                                            Task { _ = await store.updateTeamTask(teamID: detail.team.id, taskID: task.id, status: .todo) }
+                                        }
+                                        .buttonStyle(.bordered).controlSize(.mini)
+                                    }
+                                    if colStatus != .doing {
+                                        Button("进行中") {
+                                            Task { _ = await store.updateTeamTask(teamID: detail.team.id, taskID: task.id, status: .doing) }
+                                        }
+                                        .buttonStyle(.bordered).controlSize(.mini)
+                                    }
+                                    if colStatus != .done {
+                                        Button("完成 ✓") {
+                                            Task { _ = await store.updateTeamTask(teamID: detail.team.id, taskID: task.id, status: .done) }
+                                        }
+                                        .buttonStyle(.borderedProminent).controlSize(.mini)
+                                    }
+                                }
+                                .disabled(store.teamBusy)
+                            }
+                            .padding(.vertical, 3)
+                        }
+                    }
+                } header: { NotebookHeading(title: "\(label)（\(colTasks.count)）") }
+            }
+        } else {
+            Section {
+                Button { showingCreateProject = true } label: {
+                    Label("新建协作项目", systemImage: "folder.badge.plus")
+                }
+                if detail.projects.isEmpty {
+                    Text("还没有小队协作项目。新建一个（可套用模板），把目标拆给搭子们认领。")
+                        .font(.footnote)
+                        .foregroundStyle(NotebookTheme.pencil)
+                } else {
+                    ForEach(detail.projects) { proj in
+                        Button {
+                            selectedProjectID = proj.id
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Circle().fill(proj.color.swiftUIColor).frame(width: 9, height: 9)
+                                    Text(proj.title).font(.headline).foregroundStyle(NotebookTheme.ink)
+                                    Spacer()
+                                    Text(proj.status.label).font(.caption).foregroundStyle(proj.color.swiftUIColor)
+                                }
+                                if !proj.description.isEmpty {
+                                    Text(proj.description).font(.caption).foregroundStyle(NotebookTheme.pencil).lineLimit(2)
+                                }
+                                ProgressView(value: proj.ratio).tint(proj.color.swiftUIColor)
+                                Text("\(proj.doneTasks) / \(proj.totalTasks) 完成 · \(proj.doingTasks) 进行中")
+                                    .font(.caption2).foregroundStyle(NotebookTheme.pencil)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            } header: { NotebookHeading(title: "小队协作项目（\(detail.projects.count)）") }
+        }
+    }
+
+    @ViewBuilder
     private func tasksSection(_ detail: TeamDetail) -> some View {
         Section {
             HStack {
@@ -464,14 +635,34 @@ struct TeamsView: View {
                             Text(task.title)
                                 .strikethrough(task.isDone)
                                 .foregroundStyle(task.isDone ? NotebookTheme.pencil : NotebookTheme.ink)
-                            if let assignee = task.assigneeName {
-                                Text("认领：\(assignee)")
-                                    .font(.caption2)
-                                    .foregroundStyle(NotebookTheme.pencil)
+                            HStack(spacing: 6) {
+                                if let pt = task.projectTitle {
+                                    Text("项目：\(pt)").font(.caption2).foregroundStyle(NotebookTheme.accent)
+                                }
+                                if task.isDoing {
+                                    Text("进行中").font(.caption2.weight(.semibold)).foregroundStyle(NotebookTheme.accent)
+                                }
+                                if let assignee = task.assigneeName {
+                                    Text("认领：\(assignee)")
+                                        .font(.caption2)
+                                        .foregroundStyle(NotebookTheme.pencil)
+                                }
                             }
                         }
                         Spacer()
                         if !task.isDone {
+                            Button(task.isDoing ? "暂停" : "开始") {
+                                Task {
+                                    _ = await store.updateTeamTask(
+                                        teamID: detail.team.id,
+                                        taskID: task.id,
+                                        status: task.isDoing ? .todo : .doing
+                                    )
+                                }
+                            }
+                            .font(.caption)
+                            .buttonStyle(.plain)
+                            .foregroundStyle(NotebookTheme.pencil)
                             Button(mine ? "取消认领" : "我来认领") {
                                 Task {
                                     _ = await store.updateTeamTask(
@@ -751,6 +942,100 @@ private struct TeamRewardRedeemSheet: View {
                         }
                     }
                     .disabled(store.teamBusy)
+                }
+            }
+        }
+    }
+}
+
+@MainActor
+private struct TeamProjectFormSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    let teamID: String
+    let editing: TeamProject?
+    @State private var title: String
+    @State private var description: String
+    @State private var color: HabitColor
+    @State private var status: ProjectStatus
+    @State private var notes: String
+    @State private var templateID = "blank"
+
+    init(teamID: String, editing: TeamProject?) {
+        self.teamID = teamID
+        self.editing = editing
+        _title = State(initialValue: editing?.title ?? "")
+        _description = State(initialValue: editing?.description ?? "")
+        _color = State(initialValue: editing?.color ?? .ocean)
+        _status = State(initialValue: editing?.status ?? .active)
+        _notes = State(initialValue: editing?.notes ?? "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if editing == nil {
+                    Section("手帐模板（可选）") {
+                        Picker("选择模板", selection: $templateID) {
+                            ForEach(ProjectTemplates.all) { tpl in
+                                Text(tpl.name).tag(tpl.id)
+                            }
+                        }
+                        .onChange(of: templateID) { _, v in
+                            if let tpl = ProjectTemplates.all.first(where: { $0.id == v }) {
+                                color = tpl.defaultColor
+                            }
+                        }
+                    }
+                }
+                Section("协作项目") {
+                    TextField("项目名称", text: $title)
+                    TextField("说明（可选）", text: $description, axis: .vertical).lineLimit(2...4)
+                    Picker("主题色标", selection: $color) {
+                        ForEach(HabitColor.allCases, id: \.self) { c in Text(c.label).tag(c) }
+                    }
+                    if editing != nil {
+                        Picker("状态", selection: $status) {
+                            ForEach(ProjectStatus.allCases, id: \.self) { s in Text(s.label).tag(s) }
+                        }
+                    }
+                }
+                Section("项目备忘（可选）") {
+                    TextField("记录共同约定或复盘", text: $notes, axis: .vertical).lineLimit(2...5)
+                }
+            }
+            .navigationTitle(editing == nil ? "新建协作项目" : "编辑协作项目")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        Task {
+                            let ok: Bool
+                            if let editing {
+                                ok = await store.updateTeamProject(
+                                    teamID: teamID,
+                                    projectID: editing.id,
+                                    title: title,
+                                    description: description,
+                                    color: color,
+                                    status: status,
+                                    notes: notes
+                                )
+                            } else {
+                                ok = await store.createTeamProject(
+                                    teamID: teamID,
+                                    title: title,
+                                    description: description,
+                                    color: color,
+                                    notes: notes,
+                                    templateID: templateID
+                                )
+                            }
+                            if ok { dismiss() }
+                        }
+                    }
+                    .disabled(store.teamBusy || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }

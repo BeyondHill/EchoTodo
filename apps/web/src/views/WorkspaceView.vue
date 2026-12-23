@@ -11,14 +11,18 @@ import type { InputProps } from 'tdesign-vue-next';
 import { useWorkspace } from '../state/useWorkspace.ts';
 import { localDate, selectTasks, selectTaskOverview, groupDailyTasks, scheduledTaskCounts } from '../domain/views.ts';
 import type { TaskQuadrant, OverviewRange, OverviewStatus } from '../domain/views.ts';
-import type { Task, Project, Habit, Reward } from '../domain/model.ts';
-import { createTask, upsertTask, setTaskCompletion, taskProjectIssue } from '../domain/tasks.ts';
+import type { Task, Project, Habit, Reward, TaskStatus } from '../domain/model.ts';
+import { createTask, upsertTask, setTaskCompletion, taskProjectIssue, updateProject } from '../domain/tasks.ts';
 import { checkInHabit } from '../domain/habits.ts';
 import { featuredProjectReward } from '../domain/rewards.ts';
+import { projectColorHex, projectHealthSummary } from '../domain/projects.ts';
+import { exportEchoCardPng } from '../domain/echoCard.ts';
 import { scheduleTask, setTaskActivity, moveTaskToQuadrant } from '../domain/taskActions.ts';
 import { calendarWeek, quickDate, resolveSelectedDay } from '../domain/dates.ts';
 import TaskForm from '../components/TaskForm.vue';
 import TaskList from '../components/TaskList.vue';
+import ProjectKanban from '../components/ProjectKanban.vue';
+import ProjectRoadmap from '../components/ProjectRoadmap.vue';
 import TodayHabitsStrip from '../components/TodayHabitsStrip.vue';
 import TodayTeamTasksStrip from '../components/TodayTeamTasksStrip.vue';
 import RewardBanner from '../components/RewardBanner.vue';
@@ -27,6 +31,7 @@ import RedeemRewardDialog from '../components/RedeemRewardDialog.vue';
 import ProjectPanel from '../components/ProjectPanel.vue';
 import { useTeams } from '../state/useTeams.ts';
 import { useHabitHall } from '../state/useHabitHall.ts';
+import { usePomodoro } from '../state/usePomodoro.ts';
 import type { MyTeamTaskItem } from '../domain/teams.ts';
 import type { PublicHabitSummary } from '../domain/hall.ts';
 import DailyOverview from '../components/DailyOverview.vue';
@@ -44,7 +49,8 @@ const router = useRouter();
 const store = useWorkspace();
 const teamsStore = useTeams();
 const hallStore = useHabitHall();
-const {mode,choose,temporary,scene,chooseScene,previewing}=useTheme();
+const focusStore = usePomodoro();
+const {mode,choose,temporary,scene,chooseScene,previewing,resolved:resolvedTheme}=useTheme();
 const modeOptions=[{value:'system',label:'跟随系统'},{value:'light',label:'浅色'},{value:'dark',label:'深色'}] as const;
 const now = ref(new Date());
 let clock: ReturnType<typeof setInterval>;
@@ -66,8 +72,13 @@ function showAllPending() {
   void router.replace({path:route.path,query:{...route.query,range:undefined,status:undefined}});
 }
 const isMonth = computed(()=>view.value==='future' && route.query.layout==='month');
+const isKanban = computed(()=>view.value==='project' && route.query.layout==='kanban');
+const isRoadmap = computed(()=>view.value==='project' && route.query.layout==='roadmap');
 const isQuadrants = computed(()=>route.query.layout==='quadrants');
-const layoutOptions = computed(()=>[{label:'清单',value:'list'},{label:'四象限',value:'quadrants'},...(view.value==='future'?[{label:'月历',value:'month'}]:[])]);
+const activeLayout = computed(()=>isMonth.value?'month':isKanban.value?'kanban':isRoadmap.value?'roadmap':isQuadrants.value?'quadrants':'list');
+const layoutOptions = computed(()=>view.value==='project'
+  ? [{label:'清单',value:'list'},{label:'看板',value:'kanban'},{label:'路线图',value:'roadmap'},{label:'四象限',value:'quadrants'}]
+  : [{label:'清单',value:'list'},{label:'四象限',value:'quadrants'},...(view.value==='future'?[{label:'月历',value:'month'}]:[])]);
 let weekTouch:Touch|undefined;
 function shiftWeek(offset:number) {
   if(store.saving) return;
@@ -117,6 +128,71 @@ const projectProgress=computed(()=>{
   const leaves=tasks.value.filter(t=>!parents.has(t.id));
   return {total:leaves.length,done:leaves.filter(t=>t.status==='done').length};
 });
+const projectHealth=computed(()=>{
+  if(!project.value)return null;
+  const records=focusStore.ready && !focusStore.error ? focusStore.state.records : [];
+  return projectHealthSummary(store.state,project.value,today.value,records);
+});
+const projectAccent=computed(()=>projectColorHex(project.value?.color));
+const projectNotesDraft=ref('');
+watch(project,p=>{projectNotesDraft.value=p?.notes ?? '';},{immediate:true});
+async function saveProjectNotes() {
+  if(!project.value || store.saving)return;
+  const current=project.value;
+  try {
+    await store.mutate(s=>updateProject(s,{...current,notes:projectNotesDraft.value}));
+    store.notice='项目备忘已保存';
+  } catch { /* store retains visible error */ }
+}
+async function moveProjectTaskStatus(task:Task,status:TaskStatus) {
+  if(store.saving || task.status===status)return;
+  try {
+    if(status==='done') {
+      await store.mutate(s=>setTaskCompletion(s,task.id,true,new Date().toISOString()));
+    } else if(task.status==='done') {
+      await store.mutate(s=>{
+        let next=setTaskCompletion(s,task.id,false,new Date().toISOString());
+        if(status==='doing') next=setTaskActivity(next,task.id,'doing');
+        return next;
+      });
+    } else {
+      await store.mutate(s=>setTaskActivity(s,task.id,status));
+    }
+  } catch { /* store retains visible error */ }
+}
+async function addProjectStage(stageTitle:string) {
+  if(!project.value || store.saving || projectIssue.value)return;
+  try {
+    const stage=createTask({title:stageTitle,kind:'stage',projectId:project.value.id});
+    await store.mutate(s=>upsertTask(s,stage));
+  } catch { /* store retains visible error */ }
+}
+async function addStageStep(stage:Task,stepTitle:string) {
+  if(!project.value || store.saving || projectIssue.value)return;
+  try {
+    const step=createTask({title:stepTitle,kind:'task',projectId:project.value.id,parentId:stage.id,category:stage.category});
+    await store.mutate(s=>upsertTask(s,step));
+  } catch { /* store retains visible error */ }
+}
+function exportProjectEchoCard() {
+  if(!project.value || !projectHealth.value)return;
+  const p=project.value;
+  const h=projectHealth.value;
+  const statusMap={active:'进行中',paused:'暂歇',completed:'已圆满结项',archived:'已归档'};
+  exportEchoCardPng({
+    badge:`项目回响 · ${statusMap[p.status]}`,
+    title:p.title,
+    subtitle:p.notes?.trim() || p.description?.trim() || '把大目标拆成小步骤，一步一步听见回响。',
+    metrics:[
+      {label:'任务完成',value:`${h.done} / ${h.total}`},
+      {label:'完成阶段',value:`${h.stagesDone} / ${h.stagesTotal}`},
+      {label:'累计专注',value:`${h.focusMinutes} 分钟`},
+    ],
+    footerDate:p.dueOn ? `目标截止 ${p.dueOn} · 记录于 ${today.value}` : today.value,
+    fileName:`echotodo-project-${today.value}.png`,
+    dark:resolvedTheme.value==='dark',
+  });
+}
 const weekdays = computed(()=>calendarWeek(dayDate.value));
 const weekCounts=computed(()=>scheduledTaskCounts(store.state.tasks,{
   from:weekdays.value[0].date,through:weekdays.value[6].date,
@@ -271,10 +347,21 @@ const viewScenePosition = computed(() => {
     <section class="surface settings-panel"><h2>项目与归档</h2><div class="mt-4 space-y-2"><div v-for="p in store.state.projects" :key="p.id" class="flex justify-between gap-4 items-center"><RouterLink :to="`/projects/${p.id}`" class="text-button">{{p.title}}</RouterLink><button class="button secondary" @click="openProject(p)">{{{active:'进行中',paused:'暂歇',completed:'已完成',archived:'已归档'}[p.status]}} · 管理</button></div><p v-if="!store.state.projects.length" class="muted">还没有项目。不需要建项目，也能直接记录任务。</p></div><button class="button mt-5" @click="openProject()">＋ 新建项目</button></section>
   </template>
   <template v-else>
-    <section v-if="view==='project' && project" class="project-journal" aria-label="项目概况">
-      <span class="project-status-mark">{{{active:'进行中',paused:'暂歇',completed:'已完成',archived:'已归档'}[project.status]}}</span>
-      <span>{{projectProgress.done}} / {{projectProgress.total}} 件完成</span>
-      <progress :max="projectProgress.total || 1" :value="projectProgress.done" aria-label="项目任务完成进度"></progress>
+    <section v-if="view==='project' && project && projectHealth" class="project-journal project-overview-strip" :style="{'--proj-accent':projectAccent}" aria-label="项目概况">
+      <div class="proj-ov-top">
+        <span class="project-status-mark">{{{active:'进行中',paused:'暂歇',completed:'已完成',archived:'已归档'}[project.status]}}</span>
+        <span>{{projectHealth.done}} / {{projectHealth.total}} 件完成</span>
+        <span v-if="projectHealth.stagesTotal" class="muted">{{projectHealth.stagesDone}}/{{projectHealth.stagesTotal}} 阶段</span>
+        <span v-if="projectHealth.focusMinutes" class="muted">专注 {{projectHealth.focusMinutes}} 分钟</span>
+        <span v-if="projectHealth.overdue" class="proj-ov-warn">{{projectHealth.overdue}} 逾期</span>
+        <span v-else-if="projectHealth.dueThisWeek" class="muted">本周到期 {{projectHealth.dueThisWeek}}</span>
+        <span v-if="project.startOn || project.dueOn" class="muted">{{project.startOn ?? '未定'}} → {{project.dueOn ?? '未定'}}</span>
+        <span v-if="projectHealth.daysRemaining!==null && project.status!=='completed' && project.status!=='archived'" :class="projectHealth.daysRemaining<0?'proj-ov-warn':'muted'">
+          {{projectHealth.daysRemaining<0?`已逾期 ${Math.abs(projectHealth.daysRemaining)} 天`:projectHealth.daysRemaining===0?'今天截止':`剩 ${projectHealth.daysRemaining} 天`}}
+        </span>
+        <button type="button" class="text-button proj-card-export" @click="exportProjectEchoCard">生成纪念卡 PNG</button>
+      </div>
+      <progress :max="projectHealth.total || 1" :value="projectHealth.done" aria-label="项目任务完成进度"></progress>
     </section>
     <div v-if="view==='project' && project && projectReward" class="mb-4">
       <RewardBanner
@@ -329,8 +416,8 @@ const viewScenePosition = computed(() => {
     </section>
     <div class="list-controls">
       <div class="switch-row" role="group" aria-label="任务视图">
-        <button v-for="option in layoutOptions" :key="option.value" :aria-pressed="option.value===(isMonth?'month':isQuadrants?'quadrants':'list')" :disabled="store.saving" @click="changeTaskLayout(option.value)">
-          <UiIcon :name="option.value==='list'?'list':option.value==='month'?'calendar':'grid'"/>{{option.label}}
+        <button v-for="option in layoutOptions" :key="option.value" :aria-pressed="option.value===activeLayout" :disabled="store.saving" @click="changeTaskLayout(option.value)">
+          <UiIcon :name="option.value==='list'?'list':option.value==='month'?'calendar':option.value==='roadmap'?'next':option.value==='kanban'?'projects':'grid'"/>{{option.label}}
         </button>
       </div>
       <RouterLink v-if="view==='today'" :to="{path:'/future',query:{layout:'month',date:selectedOn}}" class="calendar-link">
@@ -361,6 +448,8 @@ const viewScenePosition = computed(() => {
         <div v-if="view!=='today' || isQuadrants" class="section-heading"><h2>{{view==='all'?'筛选结果':view==='project'?'项目任务':view==='today'?(isToday?'今日待办':'当天待办'):view==='future'?'未来安排':view==='inbox'?'待安排的事':'完成记录'}}</h2><span class="muted text-sm">{{view==='today'?`已完成 ${complete} / ${tasks.length}`:`${tasks.length} 件事`}}</span></div>
         <p v-if="isQuadrants && view==='today' && isToday && overdue.length" class="quadrant-scope-note muted">四象限同时包含 {{overdue.length}} 件此前未完成事项，安排日期保持不变。</p>
         <TaskQuadrants v-if="isQuadrants" :tasks="quadrantTasks" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow" @move="moveToQuadrant" @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @child="task=>openTask(undefined,task)"/>
+        <ProjectKanban v-else-if="isKanban && project" :project-id="project.id" :state="store.state" :today="today" :saving="store.saving" @move-status="moveProjectTaskStatus" @edit="openTask" @quick-add="()=>openTask()"/>
+        <ProjectRoadmap v-else-if="isRoadmap && project" :project="project" :state="store.state" :today="today" :saving="store.saving" :disabled="!!projectIssue" @toggle="toggle" @edit="openTask" @add-stage="addProjectStage" @add-step="addStageStep"/>
         <div v-else-if="view==='today'" :key="selectedOn" class="day-plan">
           <div v-if="!tasks.length" class="plan-empty">
             <PaperLetter v-if="scene==='coast'"/>
@@ -375,6 +464,13 @@ const viewScenePosition = computed(() => {
           </details>
         </div>
         <div v-else class="surface task-surface"><TaskList v-if="tasks.length" :tasks="tasks" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow" @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @child="task=>openTask(undefined,task)"/><div v-else class="empty-state sprout-empty"><AnimatedSprout :size="96"/><h3>{{view==='done'?'这里还没有完成记录':'这里还没有任务'}}</h3><p>一件一件记下，逐件完成。</p><button v-if="view!=='done'" class="button secondary mt-3" :disabled="store.saving || !!projectIssue || (view==='project'&&!project)" @click="openTask()">添加任务</button></div></div>
+        <section v-if="view==='project' && project" class="surface project-notes-panel" aria-label="项目备忘与结项复盘">
+          <div class="project-notes-head">
+            <h3>项目备忘 & 结项复盘</h3>
+            <button type="button" class="button secondary" :disabled="store.saving || projectNotesDraft===(project.notes ?? '')" @click="saveProjectNotes">保存备忘</button>
+          </div>
+          <textarea v-model="projectNotesDraft" rows="3" maxlength="10000" placeholder="记录项目背景、阶段总结、参考资料或结项心得…" :disabled="store.saving"></textarea>
+        </section>
         <div v-if="view!=='today'" class="below-list"><span>快速记录的任务默认进入待安排。</span><button class="text-button" @click="openProject()">＋ 新建项目</button></div>
       </section>
     </div>
@@ -391,3 +487,13 @@ const viewScenePosition = computed(() => {
   <RewardDialog v-if="rewardForm && project" :reward="editedReward" default-target-kind="project" :default-target-id="project.id" @close="rewardForm=false" @saved="rewardForm=false"/>
   <RedeemRewardDialog v-if="redeemingReward" :reward="redeemingReward" @close="redeemingReward=null" @redeemed="redeemingReward=null"/>
 </template>
+<style scoped>
+.project-overview-strip{display:grid;gap:8px;border-left:4px solid var(--proj-accent,var(--accent));padding-left:14px}
+.proj-ov-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:13px}
+.proj-ov-warn{color:#c06a4b;font-weight:600}
+.proj-card-export{margin-left:auto;font-size:12.5px}
+.project-notes-panel{margin-top:16px;padding:15px 16px;display:grid;gap:9px}
+.project-notes-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.project-notes-head h3{margin:0;font-size:14.5px;font-weight:700}
+.project-notes-panel textarea{width:100%;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--page);color:var(--ink);font:inherit;font-size:13.5px;resize:vertical}
+</style>

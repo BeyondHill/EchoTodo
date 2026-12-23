@@ -612,6 +612,95 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(inbox.todayReceivedCount, 1)
         XCTAssertEqual(inbox.items.first?.actorName, "阿青")
     }
+
+    func testProjectEnhancementsTemplatesKanbanRoadmapAndTeamProjects() throws {
+        // Legacy project JSON without new optional fields still decodes cleanly
+        let legacyJSON = """
+        {"id":"p-old","title":"旧项目","description":"说明","status":"active","building":"house"}
+        """
+        let decoded = try JSONDecoder().decode(TodoProject.self, from: Data(legacyJSON.utf8))
+        XCTAssertEqual(decoded.color, .ocean)
+        XCTAssertNil(decoded.startOn)
+        XCTAssertNil(decoded.dueOn)
+        XCTAssertEqual(decoded.notes, "")
+
+        // Reject invalid date order on project
+        let badProject = TodoProject(title: "日期倒挂", startOn: "2026-12-30", dueOn: "2026-12-20")
+        XCTAssertThrowsError(try WorkspaceRules.upserting(badProject, in: Workspace()))
+
+        // Template instantiation + health + kanban + roadmap
+        var ws = Workspace()
+        let project = TodoProject(
+            id: "proj-1",
+            title: "年末发布",
+            description: "上线冲刺",
+            color: .sage,
+            startOn: "2026-12-20",
+            dueOn: "2026-12-30",
+            notes: "每周五复盘"
+        )
+        ws = try WorkspaceRules.upserting(project, in: ws)
+        let now = Date(timeIntervalSince1970: 1_798_012_800)
+        for item in ProjectTemplates.instantiate(projectID: project.id, templateID: "product-launch") {
+            ws = try WorkspaceRules.upserting(item, in: ws, now: now)
+        }
+        let leaves = ws.tasks.filter { $0.parentId != nil }
+        XCTAssertEqual(leaves.count, 6)
+        ws = try WorkspaceRules.completing(leaves[0].id, done: true, in: ws, now: now)
+        var second = leaves[1]
+        second.status = .doing
+        second.dueOn = "2026-12-21"
+        ws = try WorkspaceRules.upserting(second, in: ws, now: now)
+
+        let health = ProjectAnalytics.health(of: project, in: ws, today: "2026-12-23")
+        XCTAssertEqual(health.total, 6)
+        XCTAssertEqual(health.done, 1)
+        XCTAssertEqual(health.doing, 1)
+        XCTAssertEqual(health.overdue, 1)
+        XCTAssertEqual(health.daysRemaining, 7)
+        XCTAssertEqual(health.nextStepTask?.id, second.id)
+
+        let kanban = ProjectAnalytics.kanban(for: project.id, in: ws)
+        XCTAssertEqual(kanban.todo.count, 4)
+        XCTAssertEqual(kanban.doing.count, 1)
+        XCTAssertEqual(kanban.done.count, 1)
+
+        let roadmap = ProjectAnalytics.roadmap(of: project, in: ws, today: "2026-12-23")
+        XCTAssertEqual(roadmap.stages.count, 3)
+        XCTAssertTrue(roadmap.stages[0].overdue)
+
+        // TeamProject & 3-state TeamTask decoding
+        let teamProjJSON = """
+        {
+          "teamId": "tm_1",
+          "teamName": "上线小队",
+          "project": {
+            "id": "tp_1",
+            "title": "v2.0 冲刺",
+            "description": "协作",
+            "color": "amber",
+            "status": "active",
+            "startOn": "2026-12-23",
+            "dueOn": "2026-12-30",
+            "notes": "复盘",
+            "createdBy": "1",
+            "totalTasks": 4,
+            "doingTasks": 1,
+            "doneTasks": 2,
+            "overdueTasks": 0
+          }
+        }
+        """
+        let myTeamProj = try JSONDecoder().decode(MyTeamProjectItem.self, from: Data(teamProjJSON.utf8))
+        XCTAssertEqual(myTeamProj.project.ratio, 0.5)
+
+        let teamTaskJSON = """
+        {"id":"tt_1","projectId":"tp_1","projectTitle":"v2.0 冲刺","title":"联调","note":"","stageTitle":"开发","status":"doing","createdBy":"1","version":2}
+        """
+        let decodedTask = try JSONDecoder().decode(TeamTask.self, from: Data(teamTaskJSON.utf8))
+        XCTAssertTrue(decodedTask.isDoing)
+        XCTAssertEqual(decodedTask.stageTitle, "开发")
+    }
 }
 
 private struct RefusingWrites: WorkspacePersistence {

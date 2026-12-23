@@ -9,6 +9,7 @@ class TeamController extends ChangeNotifier {
   List<TeamSummary> teams = const [];
   TeamDetail? activeTeam;
   List<MyTeamTaskItem> myTasks = const [];
+  List<MyTeamProjectItem> myProjects = const [];
   bool loading = false;
   bool busy = false;
   String? error;
@@ -35,11 +36,31 @@ class TeamController extends ChangeNotifier {
     teams = const [];
     activeTeam = null;
     myTasks = const [];
+    myProjects = const [];
     loading = false;
     busy = false;
     error = null;
     notice = null;
     _publish();
+  }
+
+  Future<void> refreshMyProjects(String day) async {
+    final sid = _sessionId();
+    if (sid == null) {
+      if (myProjects.isNotEmpty) {
+        myProjects = const [];
+        _publish();
+      }
+      return;
+    }
+    try {
+      final list = await _cloud.listMyTeamProjects(day, expectedSessionId: sid);
+      if (_sessionId() != sid) return;
+      myProjects = list;
+      _publish();
+    } catch (_) {
+      // Keep projects page smooth even if team endpoint is temporarily unreachable.
+    }
   }
 
   Future<void> refreshMyTasks(String day) async {
@@ -90,6 +111,7 @@ class TeamController extends ChangeNotifier {
         activeTeam = null;
       }
       myTasks = await _cloud.listMyTeamTasks(day, expectedSessionId: sid);
+      myProjects = await _cloud.listMyTeamProjects(day, expectedSessionId: sid);
     } catch (e) {
       if (_sessionId() == sid) error = _message(e);
     } finally {
@@ -137,6 +159,7 @@ class TeamController extends ChangeNotifier {
     Future<TeamDetail> Function(String sid) action, {
     String? successNotice,
     bool reloadMyTasks = false,
+    bool reloadMyProjects = false,
   }) async {
     final sid = _sessionId();
     if (sid == null || busy) return false;
@@ -151,6 +174,12 @@ class TeamController extends ChangeNotifier {
       _syncSummary(detail.team);
       if (reloadMyTasks) {
         myTasks = await _cloud.listMyTeamTasks(day, expectedSessionId: sid);
+      }
+      if (reloadMyProjects) {
+        myProjects = await _cloud.listMyTeamProjects(
+          day,
+          expectedSessionId: sid,
+        );
       }
       notice = successNotice;
       return true;
@@ -243,6 +272,7 @@ class TeamController extends ChangeNotifier {
         );
       }
       myTasks = await _cloud.listMyTeamTasks(day, expectedSessionId: sid);
+      myProjects = await _cloud.listMyTeamProjects(day, expectedSessionId: sid);
       notice = isDelete ? '小队已解散' : '已退出小队';
       return true;
     } catch (e) {
@@ -328,31 +358,122 @@ class TeamController extends ChangeNotifier {
     successNotice: '已送出一个温暖回响 ✨',
   );
 
-  Future<bool> createTask(
+  Future<bool> createProject(
     String teamId, {
     required String title,
+    String description = '',
+    String color = 'ocean',
+    String? startOn,
+    String? dueOn,
+    String notes = '',
+    List<Map<String, String>> initialTasks = const [],
+    required String day,
+  }) => _mutateDetail(
+    day,
+    (sid) => _cloud.createTeamProject(
+      teamId,
+      title: title,
+      description: description,
+      color: color,
+      startOn: startOn,
+      dueOn: dueOn,
+      notes: notes,
+      initialTasks: initialTasks,
+      day: day,
+      expectedSessionId: sid,
+    ),
+    successNotice: '已创建小队协作项目',
+    reloadMyProjects: true,
+  );
+
+  Future<bool> updateProject(
+    String teamId,
+    String projectId, {
+    String? title,
+    String? description,
+    String? color,
+    String? status,
+    String? startOn,
+    bool clearStartOn = false,
+    String? dueOn,
+    bool clearDueOn = false,
+    String? notes,
+    required String day,
+  }) => _mutateDetail(
+    day,
+    (sid) => _cloud.updateTeamProject(
+      teamId,
+      projectId,
+      title: title,
+      description: description,
+      color: color,
+      status: status,
+      startOn: startOn,
+      clearStartOn: clearStartOn,
+      dueOn: dueOn,
+      clearDueOn: clearDueOn,
+      notes: notes,
+      day: day,
+      expectedSessionId: sid,
+    ),
+    successNotice: '协作项目已更新',
+    reloadMyProjects: true,
+  );
+
+  Future<bool> deleteProject(String teamId, String projectId, String day) =>
+      _mutateDetail(
+        day,
+        (sid) => _cloud.deleteTeamProject(
+          teamId,
+          projectId,
+          day,
+          expectedSessionId: sid,
+        ),
+        successNotice: '已删除协作项目',
+        reloadMyProjects: true,
+      );
+
+  Future<bool> createTask(
+    String teamId, {
+    String? projectId,
+    required String title,
     String note = '',
+    String stageTitle = '',
     String? scheduledOn,
+    String? dueOn,
     bool assignToMe = false,
     required String day,
   }) => _mutateDetail(
     day,
     (sid) => _cloud.createTeamTask(
       teamId,
+      projectId: projectId,
       title: title,
       note: note,
+      stageTitle: stageTitle,
       scheduledOn: scheduledOn,
+      dueOn: dueOn,
       assignToMe: assignToMe,
       day: day,
       expectedSessionId: sid,
     ),
     successNotice: '已添加小队任务',
     reloadMyTasks: assignToMe,
+    reloadMyProjects: projectId != null && projectId.isNotEmpty,
   );
 
   Future<bool> updateTask(
     String teamId,
     String taskId, {
+    String? projectId,
+    bool clearProjectId = false,
+    String? title,
+    String? note,
+    String? stageTitle,
+    String? scheduledOn,
+    bool clearScheduledOn = false,
+    String? dueOn,
+    bool clearDueOn = false,
     bool claim = false,
     bool unclaim = false,
     String? status,
@@ -362,6 +483,15 @@ class TeamController extends ChangeNotifier {
     (sid) => _cloud.updateTeamTask(
       teamId,
       taskId,
+      projectId: projectId,
+      clearProjectId: clearProjectId,
+      title: title,
+      note: note,
+      stageTitle: stageTitle,
+      scheduledOn: scheduledOn,
+      clearScheduledOn: clearScheduledOn,
+      dueOn: dueOn,
+      clearDueOn: clearDueOn,
       claim: claim,
       unclaim: unclaim,
       status: status,
@@ -369,6 +499,7 @@ class TeamController extends ChangeNotifier {
       expectedSessionId: sid,
     ),
     reloadMyTasks: true,
+    reloadMyProjects: true,
   );
 
   Future<bool> deleteTask(String teamId, String taskId, String day) =>
@@ -381,6 +512,7 @@ class TeamController extends ChangeNotifier {
           expectedSessionId: sid,
         ),
         reloadMyTasks: true,
+        reloadMyProjects: true,
       );
 
   Future<bool> createReward(

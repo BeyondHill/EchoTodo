@@ -127,6 +127,49 @@ struct TodoProject: Codable, Equatable, Identifiable {
     var description = ""
     var status: ProjectStatus = .active
     var building: ProjectBuilding = .house
+    var color: HabitColor = .ocean
+    var startOn: String?
+    var dueOn: String?
+    var notes = ""
+
+    init(
+        id: String = UUID().uuidString.lowercased(),
+        title: String,
+        description: String = "",
+        status: ProjectStatus = .active,
+        building: ProjectBuilding = .house,
+        color: HabitColor = .ocean,
+        startOn: String? = nil,
+        dueOn: String? = nil,
+        notes: String = ""
+    ) {
+        self.id = id
+        self.title = title
+        self.description = description
+        self.status = status
+        self.building = building
+        self.color = color
+        self.startOn = startOn
+        self.dueOn = dueOn
+        self.notes = notes
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, description, status, building, color, startOn, dueOn, notes
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
+        status = try c.decodeIfPresent(ProjectStatus.self, forKey: .status) ?? .active
+        building = try c.decodeIfPresent(ProjectBuilding.self, forKey: .building) ?? .house
+        color = try c.decodeIfPresent(HabitColor.self, forKey: .color) ?? .ocean
+        startOn = try c.decodeIfPresent(String.self, forKey: .startOn)
+        dueOn = try c.decodeIfPresent(String.self, forKey: .dueOn)
+        notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
+    }
 }
 
 struct TodoTask: Codable, Equatable, Identifiable {

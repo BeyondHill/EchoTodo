@@ -1,7 +1,8 @@
 import type { HabitColor } from './model.ts';
 
 export type TeamRole = 'owner' | 'member';
-export type TeamTaskStatus = 'todo' | 'done';
+export type TeamTaskStatus = 'todo' | 'doing' | 'done';
+export type TeamProjectStatus = 'active' | 'paused' | 'completed' | 'archived';
 export type TeamRewardTargetKind = 'habit_checkins' | 'tasks_done';
 
 export interface TeamSummary {
@@ -46,12 +47,38 @@ export interface TeamHabit {
   todayCheckins: TeamHabitCheckin[];
 }
 
-export interface TeamTask {
+export interface TeamProject {
   id: string;
   title: string;
+  description: string;
+  color: HabitColor;
+  status: TeamProjectStatus;
+  startOn: string | null;
+  dueOn: string | null;
+  notes: string;
+  createdBy: string;
+  totalTasks: number;
+  doingTasks: number;
+  doneTasks: number;
+  overdueTasks: number;
+}
+
+export interface MyTeamProjectItem {
+  teamId: string;
+  teamName: string;
+  project: TeamProject;
+}
+
+export interface TeamTask {
+  id: string;
+  projectId: string | null;
+  projectTitle?: string | null;
+  title: string;
   note: string;
+  stageTitle: string;
   status: TeamTaskStatus;
   scheduledOn: string | null;
+  dueOn: string | null;
   assigneeUserId: string | null;
   assigneeName: string | null;
   completedByUserId: string | null;
@@ -78,7 +105,7 @@ export interface TeamReward {
 
 export interface TeamEchoEvent {
   id: string;
-  kind: 'joined' | 'checkin' | 'echo' | 'task_done' | 'reward_redeemed';
+  kind: 'joined' | 'checkin' | 'echo' | 'task_done' | 'reward_redeemed' | 'project_created' | 'project_done';
   actorUserId: string;
   actorName: string;
   message: string;
@@ -90,6 +117,7 @@ export interface TeamDetail {
   day: string;
   members: TeamMember[];
   habits: TeamHabit[];
+  projects: TeamProject[];
   tasks: TeamTask[];
   rewards: TeamReward[];
   echoes: TeamEchoEvent[];

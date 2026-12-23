@@ -4,11 +4,14 @@ import { isTaskCategory } from './activity.ts';
 export function emptyWorkspace(): Workspace {
   return {schemaVersion:1,revision:0,projects:[],tasks:[],habits:[],rewards:[],settings:{reduceMotion:false,dailyEntertainmentMinutes:90}};
 }
+function isValidDayString(day: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) && !day.startsWith('0000') && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0,10) === day;
+}
 function validateTask(task: Task) {
   if (!task.title.trim()) throw new Error('请填写任务标题');
   if(task.category!==undefined && !isTaskCategory(task.category))throw new Error('活动类型无效');
   for (const day of [task.startOn,task.scheduledOn,task.dueOn]) {
-    if (day && (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0,10) !== day)) throw new Error('日期无效');
+    if (day && !isValidDayString(day)) throw new Error('日期无效');
   }
   if (task.startOn && task.dueOn && task.startOn > task.dueOn) throw new Error('截止日期不能早于开始日期');
 }
@@ -60,8 +63,18 @@ export function setTaskCompletion(state: Workspace, id: string, done: boolean, n
 export function updateProject(state: Workspace, project: Project): Workspace {
   const title = project.title.trim();
   if (!title) throw new Error('请填写项目名称');
+  const startOn = project.startOn ? project.startOn.trim() : null;
+  const dueOn = project.dueOn ? project.dueOn.trim() : null;
+  if (startOn && !isValidDayString(startOn)) throw new Error('项目开始日期无效');
+  if (dueOn && !isValidDayString(dueOn)) throw new Error('项目截止日期无效');
+  if (startOn && dueOn && startOn > dueOn) throw new Error('项目截止日期不能早于开始日期');
+  const color = project.color ?? 'ocean';
+  if (!['ocean','amber','terracotta','sage','lavender'].includes(color)) throw new Error('项目色标无效');
+  const notes = project.notes ?? '';
+  if ([...notes].length > 10000) throw new Error('项目备忘最多 10000 字');
   if (project.status === 'completed' && state.tasks.some(t => t.projectId === project.id && t.status !== 'done')) throw new Error('项目仍有未完成事项，请先处理后再结束');
-  const nextProjects = state.projects.some(p => p.id === project.id) ? state.projects.map(p => p.id === project.id ? {...project,title} : p) : [...state.projects,{...project,title}];
+  const normalized: Project = {...project,title,color,startOn,dueOn,notes};
+  const nextProjects = state.projects.some(p => p.id === project.id) ? state.projects.map(p => p.id === project.id ? normalized : p) : [...state.projects,normalized];
   if (state.rewards === undefined) return {...state,projects:nextProjects};
   const nextRewards = state.rewards.map(r => r.status === 'active' && r.targetKind === 'project' && r.targetId === project.id ? {...r,targetTitle:title} : r);
   return {...state,projects:nextProjects,rewards:nextRewards};

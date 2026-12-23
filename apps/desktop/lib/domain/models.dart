@@ -150,23 +150,40 @@ class TodoTask {
 }
 
 class TodoProject {
-  final String id, title, description, status, building;
+  final String id, title, description, status, building, color, notes;
+  final String? startOn, dueOn;
   const TodoProject({
     required this.id,
     required this.title,
     this.description = '',
     this.status = 'active',
     this.building = 'house',
+    this.color = 'ocean',
+    this.startOn,
+    this.dueOn,
+    this.notes = '',
   });
 
   factory TodoProject.fromJson(Object? value) {
     final j = _object(value);
+    final rawColor = j['color'];
+    final color = (rawColor is String && rawColor.isNotEmpty)
+        ? rawColor
+        : 'ocean';
+    final rawNotes = j['notes'];
+    if (rawNotes != null && rawNotes is! String) {
+      throw const FormatException('字段 notes 格式无效');
+    }
     return TodoProject(
       id: _text(j, 'id'),
       title: _text(j, 'title'),
       description: _text(j, 'description'),
       status: _text(j, 'status'),
       building: _text(j, 'building'),
+      color: color,
+      startOn: _nullableText(j, 'startOn'),
+      dueOn: _nullableText(j, 'dueOn'),
+      notes: (rawNotes as String?) ?? '',
     );
   }
   TodoProject copyWith({
@@ -174,12 +191,22 @@ class TodoProject {
     String? description,
     String? status,
     String? building,
+    String? color,
+    Object? startOn = _unchanged,
+    Object? dueOn = _unchanged,
+    String? notes,
   }) => TodoProject(
     id: id,
     title: title ?? this.title,
     description: description ?? this.description,
     status: status ?? this.status,
     building: building ?? this.building,
+    color: color ?? this.color,
+    startOn: identical(startOn, _unchanged)
+        ? this.startOn
+        : startOn as String?,
+    dueOn: identical(dueOn, _unchanged) ? this.dueOn : dueOn as String?,
+    notes: notes ?? this.notes,
   );
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -187,6 +214,10 @@ class TodoProject {
     'description': description,
     'status': status,
     'building': building,
+    'color': color,
+    'startOn': startOn,
+    'dueOn': dueOn,
+    'notes': notes,
   };
 }
 
@@ -591,8 +622,22 @@ void validateWorkspace(Workspace state) {
           'completed',
           'archived',
         ].contains(project.status) ||
-        !['house', 'lighthouse', 'garden'].contains(project.building))
+        !['house', 'lighthouse', 'garden'].contains(project.building) ||
+        !['ocean', 'amber', 'terracotta', 'sage', 'lavender']
+            .contains(project.color) ||
+        project.notes.length > 10000)
       throw const FormatException('项目数据无效');
+    if (project.startOn != null && !validDay(project.startOn!)) {
+      throw const FormatException('项目开始日期无效');
+    }
+    if (project.dueOn != null && !validDay(project.dueOn!)) {
+      throw const FormatException('项目截止日期无效');
+    }
+    if (project.startOn != null &&
+        project.dueOn != null &&
+        project.startOn!.compareTo(project.dueOn!) > 0) {
+      throw const FormatException('项目截止日期不能早于开始日期');
+    }
     if (project.status == 'completed' &&
         state.tasks.any(
           (t) => t.projectId == project.id && t.status != 'done',

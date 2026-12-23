@@ -9,6 +9,10 @@ export type RewardStatus = 'active' | 'redeemed';
 export interface Project {
   id: string; title: string; description: string; status: ProjectStatus;
   building: 'house' | 'lighthouse' | 'garden';
+  color?: HabitColor;
+  startOn?: string | null;
+  dueOn?: string | null;
+  notes?: string;
 }
 export interface Task {
   id: string; title: string; description: string; nextStep: string;

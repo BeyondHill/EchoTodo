@@ -7,6 +7,7 @@ import '../state/workspace_controller.dart';
 import 'habits_page.dart';
 import 'journal_theme.dart';
 import 'note_dialog.dart';
+import 'team_projects_section.dart';
 
 /// Compact strip on the Today page showing team tasks assigned to the current user.
 class TodayTeamTasksStrip extends StatelessWidget {
@@ -110,15 +111,19 @@ class TodayTeamTasksStrip extends StatelessWidget {
                               Icon(
                                 item.task.isDone
                                     ? Icons.check_circle_rounded
+                                    : item.task.isDoing
+                                    ? Icons.play_circle_outline_rounded
                                     : Icons.radio_button_unchecked_rounded,
                                 size: 15,
-                                color: item.task.isDone
+                                color: item.task.isDone || item.task.isDoing
                                     ? colors.primary
                                     : context.muted,
                               ),
                               const SizedBox(width: 6),
                               Text(
-                                '${item.task.title} · ${item.teamName}',
+                                item.task.projectTitle != null
+                                    ? '${item.task.title} · ${item.teamName}/${item.task.projectTitle}'
+                                    : '${item.task.title} · ${item.teamName}',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   decoration: item.task.isDone
@@ -148,6 +153,8 @@ class TeamsPage extends StatefulWidget {
   final WorkspaceController controller;
   final String today;
   final double sideInset;
+  final String? initialTeamId;
+  final String? initialProjectId;
   final VoidCallback onOpenAccount;
 
   const TeamsPage({
@@ -155,6 +162,8 @@ class TeamsPage extends StatefulWidget {
     required this.controller,
     required this.today,
     required this.sideInset,
+    this.initialTeamId,
+    this.initialProjectId,
     required this.onOpenAccount,
   });
 
@@ -163,7 +172,7 @@ class TeamsPage extends StatefulWidget {
 }
 
 class _TeamsPageState extends State<TeamsPage> {
-  String _tab = 'habits'; // 'habits' | 'tasks' | 'rewards' | 'echoes'
+  String _tab = 'habits'; // 'habits' | 'projects' | 'tasks' | 'rewards' | 'echoes'
   final _quickTaskCtrl = TextEditingController();
   bool _quickAssignToMe = true;
   bool _dialogOpen = false;
@@ -174,16 +183,35 @@ class _TeamsPageState extends State<TeamsPage> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialProjectId != null) {
+      _tab = 'projects';
+    }
     if (widget.controller.isLoggedIn) {
-      Future.microtask(() => _teams.refreshAll(widget.today));
+      Future.microtask(
+        () => _teams.refreshAll(
+          widget.today,
+          selectTeamId: widget.initialTeamId,
+        ),
+      );
     }
   }
 
   @override
   void didUpdateWidget(covariant TeamsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.today != widget.today && widget.controller.isLoggedIn) {
-      Future.microtask(() => _teams.refreshAll(widget.today));
+    if (oldWidget.initialProjectId != widget.initialProjectId &&
+        widget.initialProjectId != null) {
+      _tab = 'projects';
+    }
+    if ((oldWidget.today != widget.today ||
+            oldWidget.initialTeamId != widget.initialTeamId) &&
+        widget.controller.isLoggedIn) {
+      Future.microtask(
+        () => _teams.refreshAll(
+          widget.today,
+          selectTeamId: widget.initialTeamId,
+        ),
+      );
     }
   }
 
@@ -397,6 +425,15 @@ class _TeamsPageState extends State<TeamsPage> {
                 const SizedBox(height: 14),
                 if (_tab == 'habits')
                   _habitsSection(context, detail)
+                else if (_tab == 'projects')
+                  TeamProjectsSection(
+                    teams: _teams,
+                    detail: detail,
+                    today: widget.today,
+                    myUserId: _myUserId,
+                    reduceMotion: widget.controller.state.settings.reduceMotion,
+                    initialProjectId: widget.initialProjectId,
+                  )
                 else if (_tab == 'tasks')
                   _tasksSection(context, detail)
                 else if (_tab == 'rewards')
@@ -748,6 +785,7 @@ class _TeamsPageState extends State<TeamsPage> {
       runSpacing: 8,
       children: [
         tabBtn('habits', '结伴打卡（${detail.habits.length}）'),
+        tabBtn('projects', '协作项目（${detail.projects.length}）'),
         tabBtn('tasks', '一起做（${detail.team.pendingTaskCount} 待办）'),
         tabBtn(
           'rewards',
@@ -1086,6 +1124,25 @@ class _TeamsPageState extends State<TeamsPage> {
                 Wrap(
                   spacing: 8,
                   children: [
+                    if (task.projectTitle != null)
+                      Text(
+                        '项目：${task.projectTitle}',
+                        style: TextStyle(fontSize: 12, color: colors.primary),
+                      ),
+                    if (task.stageTitle.isNotEmpty)
+                      Text(
+                        task.stageTitle,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    if (task.isDoing)
+                      Text(
+                        '进行中',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colors.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     if (task.assigneeName != null)
                       Text(
                         '认领：${task.assigneeName}',
@@ -1096,7 +1153,12 @@ class _TeamsPageState extends State<TeamsPage> {
                         '已完成 · ${task.completedByName}',
                         style: TextStyle(fontSize: 12, color: colors.primary),
                       ),
-                    if (task.scheduledOn != null)
+                    if (task.dueOn != null)
+                      Text(
+                        '截止 ${task.dueOn!}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      )
+                    else if (task.scheduledOn != null)
                       Text(
                         task.scheduledOn!,
                         style: Theme.of(context).textTheme.bodySmall,
@@ -1106,7 +1168,18 @@ class _TeamsPageState extends State<TeamsPage> {
               ],
             ),
           ),
-          if (!task.isDone)
+          if (!task.isDone) ...[
+            TextButton(
+              onPressed: _teams.busy
+                  ? null
+                  : () => _teams.updateTask(
+                      detail.team.id,
+                      task.id,
+                      status: task.isDoing ? 'todo' : 'doing',
+                      day: widget.today,
+                    ),
+              child: Text(task.isDoing ? '暂停' : '开始做'),
+            ),
             TextButton(
               onPressed: _teams.busy
                   ? null
@@ -1119,6 +1192,7 @@ class _TeamsPageState extends State<TeamsPage> {
                     ),
               child: Text(assignedToMe ? '取消认领' : '我来认领'),
             ),
+          ],
           if (canDelete)
             IconButton(
               tooltip: '删除任务',
