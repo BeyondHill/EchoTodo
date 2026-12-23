@@ -2276,7 +2276,8 @@ class _WorkspacePageState extends State<WorkspacePage>
                 children: [
                   AnimatedRotation(
                     turns: _allDoneExpanded ? 0 : -.25,
-                    duration: context.motion,
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
                     child: Icon(
                       Icons.expand_more_rounded,
                       size: 18,
@@ -2327,10 +2328,14 @@ class _WorkspacePageState extends State<WorkspacePage>
             ),
           ),
         ),
-        if (_allDoneExpanded) ...[
-          const SizedBox(height: 8),
-          _ruledTasks(doneTasks),
-        ],
+        JournalCollapsible(
+          expanded: _allDoneExpanded,
+          reduceMotion: _controller.state.settings.reduceMotion,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: _ruledTasks(doneTasks),
+          ),
+        ),
       ],
     );
 
@@ -2607,7 +2612,8 @@ class _WorkspacePageState extends State<WorkspacePage>
                   children: [
                     AnimatedRotation(
                       turns: _collapsedGroups.contains(id) ? -.25 : 0,
-                      duration: context.motion,
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
                       child: Icon(
                         Icons.expand_more,
                         size: 18,
@@ -2646,8 +2652,10 @@ class _WorkspacePageState extends State<WorkspacePage>
                 ),
               ),
             ),
-            if (!_collapsedGroups.contains(id))
-              Paper(
+            JournalCollapsible(
+              expanded: !_collapsedGroups.contains(id),
+              reduceMotion: _controller.state.settings.reduceMotion,
+              child: Paper(
                 shadow: false,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Column(
@@ -2659,6 +2667,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                   ],
                 ),
               ),
+            ),
           ],
       ],
     );

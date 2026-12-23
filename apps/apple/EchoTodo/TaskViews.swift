@@ -100,11 +100,16 @@ struct TodayView: View {
     private func completedGroup(_ tasks: [TodoTask]) -> some View {
         if !tasks.isEmpty {
             Section {
-                Button { showCompleted.toggle() } label: {
+                Button {
+                    withAnimation(store.workspace.settings.reduceMotion ? nil : .easeInOut(duration: 0.24)) {
+                        showCompleted.toggle()
+                    }
+                } label: {
                     HStack {
                         NotebookHeading(title: "已完成 · \(tasks.count)")
                         Spacer()
-                        Image(systemName: showCompleted ? "chevron.up" : "chevron.down")
+                        Image(systemName: "chevron.down")
+                            .rotationEffect(.degrees(showCompleted ? 0 : -90))
                     }
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
@@ -482,7 +487,9 @@ struct TasksView: View {
                                                 .buttonStyle(.borderedProminent)
                                                 .controlSize(.small)
                                             Button(showAllCompleted ? "收起已完成" : "查看已完成 (\(doneTasks.count))") {
-                                                showAllCompleted.toggle()
+                                                withAnimation(store.workspace.settings.reduceMotion ? nil : .easeInOut(duration: 0.24)) {
+                                                    showAllCompleted.toggle()
+                                                }
                                             }
                                             .buttonStyle(.bordered)
                                             .controlSize(.small)
@@ -506,11 +513,16 @@ struct TasksView: View {
                         if !doneTasks.isEmpty {
                             let expanded = showAllCompleted || !searchTerm.isEmpty
                             Section {
-                                Button { showAllCompleted.toggle() } label: {
+                                Button {
+                                    withAnimation(store.workspace.settings.reduceMotion ? nil : .easeInOut(duration: 0.24)) {
+                                        showAllCompleted.toggle()
+                                    }
+                                } label: {
                                     HStack {
                                         NotebookHeading(title: "已完成 · \(doneTasks.count) 件")
                                         Spacer()
-                                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                        Image(systemName: "chevron.down")
+                                            .rotationEffect(.degrees(expanded ? 0 : -90))
                                     }
                                     .frame(minHeight: 44)
                                     .contentShape(Rectangle())

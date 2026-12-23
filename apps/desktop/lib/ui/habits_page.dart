@@ -1432,33 +1432,41 @@ class _HabitEditorDialogState extends State<HabitEditorDialog> {
                     onChanged: (v) =>
                         setState(() => _isPublic = v == 'public'),
                   ),
-                  if (_isPublic) ...[
-                    const SizedBox(height: 12),
-                    JournalSelect<String>(
-                      label: '大厅分类',
-                      value: _category,
-                      options: [
-                        for (final c in hallCategories)
-                          JournalOption(c, hallCategoryLabels[c] ?? c),
+                  JournalCollapsible(
+                    expanded: _isPublic,
+                    reduceMotion:
+                        widget.controller.state.settings.reduceMotion,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SizedBox(height: 12),
+                        JournalSelect<String>(
+                          label: '大厅分类',
+                          value: _category,
+                          options: [
+                            for (final c in hallCategories)
+                              JournalOption(c, hallCategoryLabels[c] ?? c),
+                          ],
+                          onChanged: _busy
+                              ? null
+                              : (v) => setState(() => _category = v),
+                        ),
+                        const SizedBox(height: 12),
+                        JournalSelect<int>(
+                          label: '人数上限',
+                          value: _maxMembers,
+                          options: const [
+                            JournalOption(50, '50 人'),
+                            JournalOption(100, '100 人'),
+                            JournalOption(0, '不限人数'),
+                          ],
+                          onChanged: _busy
+                              ? null
+                              : (v) => setState(() => _maxMembers = v),
+                        ),
                       ],
-                      onChanged: _busy
-                          ? null
-                          : (v) => setState(() => _category = v),
                     ),
-                    const SizedBox(height: 12),
-                    JournalSelect<int>(
-                      label: '人数上限',
-                      value: _maxMembers,
-                      options: const [
-                        JournalOption(50, '50 人'),
-                        JournalOption(100, '100 人'),
-                        JournalOption(0, '不限人数'),
-                      ],
-                      onChanged: _busy
-                          ? null
-                          : (v) => setState(() => _maxMembers = v),
-                    ),
-                  ],
+                  ),
                 ],
                 if (!_isPublic) ...[
                   const SizedBox(height: 16),
@@ -1473,56 +1481,64 @@ class _HabitEditorDialogState extends State<HabitEditorDialog> {
                         ? null
                         : (v) => setState(() => _frequency = v),
                   ),
-                  if (_frequency == 'weekly') ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      '每周目标天数',
-                      style: TextStyle(fontSize: 12, color: context.muted),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
+                  JournalCollapsible(
+                    expanded: _frequency == 'weekly',
+                    reduceMotion:
+                        widget.controller.state.settings.reduceMotion,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (var d = 1; d <= 7; d++)
-                          InkWell(
-                            borderRadius: BorderRadius.circular(999),
-                            onTap: _busy
-                                ? null
-                                : () => setState(() => _weeklyTarget = d),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 11,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: _weeklyTarget == d
-                                    ? colors.primaryContainer
-                                    : colors.surfaceContainerLow,
+                        const SizedBox(height: 12),
+                        Text(
+                          '每周目标天数',
+                          style: TextStyle(fontSize: 12, color: context.muted),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (var d = 1; d <= 7; d++)
+                              InkWell(
                                 borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: _weeklyTarget == d
-                                      ? colors.primary
-                                      : colors.outlineVariant,
+                                onTap: _busy
+                                    ? null
+                                    : () => setState(() => _weeklyTarget = d),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 11,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _weeklyTarget == d
+                                        ? colors.primaryContainer
+                                        : colors.surfaceContainerLow,
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: _weeklyTarget == d
+                                          ? colors.primary
+                                          : colors.outlineVariant,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '$d 天',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: _weeklyTarget == d
+                                          ? FontWeight.w600
+                                          : FontWeight.normal,
+                                      color: _weeklyTarget == d
+                                          ? colors.onPrimaryContainer
+                                          : colors.onSurface,
+                                    ),
+                                  ),
                                 ),
                               ),
-                              child: Text(
-                                '$d 天',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: _weeklyTarget == d
-                                      ? FontWeight.w600
-                                      : FontWeight.normal,
-                                  color: _weeklyTarget == d
-                                      ? colors.onPrimaryContainer
-                                      : colors.onSurface,
-                                ),
-                              ),
-                            ),
-                          ),
+                          ],
+                        ),
                       ],
                     ),
-                  ],
+                  ),
                 ],
                 if (editing) ...[
                   const SizedBox(height: 14),

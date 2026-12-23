@@ -2181,3 +2181,115 @@ class _JournalTimePickerDialogState extends State<_JournalTimePickerDialog> {
     );
   }
 }
+
+/// Smooth height + fade + subtle vertical glide collapsible container.
+/// Unmounts [child] once fully collapsed so closed sections remain invisible
+/// to focus traversal, hit-testing, semantics, and widget tests.
+class JournalCollapsible extends StatefulWidget {
+  final bool expanded;
+  final Widget child;
+  final bool reduceMotion;
+  final Duration duration;
+  final Duration reverseDuration;
+
+  const JournalCollapsible({
+    super.key,
+    required this.expanded,
+    required this.child,
+    this.reduceMotion = false,
+    this.duration = const Duration(milliseconds: 240),
+    this.reverseDuration = const Duration(milliseconds: 200),
+  });
+
+  @override
+  State<JournalCollapsible> createState() => _JournalCollapsibleState();
+}
+
+class _JournalCollapsibleState extends State<JournalCollapsible>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final CurvedAnimation _sizeAnimation;
+  late final CurvedAnimation _fadeAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      value: widget.expanded ? 1.0 : 0.0,
+      duration: widget.duration,
+      reverseDuration: widget.reverseDuration,
+    )..addStatusListener(_handleStatus);
+    _sizeAnimation = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInOutCubic,
+    );
+    _fadeAnimation = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.12, 1.0, curve: Curves.easeOut),
+      reverseCurve: const Interval(0.0, 0.85, curve: Curves.easeIn),
+    );
+  }
+
+  void _handleStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant JournalCollapsible oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _controller.duration = widget.duration;
+    _controller.reverseDuration = widget.reverseDuration;
+    if (widget.expanded != oldWidget.expanded) {
+      final instant =
+          widget.reduceMotion || MediaQuery.disableAnimationsOf(context);
+      if (instant) {
+        _controller.value = widget.expanded ? 1.0 : 0.0;
+      } else if (widget.expanded) {
+        _controller.forward();
+      } else {
+        _controller.reverse();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.removeStatusListener(_handleStatus);
+    _sizeAnimation.dispose();
+    _fadeAnimation.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.expanded && _controller.isDismissed) {
+      return const SizedBox.shrink();
+    }
+    return ClipRect(
+      child: AnimatedBuilder(
+        animation: _controller,
+        child: widget.child,
+        builder: (context, child) {
+          final sizeT = _sizeAnimation.value.clamp(0.0, 1.0);
+          final fadeT = _fadeAnimation.value.clamp(0.0, 1.0);
+          return Align(
+            alignment: Alignment.topCenter,
+            heightFactor: sizeT,
+            child: Opacity(
+              opacity: fadeT,
+              child: Transform.translate(
+                offset: Offset(0, (1 - sizeT) * -6),
+                child: child,
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}

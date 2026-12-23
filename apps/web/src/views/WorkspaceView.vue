@@ -70,6 +70,10 @@ const overviewPendingCount=computed(()=>overviewAll.value.tasks.filter(t=>t.stat
 const overviewDoingCount=computed(()=>overviewAll.value.tasks.filter(t=>t.status==='doing').length);
 const overviewDoneTasks=computed(()=>overviewAll.value.tasks.filter(t=>t.status==='done'));
 const allDoneExpanded=ref(false);
+const collapsedDaily=ref<Record<string,boolean>>({done:true});
+function toggleDailyGroup(id:string) {
+  collapsedDaily.value={...collapsedDaily.value,[id]:!collapsedDaily.value[id]};
+}
 watch([overviewRange,overviewStatus,overviewProject],()=>{allDoneExpanded.value=false;});
 function changeOverviewFilter(key:'range'|'status'|'project',value:string) {
   const defaults={range:'all',status:'pending',project:'all'};
@@ -100,6 +104,7 @@ function finishWeek(event:TouchEvent) {
   if(direction) shiftWeek(direction==='left'?1:-1);
 }
 const selectedOn = computed(()=>resolveSelectedDay(route.query.date,today.value));
+watch(selectedOn,()=>{collapsedDaily.value={done:true};});
 const isToday = computed(()=>selectedOn.value===today.value);
 const dayDate = computed(()=>view.value==='today' ? new Date(`${selectedOn.value}T12:00:00`) : now.value);
 const dayLabel = computed(()=>dayDate.value.toLocaleDateString('zh-CN',{month:'long',day:'numeric'}));
@@ -472,11 +477,17 @@ const viewScenePosition = computed(() => {
             <h2>{{isToday?'今天还没有安排':'这天还没有安排'}}</h2>
             <p>记下一件想做的事，或从<RouterLink to="/inbox" class="text-button">待安排</RouterLink>中挑选。</p>
           </div>
-          <details v-for="group in dailyGroups" :key="group.id" :class="['day-group','day-'+group.id]" :open="group.id!=='done'">
-            <summary><UiIcon :name="group.id==='priority'?'star':group.id==='doing'?'play':group.id==='done'?'done':group.id==='overdue'?'clock':'list'"/><span>{{group.label}}</span><small>{{group.items.length}}</small><UiIcon name="down"/></summary>
-            <TaskList daily :tasks="group.items" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow"
-              @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @priority="togglePriority" @child="task=>openTask(undefined,task)"/>
-          </details>
+          <section v-for="group in dailyGroups" :key="group.id" :class="['day-group','day-'+group.id,{'is-open':!collapsedDaily[group.id]}]">
+            <button type="button" class="group-collapse-trigger" :aria-expanded="!collapsedDaily[group.id]" @click="toggleDailyGroup(group.id)">
+              <UiIcon :name="group.id==='priority'?'star':group.id==='doing'?'play':group.id==='done'?'done':group.id==='overdue'?'clock':'list'"/><span>{{group.label}}</span><small>{{group.items.length}}</small><UiIcon name="down" class="collapse-chevron"/>
+            </button>
+            <div class="collapse-panel" :class="{'is-open':!collapsedDaily[group.id]}" :aria-hidden="!!collapsedDaily[group.id]">
+              <div class="collapse-panel-inner">
+                <TaskList daily :tasks="group.items" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow"
+                  @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @priority="togglePriority" @child="task=>openTask(undefined,task)"/>
+              </div>
+            </div>
+          </section>
         </div>
         <div v-else-if="view==='all' && overviewStatus==='pending'" class="all-overview-body">
           <div v-if="tasks.length" class="surface task-surface">
@@ -497,10 +508,16 @@ const viewScenePosition = computed(() => {
           <div v-else class="surface task-surface">
             <div class="empty-state sprout-empty"><AnimatedSprout :size="96"/><h3>这里还没有任务</h3><p>一件一件记下，逐件完成。</p><button class="button secondary mt-3" :disabled="store.saving" @click="openTask()">添加任务</button></div>
           </div>
-          <details v-if="overviewDoneTasks.length" class="day-group day-done all-done-group" :open="allDoneExpanded" @toggle="allDoneExpanded = ($event.target as HTMLDetailsElement).open">
-            <summary><UiIcon name="done"/><span>已完成</span><small>{{overviewDoneTasks.length}} 件</small><UiIcon name="down"/></summary>
-            <TaskList :tasks="overviewDoneTasks" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow" @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @child="task=>openTask(undefined,task)"/>
-          </details>
+          <section v-if="overviewDoneTasks.length" class="day-group day-done all-done-group" :class="{'is-open':allDoneExpanded}">
+            <button type="button" class="group-collapse-trigger all-done-trigger" :aria-expanded="allDoneExpanded" @click="allDoneExpanded=!allDoneExpanded">
+              <UiIcon name="done"/><span>已完成</span><small>{{overviewDoneTasks.length}} 件</small><span class="collapse-hint">{{allDoneExpanded?'收起':'点击展开'}}</span><UiIcon name="down" class="collapse-chevron"/>
+            </button>
+            <div class="collapse-panel" :class="{'is-open':allDoneExpanded}" :aria-hidden="!allDoneExpanded">
+              <div class="collapse-panel-inner">
+                <TaskList :tasks="overviewDoneTasks" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow" @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @child="task=>openTask(undefined,task)"/>
+              </div>
+            </div>
+          </section>
         </div>
         <div v-else class="surface task-surface"><TaskList v-if="tasks.length" :tasks="tasks" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow" @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @child="task=>openTask(undefined,task)"/><div v-else class="empty-state sprout-empty"><AnimatedSprout :size="96"/><h3>{{view==='done'?'这里还没有完成记录':'这里还没有任务'}}</h3><p>一件一件记下，逐件完成。</p><button v-if="view!=='done'" class="button secondary mt-3" :disabled="store.saving || !!projectIssue || (view==='project'&&!project)" @click="openTask()">添加任务</button></div></div>
         <section v-if="view==='project' && project" class="surface project-notes-panel" aria-label="项目备忘与结项复盘">
@@ -551,4 +568,25 @@ const viewScenePosition = computed(() => {
 .all-cleared-copy p{margin:0;font-size:13.5px;line-height:1.55}
 .all-cleared-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .all-done-group{margin-top:2px}
+.group-collapse-trigger{width:100%;display:flex;align-items:center;gap:8px;min-height:38px;padding:6px 0 9px;border:none;background:none;color:inherit;cursor:pointer;text-align:left}
+.group-collapse-trigger span{font:700 18px/1.35 var(--font-journal)}
+.group-collapse-trigger small{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.group-collapse-trigger .ui-icon{width:17px;height:17px;color:var(--accent);flex:none}
+.group-collapse-trigger .collapse-chevron{width:15px;color:var(--faint,var(--muted));transform:rotate(-90deg);transition:transform .22s cubic-bezier(.22,1,.36,1)}
+.day-group.is-open .group-collapse-trigger .collapse-chevron{transform:rotate(0deg)}
+.day-priority .group-collapse-trigger .ui-icon:first-child{stroke:var(--warm);fill:var(--butter)}
+.day-priority .group-collapse-trigger span{background:linear-gradient(transparent 62%,var(--butter) 62% 94%,transparent 94%)}
+.day-doing .group-collapse-trigger span{background:linear-gradient(transparent 62%,color-mix(in srgb,var(--accent) 22%,transparent) 62% 94%,transparent 94%)}
+.day-overdue .group-collapse-trigger span,.day-overdue .group-collapse-trigger .ui-icon:first-child{color:var(--warning,#97573d)}
+.day-done .group-collapse-trigger span{color:var(--muted)}
+.all-done-trigger{padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface)}
+.all-done-trigger span{font-family:var(--font-sans);font-size:14px;font-weight:600}
+.all-done-trigger .collapse-hint{margin-left:auto;font-family:var(--font-sans);font-size:12px;font-weight:400;color:var(--muted)}
+.collapse-panel{display:grid;grid-template-rows:0fr;opacity:0;transform:translateY(-6px);transition:grid-template-rows .24s cubic-bezier(.22,1,.36,1),opacity .2s ease,transform .24s cubic-bezier(.22,1,.36,1)}
+.collapse-panel.is-open{grid-template-rows:1fr;opacity:1;transform:translateY(0)}
+.collapse-panel-inner{overflow:hidden}
+.all-done-group .collapse-panel.is-open .collapse-panel-inner{padding-top:8px}
+@media (prefers-reduced-motion: reduce){
+  .group-collapse-trigger .collapse-chevron,.collapse-panel{transition:none}
+}
 </style>

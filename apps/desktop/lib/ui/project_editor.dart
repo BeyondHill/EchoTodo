@@ -348,25 +348,34 @@ class _ProjectEditorState extends State<ProjectEditor> {
                         ),
                       ],
                     ),
-                    if (_mode == 'team') ...[
-                      const SizedBox(height: 12),
-                      if (!widget.controller.isLoggedIn)
-                        Text(
-                          '创建多人协作项目需要先登录云端账号（左下角账号入口）。',
-                          style: TextStyle(fontSize: 12.5, color: colors.error),
-                        )
-                      else
-                        JournalSelect<String>(
-                          label: '协作组归属',
-                          value: teamOptions.any((o) => o.value == _targetTeamId)
-                              ? _targetTeamId
-                              : '__new__',
-                          options: teamOptions,
-                          onChanged: busy
-                              ? null
-                              : (v) => setState(() => _targetTeamId = v),
-                        ),
-                    ],
+                    JournalCollapsible(
+                      expanded: _mode == 'team',
+                      reduceMotion:
+                          widget.controller.state.settings.reduceMotion,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: !widget.controller.isLoggedIn
+                            ? Text(
+                                '创建多人协作项目需要先登录云端账号（左下角账号入口）。',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: colors.error,
+                                ),
+                              )
+                            : JournalSelect<String>(
+                                label: '协作组归属',
+                                value: teamOptions.any(
+                                      (o) => o.value == _targetTeamId,
+                                    )
+                                    ? _targetTeamId
+                                    : '__new__',
+                                options: teamOptions,
+                                onChanged: busy
+                                    ? null
+                                    : (v) => setState(() => _targetTeamId = v),
+                              ),
+                      ),
+                    ),
                     const SizedBox(height: 14),
                     Text(
                       '手帐模板',

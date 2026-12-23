@@ -5,6 +5,7 @@ import '../domain/backup_transfer.dart';
 import '../domain/cloud_sync.dart';
 import '../state/workspace_controller.dart';
 import 'journal_theme.dart';
+import 'journal_widgets.dart';
 import 'note_dialog.dart';
 import 'window_chrome.dart';
 
@@ -382,46 +383,53 @@ class _AccountDialogState extends State<AccountDialog> {
             ),
           ],
         ),
-        if (_showPasswordForm) ...[
-          const SizedBox(height: 10),
-          TextField(
-            controller: _currentPassword,
-            enabled: !busy,
-            obscureText: true,
-            decoration: const InputDecoration(
-              isDense: true,
-              labelText: '当前密码',
-            ),
+        JournalCollapsible(
+          expanded: _showPasswordForm,
+          reduceMotion: widget.controller.state.settings.reduceMotion,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 10),
+              TextField(
+                controller: _currentPassword,
+                enabled: !busy,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  isDense: true,
+                  labelText: '当前密码',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _newPassword,
+                enabled: !busy,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  isDense: true,
+                  labelText: '新密码（至少 8 位）',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _confirmPassword,
+                enabled: !busy,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  isDense: true,
+                  labelText: '确认新密码',
+                ),
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton(
+                  onPressed: busy ? null : _submitChangePassword,
+                  child: const Text('确认修改密码'),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _newPassword,
-            enabled: !busy,
-            obscureText: true,
-            decoration: const InputDecoration(
-              isDense: true,
-              labelText: '新密码（至少 8 位）',
-            ),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _confirmPassword,
-            enabled: !busy,
-            obscureText: true,
-            decoration: const InputDecoration(
-              isDense: true,
-              labelText: '确认新密码',
-            ),
-          ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton(
-              onPressed: busy ? null : _submitChangePassword,
-              child: const Text('确认修改密码'),
-            ),
-          ),
-        ],
+        ),
         const SizedBox(height: 14),
         if (_c.syncMode == WorkspaceSyncMode.migration && migration != null) ...[
           Container(
@@ -596,34 +604,41 @@ class _AccountDialogState extends State<AccountDialog> {
             ),
           ],
         ),
-        if (_importing) ...[
-          const SizedBox(height: 10),
-          TextField(
-            key: const Key('import-backup-input'),
-            controller: _importInput,
-            enabled: !busy,
-            maxLines: 3,
-            decoration: const InputDecoration(
-              labelText: '备份文件路径或 JSON 内容',
-              hintText: '粘贴 .json 文件绝对路径，或直接粘贴 JSON 备份全文',
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
+        JournalCollapsible(
+          expanded: _importing,
+          reduceMotion: widget.controller.state.settings.reduceMotion,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextButton(
-                onPressed: busy ? null : _pasteImportFromClipboard,
-                child: const Text('从剪贴板粘贴'),
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('import-backup-input'),
+                controller: _importInput,
+                enabled: !busy,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: '备份文件路径或 JSON 内容',
+                  hintText: '粘贴 .json 文件绝对路径，或直接粘贴 JSON 备份全文',
+                ),
               ),
-              const Spacer(),
-              FilledButton(
-                key: const Key('validate-import-backup'),
-                onPressed: canImport ? _validateImportInput : null,
-                child: const Text('校验备份'),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  TextButton(
+                    onPressed: busy ? null : _pasteImportFromClipboard,
+                    child: const Text('从剪贴板粘贴'),
+                  ),
+                  const Spacer(),
+                  FilledButton(
+                    key: const Key('validate-import-backup'),
+                    onPressed: canImport ? _validateImportInput : null,
+                    child: const Text('校验备份'),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
+        ),
         if (pending != null) ...[
           const SizedBox(height: 10),
           Container(
