@@ -1,5 +1,27 @@
 import 'package:flutter/material.dart';
 
+/// Asks for confirmation before discarding unsaved edits when dismissing a dialog.
+Future<bool> confirmDiscardChanges(BuildContext context) async {
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (dialogCtx) => AlertDialog(
+      title: const Text('有未保存的修改'),
+      content: const Text('直接关闭会丢弃刚才编辑的内容，确认放弃并关闭吗？'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogCtx).pop(false),
+          child: const Text('继续编辑'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dialogCtx).pop(true),
+          child: const Text('放弃修改'),
+        ),
+      ],
+    ),
+  );
+  return result == true;
+}
+
 /// Opens a modal dialog with a gentle macOS-style fade + scale + lift motion.
 Future<T?> showJournalDialog<T>({
   required BuildContext context,

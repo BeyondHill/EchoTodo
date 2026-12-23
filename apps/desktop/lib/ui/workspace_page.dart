@@ -60,6 +60,9 @@ class _WorkspacePageState extends State<WorkspacePage>
   late String _dayOn;
   String? _projectId;
   String? _focusTaskId;
+  String _allStatus = 'pending';
+  String? _allProjectFilter;
+  bool _allDoneExpanded = false;
   final _collapsedGroups = <String>{'completed'};
   late String _today;
   late final Timer _clock;
@@ -331,7 +334,10 @@ class _WorkspacePageState extends State<WorkspacePage>
             MediaQuery.disableAnimationsOf(context);
         await showGeneralDialog<void>(
           context: context,
-          barrierDismissible: false,
+          barrierDismissible: true,
+          barrierLabel: MaterialLocalizations.of(
+            context,
+          ).modalBarrierDismissLabel,
           barrierColor: const Color(0x36142030),
           transitionDuration: instant
               ? Duration.zero
@@ -359,7 +365,7 @@ class _WorkspacePageState extends State<WorkspacePage>
       } else {
         await showJournalDialog<void>(
           context: context,
-          barrierDismissible: false,
+          barrierDismissible: true,
           reduceMotion: _controller.state.settings.reduceMotion,
           builder: (_) => editor,
         );
@@ -383,7 +389,7 @@ class _WorkspacePageState extends State<WorkspacePage>
     try {
       final id = await showJournalDialog<String>(
         context: context,
-        barrierDismissible: false,
+        barrierDismissible: true,
         reduceMotion: _controller.state.settings.reduceMotion,
         builder: (_) => ProjectEditor(
           controller: _controller,
@@ -407,7 +413,7 @@ class _WorkspacePageState extends State<WorkspacePage>
     try {
       await showJournalDialog<void>(
         context: context,
-        barrierDismissible: false,
+        barrierDismissible: true,
         reduceMotion: _controller.state.settings.reduceMotion,
         builder: (_) => InviteCollaborateDialog(
           controller: _controller,
@@ -431,7 +437,7 @@ class _WorkspacePageState extends State<WorkspacePage>
     try {
       await showJournalDialog<String>(
         context: context,
-        barrierDismissible: false,
+        barrierDismissible: true,
         reduceMotion: _controller.state.settings.reduceMotion,
         builder: (_) => HabitEditorDialog(
           controller: _controller,
@@ -455,7 +461,7 @@ class _WorkspacePageState extends State<WorkspacePage>
     try {
       await showJournalDialog<String>(
         context: context,
-        barrierDismissible: false,
+        barrierDismissible: true,
         reduceMotion: _controller.state.settings.reduceMotion,
         builder: (_) => RewardEditorDialog(
           controller: _controller,
@@ -475,7 +481,7 @@ class _WorkspacePageState extends State<WorkspacePage>
     try {
       await showJournalDialog<bool>(
         context: context,
-        barrierDismissible: false,
+        barrierDismissible: true,
         reduceMotion: _controller.state.settings.reduceMotion,
         builder: (_) => RedeemRewardDialog(
           controller: _controller,
@@ -1014,6 +1020,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                         today: _today,
                       ),
                     _layouts(),
+                    if (_view == 'all') _allFilterBar(),
                     if (!(_view == 'project' &&
                         (_layout == 'kanban' || _layout == 'roadmap')))
                       _capture(),
@@ -1711,7 +1718,14 @@ class _WorkspacePageState extends State<WorkspacePage>
         ],
       );
     }
-    final tasks = _view == 'project'
+    final allScoped = _view == 'all' ? _allScopedTasks() : const <TodoTask>[];
+    final tasks = _view == 'all'
+        ? (_allStatus == 'pending'
+              ? allScoped.where((t) => t.status != 'done').toList()
+              : _allStatus == 'done'
+              ? allScoped.where((t) => t.status == 'done').toList()
+              : allScoped)
+        : _view == 'project'
         ? _controller.state.tasks
               .where((t) => t.projectId == _projectId)
               .toList()
@@ -1781,6 +1795,7 @@ class _WorkspacePageState extends State<WorkspacePage>
         ),
       );
     if (_view == 'today') return _dailyList(tasks, overdue);
+    if (_view == 'all') return _allTasksList(allScoped, sideInset: sideInset);
     return CustomScrollView(
       slivers: [
         SliverPadding(
@@ -1828,6 +1843,678 @@ class _WorkspacePageState extends State<WorkspacePage>
                 ProjectNotesCard(controller: _controller, project: _project!),
             ],
           ),
+        ),
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: BottomHorizonScene(
+                scene: _viewScene(),
+                height: 225,
+                alignment: _viewSceneAlignment(),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String? get _effectiveAllProjectFilter {
+    final filter = _allProjectFilter;
+    if (filter == null || filter == '__none__') return filter;
+    return _controller.state.project(filter) != null ? filter : null;
+  }
+
+  List<TodoTask> _allScopedTasks() {
+    final all = WorkspaceRules.select(_controller.state, 'all', _today);
+    final filter = _effectiveAllProjectFilter;
+    if (filter == null) return all;
+    if (filter == '__none__') {
+      return all.where((t) => t.projectId == null).toList();
+    }
+    return all.where((t) => t.projectId == filter).toList();
+  }
+
+  Widget _allFilterBar() {
+    final colors = context.palette;
+    final scoped = _allScopedTasks();
+    final pendingCount = scoped.where((t) => t.status != 'done').length;
+    final doingCount = scoped.where((t) => t.status == 'doing').length;
+    final parentIds = scoped
+        .map((t) => t.parentId)
+        .whereType<String>()
+        .toSet();
+    final inboxCount = scoped
+        .where(
+          (t) =>
+              t.status != 'done' &&
+              t.scheduledOn == null &&
+              !parentIds.contains(t.id),
+        )
+        .length;
+    final doneCount = scoped.where((t) => t.status == 'done').length;
+    final projectFilter = _effectiveAllProjectFilter;
+    final activeProject = projectFilter != null && projectFilter != '__none__'
+        ? _controller.state.project(projectFilter)
+        : null;
+    final projectLabel = projectFilter == null
+        ? '全部项目'
+        : projectFilter == '__none__'
+        ? '个人待办'
+        : activeProject?.title ?? '全部项目';
+    final hasCustomFilter = _allStatus != 'pending' || projectFilter != null;
+
+    Widget statChip({
+      required String label,
+      required int count,
+      required bool active,
+      Color? dotColor,
+      VoidCallback? onTap,
+      Key? key,
+    }) => Material(
+      key: key,
+      color: active
+          ? colors.primaryContainer
+          : colors.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: _busy ? null : onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: active
+                  ? colors.primary.withValues(alpha: .45)
+                  : colors.outlineVariant.withValues(alpha: .7),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (dotColor != null) ...[
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: dotColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                '$label $count',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                  color: active ? colors.onPrimaryContainer : colors.onSurface,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    Widget statusPill(String value, String label) {
+      final selected = _allStatus == value;
+      return Material(
+        key: Key('all-status-$value'),
+        color: selected ? colors.primaryContainer : Colors.transparent,
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: _busy
+              ? null
+              : () => setState(() => _allStatus = value),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+                color: selected ? colors.onPrimaryContainer : context.muted,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Paper(
+        key: const Key('all-filter-bar'),
+        shadow: false,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                statChip(
+                  label: '待办',
+                  count: pendingCount,
+                  active: _allStatus == 'pending',
+                  dotColor: colors.primary,
+                  onTap: () => setState(() => _allStatus = 'pending'),
+                ),
+                if (doingCount > 0)
+                  statChip(
+                    label: '进行中',
+                    count: doingCount,
+                    active: false,
+                    dotColor: const Color(0xFF5D8768),
+                    onTap: () => setState(() => _allStatus = 'pending'),
+                  ),
+                statChip(
+                  label: '待安排',
+                  count: inboxCount,
+                  active: false,
+                  dotColor: const Color(0xFFC68A38),
+                  onTap: () => setState(() {
+                    _view = 'inbox';
+                    _projectId = null;
+                  }),
+                ),
+                statChip(
+                  label: '已完成',
+                  count: doneCount,
+                  active: _allStatus == 'done',
+                  dotColor: context.muted,
+                  onTap: () => setState(() => _allStatus = 'done'),
+                ),
+              ],
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: colors.outlineVariant.withValues(alpha: .7),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      statusPill('pending', '未完成'),
+                      statusPill('all', '全部'),
+                      statusPill('done', '已完成'),
+                    ],
+                  ),
+                ),
+                Builder(
+                  builder: (buttonContext) => Material(
+                    key: const Key('all-project-filter'),
+                    color: projectFilter != null
+                        ? colors.primaryContainer.withValues(alpha: .65)
+                        : colors.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(999),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: _busy
+                          ? null
+                          : () async {
+                              final box =
+                                  buttonContext.findRenderObject()
+                                      as RenderBox?;
+                              final overlay =
+                                  Navigator.of(buttonContext)
+                                          .overlay
+                                          ?.context
+                                          .findRenderObject()
+                                      as RenderBox?;
+                              if (box == null || overlay == null) return;
+                              final topLeft = box.localToGlobal(
+                                Offset.zero,
+                                ancestor: overlay,
+                              );
+                              final picked = await showJournalMenu<String>(
+                                context: buttonContext,
+                                anchorRect: topLeft & box.size,
+                                width: 204,
+                                entries: [
+                                  JournalMenuEntry.item(
+                                    value: '__all__',
+                                    icon: Icons.layers_outlined,
+                                    label: '全部项目',
+                                    selected: projectFilter == null,
+                                  ),
+                                  JournalMenuEntry.item(
+                                    value: '__none__',
+                                    icon: Icons.person_outline_rounded,
+                                    label: '个人待办（未归属项目）',
+                                    selected: projectFilter == '__none__',
+                                  ),
+                                  if (_controller.state.projects.isNotEmpty)
+                                    const JournalMenuEntry.divider(),
+                                  for (final p in _controller.state.projects)
+                                    JournalMenuEntry.item(
+                                      value: p.id,
+                                      icon: Icons.circle,
+                                      label: p.status == 'archived'
+                                          ? '${p.title}（已归档）'
+                                          : p.title,
+                                      selected: projectFilter == p.id,
+                                    ),
+                                ],
+                              );
+                              if (!mounted || picked == null) return;
+                              setState(() {
+                                _allProjectFilter = picked == '__all__'
+                                    ? null
+                                    : picked;
+                              });
+                            },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: projectFilter != null
+                                ? colors.primary.withValues(alpha: .45)
+                                : colors.outlineVariant.withValues(alpha: .7),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (activeProject != null) ...[
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: Color(
+                                    projectColorHex(activeProject.color),
+                                  ),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                            ] else ...[
+                              Icon(
+                                Icons.folder_outlined,
+                                size: 14,
+                                color: context.muted,
+                              ),
+                              const SizedBox(width: 5),
+                            ],
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 130),
+                              child: Text(
+                                projectLabel,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: projectFilter != null
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                  color: colors.onSurface,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 3),
+                            Icon(
+                              Icons.expand_more_rounded,
+                              size: 15,
+                              color: context.muted,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (hasCustomFilter)
+                  TextButton(
+                    key: const Key('all-filter-reset'),
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                            _allStatus = 'pending';
+                            _allProjectFilter = null;
+                          }),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text('重置', style: TextStyle(fontSize: 12.5)),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  ({List<TodoTask> doing, List<TodoTask> priority, List<TodoTask> todo})
+  _groupPendingWithStages(List<TodoTask> pendingTasks) {
+    final ids = pendingTasks.map((t) => t.id).toSet();
+    final roots = pendingTasks.where(
+      (t) => t.parentId == null || !ids.contains(t.parentId),
+    );
+    final doing = <TodoTask>[];
+    final priority = <TodoTask>[];
+    final todo = <TodoTask>[];
+    for (final root in roots) {
+      final children = pendingTasks.where((c) => c.parentId == root.id).toList();
+      final cluster = [root, ...children];
+      if (cluster.any((t) => t.status == 'doing')) {
+        doing.addAll(cluster);
+      } else if (cluster.any((t) => t.important)) {
+        priority.addAll(cluster);
+      } else {
+        todo.addAll(cluster);
+      }
+    }
+    return (doing: doing, priority: priority, todo: todo);
+  }
+
+  Widget _allTasksList(List<TodoTask> scopedAll, {double sideInset = 0}) {
+    final colors = context.palette;
+    final inset = sideInset > 0
+        ? EdgeInsets.symmetric(horizontal: sideInset)
+        : EdgeInsets.zero;
+    final pendingTasks = scopedAll.where((t) => t.status != 'done').toList();
+    final doneTasks = scopedAll.where((t) => t.status == 'done').toList();
+    final projectFilter = _effectiveAllProjectFilter;
+    final activeProject = projectFilter != null && projectFilter != '__none__'
+        ? _controller.state.project(projectFilter)
+        : null;
+    final scopeTitle = projectFilter == null
+        ? '当前范围'
+        : projectFilter == '__none__'
+        ? '个人待办'
+        : '「${activeProject?.title ?? '所选项目'}」';
+
+    Widget doneCollapseBar() => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 16),
+        Material(
+          key: const Key('all-done-toggle'),
+          color: colors.surfaceContainerLow,
+          borderRadius: Journal.corners,
+          child: InkWell(
+            borderRadius: Journal.corners,
+            onTap: () => setState(() => _allDoneExpanded = !_allDoneExpanded),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              decoration: BoxDecoration(
+                borderRadius: Journal.corners,
+                border: Border.all(
+                  color: colors.outlineVariant.withValues(alpha: .65),
+                ),
+              ),
+              child: Row(
+                children: [
+                  AnimatedRotation(
+                    turns: _allDoneExpanded ? 0 : -.25,
+                    duration: context.motion,
+                    child: Icon(
+                      Icons.expand_more_rounded,
+                      size: 18,
+                      color: context.muted,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 17,
+                    color: colors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '已完成',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.primaryContainer.withValues(alpha: .7),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${doneTasks.length} 件',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: colors.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    _allDoneExpanded ? '收起' : '点击展开',
+                    style: TextStyle(fontSize: 12, color: context.muted),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (_allDoneExpanded) ...[
+          const SizedBox(height: 8),
+          _ruledTasks(doneTasks),
+        ],
+      ],
+    );
+
+    Widget emptyCard({
+      required String title,
+      required String message,
+      Key? cardKey,
+      List<Widget> actions = const [],
+    }) => Paper(
+      key: cardKey,
+      shadow: false,
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+      child: Wrap(
+        spacing: 20,
+        runSpacing: 14,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        alignment: WrapAlignment.center,
+        children: [
+          AnimatedSproutLogo(
+            size: 82,
+            reduceMotion: _controller.state.settings.reduceMotion,
+          ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Journal.heading(19)),
+                const SizedBox(height: 6),
+                Text(
+                  message,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: context.muted,
+                    height: 1.5,
+                  ),
+                ),
+                if (actions.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Wrap(spacing: 8, runSpacing: 8, children: actions),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final children = <Widget>[];
+    if (_allStatus == 'pending') {
+      if (pendingTasks.isNotEmpty) {
+        final groups = _groupPendingWithStages(pendingTasks);
+        final sections = <(String, List<TodoTask>)>[
+          if (groups.doing.isNotEmpty) ('正在进行', groups.doing),
+          if (groups.priority.isNotEmpty) ('重要事项', groups.priority),
+          if (groups.todo.isNotEmpty)
+            (
+              groups.doing.isEmpty && groups.priority.isEmpty ? '待办任务' : '其余待办',
+              groups.todo,
+            ),
+        ];
+        for (var i = 0; i < sections.length; i++) {
+          final (label, items) = sections[i];
+          if (i > 0) children.add(const SizedBox(height: 14));
+          children.add(SectionHeading(label, note: '${items.length} 件事'));
+          children.add(_ruledTasks(items));
+        }
+      } else if (doneTasks.isNotEmpty) {
+        children.add(
+          emptyCard(
+            cardKey: const Key('all-cleared-card'),
+            title: '手头待办已全部清空',
+            message: '$scopeTitle已累计完成 ${doneTasks.length} 件事。念念不忘，必有回响，可以记下新目标，或随时展开下方回看记录。',
+            actions: [
+              FilledButton.icon(
+                onPressed: _busy ? null : () => _openTask(),
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text('记一件新事'),
+              ),
+              OutlinedButton.icon(
+                key: const Key('all-cleared-toggle-done'),
+                onPressed: () =>
+                    setState(() => _allDoneExpanded = !_allDoneExpanded),
+                icon: Icon(
+                  _allDoneExpanded
+                      ? Icons.expand_less_rounded
+                      : Icons.history_rounded,
+                  size: 16,
+                ),
+                label: Text(
+                  _allDoneExpanded
+                      ? '收起已完成'
+                      : '查看已完成 (${doneTasks.length})',
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => setState(() {
+                  _view = 'projects';
+                  _projectId = null;
+                }),
+                icon: const Icon(Icons.folder_outlined, size: 16),
+                label: const Text('项目管理'),
+              ),
+            ],
+          ),
+        );
+      } else {
+        children.add(
+          emptyCard(
+            title: projectFilter != null ? '当前筛选下还没有任务' : '这里还没有任务',
+            message: projectFilter != null
+                ? '$scopeTitle暂时没有记录任务，可以切换其他项目或直接添加新任务。'
+                : '一件一件记下，逐件完成。在上方输入框按回车即可快速记录。',
+            actions: [
+              FilledButton.icon(
+                onPressed: _busy ? null : () => _openTask(),
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text('添加任务'),
+              ),
+              if (projectFilter != null)
+                OutlinedButton(
+                  onPressed: () => setState(() => _allProjectFilter = null),
+                  child: const Text('查看全部项目'),
+                ),
+            ],
+          ),
+        );
+      }
+      if (doneTasks.isNotEmpty) {
+        children.add(doneCollapseBar());
+      }
+    } else if (_allStatus == 'done') {
+      children.add(SectionHeading('已完成', note: '${doneTasks.length} 件事'));
+      if (doneTasks.isEmpty) {
+        children.add(
+          emptyCard(
+            title: '还没有已完成任务',
+            message: '$scopeTitle暂时还没有完成记录，先从手头的待办开始吧。',
+            actions: [
+              OutlinedButton(
+                onPressed: () => setState(() => _allStatus = 'pending'),
+                child: const Text('回到未完成'),
+              ),
+            ],
+          ),
+        );
+      } else {
+        children.add(_ruledTasks(doneTasks));
+      }
+    } else {
+      if (pendingTasks.isEmpty && doneTasks.isEmpty) {
+        children.add(
+          emptyCard(
+            title: projectFilter != null ? '当前筛选下还没有任务' : '这里还没有任务',
+            message: '一件一件记下，逐件完成。',
+            actions: [
+              FilledButton.icon(
+                onPressed: _busy ? null : () => _openTask(),
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text('添加任务'),
+              ),
+            ],
+          ),
+        );
+      } else {
+        if (pendingTasks.isNotEmpty) {
+          children.add(
+            SectionHeading('待办任务', note: '${pendingTasks.length} 件事'),
+          );
+          children.add(_ruledTasks(pendingTasks));
+        }
+        if (doneTasks.isNotEmpty) {
+          if (pendingTasks.isNotEmpty) children.add(const SizedBox(height: 16));
+          children.add(SectionHeading('已完成', note: '${doneTasks.length} 件事'));
+          children.add(_ruledTasks(doneTasks));
+        }
+      }
+    }
+
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: inset,
+          sliver: SliverList.list(children: children),
         ),
         SliverFillRemaining(
           hasScrollBody: false,

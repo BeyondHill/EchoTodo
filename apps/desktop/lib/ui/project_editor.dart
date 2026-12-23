@@ -6,6 +6,7 @@ import '../domain/workspace_rules.dart';
 import '../state/workspace_controller.dart';
 import 'journal_theme.dart';
 import 'journal_widgets.dart';
+import 'note_dialog.dart';
 import 'sketch_art.dart';
 
 class ProjectEditor extends StatefulWidget {
@@ -34,16 +35,52 @@ class _ProjectEditorState extends State<ProjectEditor> {
   String _targetTeamId = '__new__';
   String? _error;
   bool _copied = false;
+  bool _confirmingDiscard = false;
+  bool _lastHasChanges = false;
   ({String teamId, String projectId, String inviteCode, String teamName})?
   _teamResult;
+
+  bool get _hasChanges =>
+      _teamResult == null &&
+      (_title.text != _original.title ||
+          _description.text != _original.description ||
+          _notes.text != _original.notes ||
+          _status != _original.status ||
+          _building != _original.building ||
+          _color != _original.color ||
+          _startOn != _original.startOn ||
+          _dueOn != _original.dueOn);
+
+  void _syncTextDirty() {
+    final dirty = _hasChanges;
+    if (dirty != _lastHasChanges && mounted) {
+      setState(() => _lastHasChanges = dirty);
+    }
+  }
+
+  Future<void> _handleDismissAttempt(bool busy) async {
+    if (busy || _confirmingDiscard) return;
+    _confirmingDiscard = true;
+    try {
+      final discard = await confirmDiscardChanges(context);
+      if (discard && mounted) {
+        Navigator.of(context).pop();
+      }
+    } finally {
+      _confirmingDiscard = false;
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _original = widget.project ?? TodoProject(id: newId(), title: '');
-    _title = TextEditingController(text: _original.title);
-    _description = TextEditingController(text: _original.description);
-    _notes = TextEditingController(text: _original.notes);
+    _title = TextEditingController(text: _original.title)
+      ..addListener(_syncTextDirty);
+    _description = TextEditingController(text: _original.description)
+      ..addListener(_syncTextDirty);
+    _notes = TextEditingController(text: _original.notes)
+      ..addListener(_syncTextDirty);
     _status = _original.status;
     _building = _original.building;
     _color = _original.color;
@@ -242,8 +279,15 @@ class _ProjectEditorState extends State<ProjectEditor> {
           JournalOption(t.id, '放入已有小队：${t.name}（${t.memberCount}人）'),
       ];
 
+      final hasChanges = _hasChanges;
+      _lastHasChanges = hasChanges;
       return PopScope(
-        canPop: !busy,
+        canPop: !busy && !hasChanges,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && !busy && hasChanges) {
+            _handleDismissAttempt(busy);
+          }
+        },
         child: AlertDialog(
           title: Row(
             children: [

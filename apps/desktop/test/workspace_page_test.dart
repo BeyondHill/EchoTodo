@@ -639,4 +639,36 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('全部任务默认折叠已完成并在待办清零时展示回响小结卡', (tester) async {
+    await tester.runAsync(
+      () => controller.mutate(
+        (state) => WorkspaceRules.upsertTask(
+          state,
+          const TodoTask(
+            id: 'done-1',
+            title: '已经收尾的任务',
+            status: 'done',
+            completedAt: '2026-10-10T08:00:00Z',
+          ),
+          DateTime.utc(2026, 10, 10),
+        ),
+      ),
+    );
+    await mount(tester);
+    await tester.tap(find.byKey(const Key('nav-all')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('all-filter-bar')), findsOneWidget);
+    expect(find.byKey(const Key('all-cleared-card')), findsOneWidget);
+    expect(find.text('手头待办已全部清空'), findsOneWidget);
+    expect(find.byKey(const Key('all-done-toggle')), findsOneWidget);
+    expect(find.text('已经收尾的任务'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('all-done-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('已经收尾的任务'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

@@ -372,14 +372,29 @@ private extension View {
 struct TasksView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @State private var filter: TaskListFilter = .all
+    @State private var projectFilter: String? = nil
+    @State private var showAllCompleted = false
     @State private var query = ""
     @State private var editingTask: TodoTask?
     private let filters: [TaskListFilter] = [.all, .inbox, .future, .done]
 
     private var searchTerm: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    private var activeProjectTitle: String {
+        guard let projectFilter else { return "全部项目" }
+        if projectFilter == "__none__" { return "个人待办" }
+        return store.workspace.projects.first { $0.id == projectFilter }?.title ?? "全部项目"
+    }
+
     private func matchingTasks() -> [TodoTask] {
-        let tasks = WorkspaceRules.select(filter, in: store.workspace, today: LocalDay.string())
+        var tasks = WorkspaceRules.select(filter, in: store.workspace, today: LocalDay.string())
+        if filter == .all, let pf = projectFilter {
+            if pf == "__none__" {
+                tasks = tasks.filter { $0.projectId == nil }
+            } else if store.workspace.projects.contains(where: { $0.id == pf }) {
+                tasks = tasks.filter { $0.projectId == pf }
+            }
+        }
         let term = searchTerm
         if term.isEmpty { return tasks }
         let projects = Set(store.workspace.projects.filter { $0.title.localizedStandardContains(term) }.map(\.id))
@@ -395,28 +410,135 @@ struct TasksView: View {
         NavigationStack {
             TimelineView(.periodic(from: Date(), by: 60)) { _ in
                 let tasks = matchingTasks()
+                let pendingTasks = tasks.filter { $0.status != .done }
+                let doneTasks = tasks.filter { $0.status == .done }
+                let doingCount = pendingTasks.filter { $0.status == .doing }.count
                 List {
                     Section {
                         Picker("任务范围", selection: $filter) {
                             ForEach(filters, id: \.self) { Text($0.label).tag($0) }
                         }
                         .pickerStyle(.segmented)
+                        if filter == .all {
+                            HStack(spacing: 8) {
+                                Label("待办 \(pendingTasks.count)", systemImage: "circle")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(NotebookTheme.accent)
+                                if doingCount > 0 {
+                                    Text("进行中 \(doingCount)")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(.secondary)
+                                }
+                                Text("已完成 \(doneTasks.count)")
+                                    .font(.caption)
+                                    .foregroundStyle(NotebookTheme.pencil)
+                                Spacer()
+                                Menu {
+                                    Button("全部项目") { projectFilter = nil }
+                                    Button("个人待办（未归属项目）") { projectFilter = "__none__" }
+                                    if !store.workspace.projects.isEmpty {
+                                        Divider()
+                                        ForEach(store.workspace.projects) { p in
+                                            Button(p.title) { projectFilter = p.id }
+                                        }
+                                    }
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "folder")
+                                        Text(activeProjectTitle).lineLimit(1)
+                                        Image(systemName: "chevron.down").font(.caption2)
+                                    }
+                                    .font(.caption.weight(.medium))
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 5)
+                                    .background(NotebookTheme.paper, in: Capsule())
+                                    .overlay(Capsule().stroke(NotebookTheme.line, lineWidth: 1))
+                                }
+                            }
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(NotebookTheme.page)
+                        }
                         QuickCaptureView(scheduledOn: nil)
                             .listRowSeparator(.hidden)
                             .listRowBackground(NotebookTheme.page)
                     }
-                    Section {
-                        if tasks.isEmpty {
-                            if searchTerm.isEmpty {
-                                EmptyTasksView(title: "这里还没有任务", message: "未确定时间的事，可以先记在待安排。")
-                            } else {
-                                EmptyTasksView(title: "没有匹配的任务", message: "换个关键词，或切换到全部任务。")
+                    if filter == .all {
+                        Section {
+                            if pendingTasks.isEmpty {
+                                if !doneTasks.isEmpty && searchTerm.isEmpty {
+                                    VStack(spacing: 10) {
+                                        Image(systemName: "sparkles")
+                                            .font(.title2)
+                                            .foregroundStyle(NotebookTheme.accent)
+                                        Text("手头待办已全部清空")
+                                            .font(.system(.headline, design: .serif).weight(.semibold))
+                                            .foregroundStyle(NotebookTheme.ink)
+                                        Text("已累计完成 \(doneTasks.count) 件事，念念不忘，必有回响。")
+                                            .font(.subheadline)
+                                            .foregroundStyle(NotebookTheme.pencil)
+                                            .multilineTextAlignment(.center)
+                                        HStack(spacing: 10) {
+                                            Button("记一件新事") { editingTask = TodoTask(title: "") }
+                                                .buttonStyle(.borderedProminent)
+                                                .controlSize(.small)
+                                            Button(showAllCompleted ? "收起已完成" : "查看已完成 (\(doneTasks.count))") {
+                                                showAllCompleted.toggle()
+                                            }
+                                            .buttonStyle(.bordered)
+                                            .controlSize(.small)
+                                        }
+                                        .padding(.top, 4)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 16)
+                                    .listRowSeparator(.hidden)
+                                    .listRowBackground(NotebookTheme.paper)
+                                } else if searchTerm.isEmpty {
+                                    EmptyTasksView(title: "这里还没有任务", message: "未确定时间的事，可以先记在待安排。")
+                                } else {
+                                    EmptyTasksView(title: "没有匹配的任务", message: "换个关键词，或切换筛选条件。")
+                                }
+                            }
+                            ForEach(pendingTasks) { task in
+                                TaskRowView(task: task) { editingTask = task }
+                            }
+                        } header: { NotebookHeading(title: "待办任务 · \(pendingTasks.count) 件") }
+                        if !doneTasks.isEmpty {
+                            let expanded = showAllCompleted || !searchTerm.isEmpty
+                            Section {
+                                Button { showAllCompleted.toggle() } label: {
+                                    HStack {
+                                        NotebookHeading(title: "已完成 · \(doneTasks.count) 件")
+                                        Spacer()
+                                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                    }
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityValue(expanded ? "已展开" : "已收起")
+                                .listRowBackground(NotebookTheme.page)
+                                if expanded {
+                                    ForEach(doneTasks) { task in
+                                        TaskRowView(task: task) { editingTask = task }
+                                    }
+                                }
                             }
                         }
-                        ForEach(tasks) { task in
-                            TaskRowView(task: task) { editingTask = task }
-                        }
-                    } header: { NotebookHeading(title: "\(filter == .all ? "全部任务" : filter.label) · \(tasks.count) 件") }
+                    } else {
+                        Section {
+                            if tasks.isEmpty {
+                                if searchTerm.isEmpty {
+                                    EmptyTasksView(title: "这里还没有任务", message: "未确定时间的事，可以先记在待安排。")
+                                } else {
+                                    EmptyTasksView(title: "没有匹配的任务", message: "换个关键词，或切换到全部任务。")
+                                }
+                            }
+                            ForEach(tasks) { task in
+                                TaskRowView(task: task) { editingTask = task }
+                            }
+                        } header: { NotebookHeading(title: "\(filter.label) · \(tasks.count) 件") }
+                    }
                     LocalDataNote()
                 }
                 .notebookList()

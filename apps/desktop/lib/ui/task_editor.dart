@@ -33,6 +33,8 @@ class _TaskEditorState extends State<TaskEditor> {
   String _frequency = 'none';
   int _count = 7, _interval = 2;
   bool _submitting = false;
+  bool _confirmingDiscard = false;
+  bool _lastHasChanges = false;
   bool get _canRepeat =>
       widget.task == null && !_isChild && _kind == 'task' && _status != 'done';
   bool get _repeating => _canRepeat && _frequency != 'none';
@@ -40,6 +42,41 @@ class _TaskEditorState extends State<TaskEditor> {
   bool get _hasChildren =>
       widget.controller.state.tasks.any((t) => t.parentId == _original.id);
   bool get _isChild => _original.parentId != null;
+
+  bool get _hasChanges =>
+      _title.text != _original.title ||
+      _description.text != _original.description ||
+      _kind != _original.kind ||
+      _status != _original.status ||
+      _category != _original.category ||
+      _important != _original.important ||
+      _urgent != _original.urgent ||
+      _projectId != _original.projectId ||
+      _scheduledOn != _original.scheduledOn ||
+      _startOn != _original.startOn ||
+      _dueOn != _original.dueOn ||
+      _reminderAt != _original.reminderAt ||
+      _frequency != 'none';
+
+  void _syncTextDirty() {
+    final dirty = _hasChanges;
+    if (dirty != _lastHasChanges && mounted) {
+      setState(() => _lastHasChanges = dirty);
+    }
+  }
+
+  Future<void> _handleDismissAttempt(bool busy) async {
+    if (busy || _confirmingDiscard) return;
+    _confirmingDiscard = true;
+    try {
+      final discard = await confirmDiscardChanges(context);
+      if (discard && mounted) {
+        Navigator.of(context).pop();
+      }
+    } finally {
+      _confirmingDiscard = false;
+    }
+  }
 
   @override
   void initState() {
@@ -53,8 +90,10 @@ class _TaskEditorState extends State<TaskEditor> {
           parentId: widget.parent?.id,
           scheduledOn: widget.scheduledOn,
         );
-    _title = TextEditingController(text: _original.title);
-    _description = TextEditingController(text: _original.description);
+    _title = TextEditingController(text: _original.title)
+      ..addListener(_syncTextDirty);
+    _description = TextEditingController(text: _original.description)
+      ..addListener(_syncTextDirty);
     _kind = _original.kind;
     _status = _original.status;
     _category = _original.category;
@@ -276,8 +315,15 @@ class _TaskEditorState extends State<TaskEditor> {
     listenable: widget.controller,
     builder: (context, _) {
       final busy = widget.controller.saving || widget.controller.closing;
+      final hasChanges = _hasChanges;
+      _lastHasChanges = hasChanges;
       return PopScope(
-        canPop: !busy,
+        canPop: !busy && !hasChanges,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && !busy && hasChanges) {
+            _handleDismissAttempt(busy);
+          }
+        },
         child: NoteDialog(
           sidePanel: widget.task != null,
           child: ConstrainedBox(

@@ -75,7 +75,7 @@ class _ReviewPageState extends State<ReviewPage> {
       key: const Key('edit-review-note'),
       onTap: () => showJournalDialog<void>(
         context: context,
-        barrierDismissible: false,
+        barrierDismissible: true,
         reduceMotion: widget.controller.state.settings.reduceMotion,
         builder: (_) => _ReviewEditor(controller: widget.controller, day: day),
       ),

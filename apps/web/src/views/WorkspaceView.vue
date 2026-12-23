@@ -65,6 +65,12 @@ const overviewStatus=computed<OverviewStatus>(()=>['done','all'].includes(String
 const overviewProject=computed(()=>typeof route.query.project==='string' && (route.query.project==='none' || store.state.projects.some(p=>p.id===route.query.project))?route.query.project:'all');
 const overviewProjectOptions=computed(()=>[{value:'all',label:'全部项目'},{value:'none',label:'个人待办'},...store.state.projects.map(p=>({value:p.id,label:p.title+(p.status==='archived'?'（已归档）':'')}))]);
 const overview=computed(()=>selectTaskOverview(store.state.tasks,today.value,{range:overviewRange.value,status:overviewStatus.value,projectId:overviewProject.value==='all'?undefined:overviewProject.value==='none'?null:overviewProject.value}));
+const overviewAll=computed(()=>selectTaskOverview(store.state.tasks,today.value,{range:overviewRange.value,status:'all',projectId:overviewProject.value==='all'?undefined:overviewProject.value==='none'?null:overviewProject.value}));
+const overviewPendingCount=computed(()=>overviewAll.value.tasks.filter(t=>t.status!=='done').length);
+const overviewDoingCount=computed(()=>overviewAll.value.tasks.filter(t=>t.status==='doing').length);
+const overviewDoneTasks=computed(()=>overviewAll.value.tasks.filter(t=>t.status==='done'));
+const allDoneExpanded=ref(false);
+watch([overviewRange,overviewStatus,overviewProject],()=>{allDoneExpanded.value=false;});
 function changeOverviewFilter(key:'range'|'status'|'project',value:string) {
   const defaults={range:'all',status:'pending',project:'all'};
   void router.replace({path:route.path,query:{...route.query,[key]:value===defaults[key]?undefined:value}});
@@ -406,6 +412,12 @@ const viewScenePosition = computed(() => {
       @toggle="toggleMyTeamTask"
     />
     <section v-if="view==='all'" class="overview-filters" aria-label="全部任务筛选">
+      <div class="overview-summary-strip" role="group" aria-label="任务状态统计">
+        <button type="button" class="overview-stat-chip" :class="{active:overviewStatus==='pending'}" :disabled="store.saving" @click="changeOverviewFilter('status','pending')"><i class="stat-dot is-pending" aria-hidden="true"></i>待办 {{overviewPendingCount}}</button>
+        <button v-if="overviewDoingCount" type="button" class="overview-stat-chip" :disabled="store.saving" @click="changeOverviewFilter('status','pending')"><i class="stat-dot is-doing" aria-hidden="true"></i>进行中 {{overviewDoingCount}}</button>
+        <RouterLink to="/inbox" class="overview-stat-chip"><i class="stat-dot is-inbox" aria-hidden="true"></i>待安排 {{overview.inboxCount}}</RouterLink>
+        <button type="button" class="overview-stat-chip" :class="{active:overviewStatus==='done'}" :disabled="store.saving" @click="changeOverviewFilter('status','done')"><i class="stat-dot is-done" aria-hidden="true"></i>已完成 {{overviewDoneTasks.length}}</button>
+      </div>
       <div class="overview-filter-fields">
         <SelectField :model-value="overviewRange" label="时间范围" :options="[{value:'all',label:'全部时间'},{value:'three-days',label:'三日内'},{value:'week',label:'本周'},{value:'month',label:'本月'}]" :disabled="store.saving" @update:model-value="changeOverviewFilter('range',$event)"/>
         <SelectField :model-value="overviewStatus" label="任务状态" :options="[{value:'pending',label:'未完成'},{value:'done',label:'已完成'},{value:'all',label:'全部状态'}]" :disabled="store.saving" @update:model-value="changeOverviewFilter('status',$event)"/>
@@ -466,6 +478,30 @@ const viewScenePosition = computed(() => {
               @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @priority="togglePriority" @child="task=>openTask(undefined,task)"/>
           </details>
         </div>
+        <div v-else-if="view==='all' && overviewStatus==='pending'" class="all-overview-body">
+          <div v-if="tasks.length" class="surface task-surface">
+            <TaskList :tasks="tasks" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow" @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @child="task=>openTask(undefined,task)"/>
+          </div>
+          <div v-else-if="overviewDoneTasks.length" class="surface all-cleared-card">
+            <AnimatedSprout :size="84"/>
+            <div class="all-cleared-copy">
+              <h3>手头待办已全部清空</h3>
+              <p class="muted">当前范围已累计完成 {{overviewDoneTasks.length}} 件事。念念不忘，必有回响，可以记下新目标，或随时展开下方回看记录。</p>
+              <div class="all-cleared-actions">
+                <button type="button" class="button" :disabled="store.saving" @click="openTask()"><UiIcon name="plus"/>记一件新事</button>
+                <button type="button" class="button secondary" @click="allDoneExpanded=!allDoneExpanded">{{allDoneExpanded?'收起已完成':`查看已完成 (${overviewDoneTasks.length})`}}</button>
+                <RouterLink to="/projects" class="button secondary">项目管理</RouterLink>
+              </div>
+            </div>
+          </div>
+          <div v-else class="surface task-surface">
+            <div class="empty-state sprout-empty"><AnimatedSprout :size="96"/><h3>这里还没有任务</h3><p>一件一件记下，逐件完成。</p><button class="button secondary mt-3" :disabled="store.saving" @click="openTask()">添加任务</button></div>
+          </div>
+          <details v-if="overviewDoneTasks.length" class="day-group day-done all-done-group" :open="allDoneExpanded" @toggle="allDoneExpanded = ($event.target as HTMLDetailsElement).open">
+            <summary><UiIcon name="done"/><span>已完成</span><small>{{overviewDoneTasks.length}} 件</small><UiIcon name="down"/></summary>
+            <TaskList :tasks="overviewDoneTasks" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow" @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @child="task=>openTask(undefined,task)"/>
+          </details>
+        </div>
         <div v-else class="surface task-surface"><TaskList v-if="tasks.length" :tasks="tasks" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow" @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @child="task=>openTask(undefined,task)"/><div v-else class="empty-state sprout-empty"><AnimatedSprout :size="96"/><h3>{{view==='done'?'这里还没有完成记录':'这里还没有任务'}}</h3><p>一件一件记下，逐件完成。</p><button v-if="view!=='done'" class="button secondary mt-3" :disabled="store.saving || !!projectIssue || (view==='project'&&!project)" @click="openTask()">添加任务</button></div></div>
         <section v-if="view==='project' && project" class="surface project-notes-panel" aria-label="项目备忘与结项复盘">
           <div class="project-notes-head">
@@ -500,4 +536,19 @@ const viewScenePosition = computed(() => {
 .project-notes-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .project-notes-head h3{margin:0;font-size:14.5px;font-weight:700}
 .project-notes-panel textarea{width:100%;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--page);color:var(--ink);font:inherit;font-size:13.5px;resize:vertical}
+.overview-summary-strip{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.overview-stat-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;border:1px solid var(--line);background:var(--page);color:var(--ink);font-size:12.5px;font-weight:500;cursor:pointer;text-decoration:none;transition:background .15s,border-color .15s}
+.overview-stat-chip.active{background:var(--accent-soft,color-mix(in srgb,var(--accent) 14%,transparent));border-color:var(--accent);font-weight:600}
+.stat-dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+.stat-dot.is-pending{background:var(--accent)}
+.stat-dot.is-doing{background:#5d8768}
+.stat-dot.is-inbox{background:#c68a38}
+.stat-dot.is-done{background:var(--muted)}
+.all-overview-body{display:grid;gap:14px}
+.all-cleared-card{display:flex;flex-wrap:wrap;align-items:center;gap:18px;padding:22px 24px}
+.all-cleared-copy{flex:1 1 280px;display:grid;gap:6px}
+.all-cleared-copy h3{margin:0;font-size:18px;font-weight:700}
+.all-cleared-copy p{margin:0;font-size:13.5px;line-height:1.55}
+.all-cleared-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.all-done-group{margin-top:2px}
 </style>
