@@ -63,6 +63,7 @@ class _WorkspacePageState extends State<WorkspacePage>
   String _allStatus = 'pending';
   String? _allProjectFilter;
   bool _allDoneExpanded = false;
+  bool _projectDoneExpanded = false;
   final _collapsedGroups = <String>{'completed'};
   late String _today;
   late final Timer _clock;
@@ -620,6 +621,8 @@ class _WorkspacePageState extends State<WorkspacePage>
                 ? '按当前清单范围自动归类。'
                 : _layout == 'calendar' && _view == 'future'
                 ? '查看整月安排，包含完成记录。'
+                : _view == 'project'
+                ? '同一批任务，可按清单、看板、路线图或四象限查看。'
                 : '同一批任务，可按清单或四象限查看。',
             style: Theme.of(context).textTheme.bodySmall,
           ),
@@ -1215,14 +1218,13 @@ class _WorkspacePageState extends State<WorkspacePage>
                 _nav('all', Icons.format_list_bulleted_rounded, compact),
                 _nav('future', Icons.calendar_month_outlined, compact),
                 _nav('inbox', Icons.inbox_outlined, compact),
-                _nav('done', Icons.check_circle_outline_rounded, compact),
                 if (!compact) label('工具') else const SizedBox(height: 4),
                 _nav('habits', Icons.task_alt_rounded, compact),
-                _nav('teams', Icons.groups_outlined, compact),
                 _nav('focus', Icons.timer_outlined, compact),
                 _nav('review', Icons.fact_check_outlined, compact),
-                if (!compact) label('项目') else const SizedBox(height: 4),
+                if (!compact) label('项目与协作') else const SizedBox(height: 4),
                 _nav('projects', Icons.folder_outlined, compact),
+                _nav('teams', Icons.groups_outlined, compact),
                 if (!compact)
                   for (final project in _controller.state.projects.where(
                     (p) => p.status != 'archived',
@@ -1236,6 +1238,9 @@ class _WorkspacePageState extends State<WorkspacePage>
                         borderRadius: Journal.corners,
                         onTap: () => setState(() {
                           _view = 'project';
+                          if (_projectId != project.id) {
+                            _projectDoneExpanded = false;
+                          }
                           _projectId = project.id;
                         }),
                         child: Padding(
@@ -1248,11 +1253,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                               Icon(
                                 Icons.circle,
                                 size: 9,
-                                color: switch (project.building) {
-                                  'garden' => const Color(0xff8c7cb5),
-                                  'lighthouse' => const Color(0xff7197bb),
-                                  _ => const Color(0xffd2a14b),
-                                },
+                                color: Color(projectColorHex(project.color)),
                               ),
                               const SizedBox(width: 14),
                               Expanded(
@@ -1524,6 +1525,30 @@ class _WorkspacePageState extends State<WorkspacePage>
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: context.muted),
+              )
+            else if (_view == 'projects')
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  '个人目标与多人协作项目统一管理，支持看板、路线图与小队共创。',
+                  style: TextStyle(fontSize: 13, color: context.muted),
+                ),
+              )
+            else if (_view == 'habits')
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  '个人习惯打卡、公开大厅共练与心愿奖励，只记录每次点亮。',
+                  style: TextStyle(fontSize: 13, color: context.muted),
+                ),
+              )
+            else if (_view == 'teams')
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  '好友与团队的专属空间，聚合组队打卡、协作项目、共享任务与共同心愿。',
+                  style: TextStyle(fontSize: 13, color: context.muted),
+                ),
               ),
           ],
         ),
@@ -1796,6 +1821,9 @@ class _WorkspacePageState extends State<WorkspacePage>
       );
     if (_view == 'today') return _dailyList(tasks, overdue);
     if (_view == 'all') return _allTasksList(allScoped, sideInset: sideInset);
+    if (_view == 'project' && _project != null) {
+      return _projectTasksList(_project!, tasks, sideInset: sideInset);
+    }
     return CustomScrollView(
       slivers: [
         SliverPadding(
@@ -2514,6 +2542,260 @@ class _WorkspacePageState extends State<WorkspacePage>
         }
       }
     }
+
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: inset,
+          sliver: SliverList.list(children: children),
+        ),
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: BottomHorizonScene(
+                scene: _viewScene(),
+                height: 225,
+                alignment: _viewSceneAlignment(),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _completeProject(TodoProject project) async {
+    if (_busy) return;
+    await _controller.mutate(
+      (state) => WorkspaceRules.upsertProject(
+        state,
+        project.copyWith(status: 'completed'),
+      ),
+    );
+  }
+
+  Widget _projectTasksList(
+    TodoProject project,
+    List<TodoTask> projectTasks, {
+    double sideInset = 0,
+  }) {
+    final colors = context.palette;
+    final inset = sideInset > 0
+        ? EdgeInsets.symmetric(horizontal: sideInset)
+        : EdgeInsets.zero;
+    final pendingTasks = projectTasks.where((t) => t.status != 'done').toList();
+    final doneTasks = projectTasks.where((t) => t.status == 'done').toList();
+    final isCompleted = project.status == 'completed';
+    final canFinishProject =
+        pendingTasks.isEmpty &&
+        doneTasks.isNotEmpty &&
+        project.status != 'completed' &&
+        project.status != 'archived';
+
+    final children = <Widget>[];
+    if (pendingTasks.isNotEmpty) {
+      children.add(SectionHeading('项目任务', note: '${pendingTasks.length} 件待办'));
+      children.add(_ruledTasks(pendingTasks));
+    } else if (doneTasks.isNotEmpty) {
+      children.add(
+        Paper(
+          key: const Key('project-cleared-card'),
+          shadow: false,
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+          child: Wrap(
+            spacing: 20,
+            runSpacing: 14,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.center,
+            children: [
+              AnimatedSproutLogo(
+                size: 80,
+                reduceMotion: _controller.state.settings.reduceMotion,
+              ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isCompleted ? '这个项目已圆满结项' : '本项目任务已全部完成',
+                      style: Journal.heading(19),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      isCompleted
+                          ? '共完成 ${doneTasks.length} 件事。念念不忘，必有回响，可随时展开下方回看完成记录。'
+                          : '全部 ${doneTasks.length} 件事都已推进完成！可以顺手标记项目结项，或在下方展开回看记录。',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: context.muted,
+                        height: 1.5,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (canFinishProject)
+                          FilledButton.icon(
+                            key: const Key('project-mark-completed'),
+                            onPressed: _busy
+                                ? null
+                                : () => unawaited(_completeProject(project)),
+                            icon: const Icon(
+                              Icons.celebration_outlined,
+                              size: 16,
+                            ),
+                            label: const Text('标记项目结项'),
+                          ),
+                        OutlinedButton.icon(
+                          key: const Key('project-cleared-toggle-done'),
+                          onPressed: () => setState(
+                            () => _projectDoneExpanded = !_projectDoneExpanded,
+                          ),
+                          icon: Icon(
+                            _projectDoneExpanded
+                                ? Icons.expand_less_rounded
+                                : Icons.history_rounded,
+                            size: 16,
+                          ),
+                          label: Text(
+                            _projectDoneExpanded
+                                ? '收起已完成'
+                                : '查看已完成 (${doneTasks.length})',
+                          ),
+                        ),
+                        if (!isCompleted)
+                          OutlinedButton.icon(
+                            onPressed: _busy ? null : () => _openTask(),
+                            icon: const Icon(Icons.add, size: 16),
+                            label: const Text('添加新任务'),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    } else {
+      children.add(SectionHeading('项目任务', note: '0 件事'));
+      children.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 28, bottom: 14),
+          child: Column(
+            children: [
+              AnimatedSproutLogo(
+                reduceMotion: _controller.state.settings.reduceMotion,
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                '这里还没有任务',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              Text('一件一件记下，逐件完成。', style: TextStyle(color: context.muted)),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (doneTasks.isNotEmpty) {
+      children.add(const SizedBox(height: 16));
+      children.add(
+        Material(
+          key: const Key('project-done-toggle'),
+          color: colors.surfaceContainerLow,
+          borderRadius: Journal.corners,
+          child: InkWell(
+            borderRadius: Journal.corners,
+            onTap: () =>
+                setState(() => _projectDoneExpanded = !_projectDoneExpanded),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              decoration: BoxDecoration(
+                borderRadius: Journal.corners,
+                border: Border.all(
+                  color: colors.outlineVariant.withValues(alpha: .65),
+                ),
+              ),
+              child: Row(
+                children: [
+                  AnimatedRotation(
+                    turns: _projectDoneExpanded ? 0 : -.25,
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    child: Icon(
+                      Icons.expand_more_rounded,
+                      size: 18,
+                      color: context.muted,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 17,
+                    color: colors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '已完成',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.primaryContainer.withValues(alpha: .7),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${doneTasks.length} 件',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: colors.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    _projectDoneExpanded ? '收起' : '点击展开',
+                    style: TextStyle(fontSize: 12, color: context.muted),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      children.add(
+        JournalCollapsible(
+          expanded: _projectDoneExpanded,
+          reduceMotion: _controller.state.settings.reduceMotion,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: _ruledTasks(doneTasks),
+          ),
+        ),
+      );
+    }
+
+    children.add(ProjectNotesCard(controller: _controller, project: project));
 
     return CustomScrollView(
       slivers: [

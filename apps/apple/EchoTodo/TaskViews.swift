@@ -381,7 +381,7 @@ struct TasksView: View {
     @State private var showAllCompleted = false
     @State private var query = ""
     @State private var editingTask: TodoTask?
-    private let filters: [TaskListFilter] = [.all, .inbox, .future, .done]
+    private let filters: [TaskListFilter] = [.all, .inbox, .future]
 
     private var searchTerm: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 

@@ -671,4 +671,46 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('项目详情清单默认折叠已完成，并在全部完成后支持一键结项', (tester) async {
+    await tester.runAsync(
+      () => controller.mutate((state) {
+        var next = WorkspaceRules.upsertProject(
+          state,
+          const TodoProject(id: 'p1', title: '做大做强'),
+        );
+        next = WorkspaceRules.upsertTask(
+          next,
+          const TodoTask(
+            id: 'pt-1',
+            title: '核心交付物',
+            projectId: 'p1',
+            status: 'done',
+            completedAt: '2026-10-10T08:00:00Z',
+          ),
+          DateTime.utc(2026, 10, 10),
+        );
+        return next;
+      }),
+    );
+    await mount(tester);
+    await tester.tap(find.text('做大做强').first);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('project-cleared-card')), findsOneWidget);
+    expect(find.text('本项目任务已全部完成'), findsOneWidget);
+    expect(find.text('核心交付物'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('project-done-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('核心交付物'), findsOneWidget);
+
+    await tester.runAsync(
+      () => tester.tap(find.byKey(const Key('project-mark-completed'))),
+    );
+    await settleSave(tester);
+    expect(controller.state.project('p1')!.status, 'completed');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

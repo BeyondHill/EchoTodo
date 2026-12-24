@@ -9,6 +9,7 @@ import { useRoute } from 'vue-router';
 import { useWorkspace } from './state/useWorkspace.ts';
 import { selectTasks, localDate } from './domain/views.ts';
 import { unlockedRewardsCount } from './domain/rewards.ts';
+import { projectColorHex } from './domain/projects.ts';
 import UiIcon from './components/UiIcon.vue';
 import type { IconName } from './components/UiIcon.vue';
 import { startTheme, useTheme } from './state/useTheme.ts';
@@ -59,11 +60,9 @@ const navigation:Link[]=[
   {path:'/all',icon:'list',label:'全部任务'},
   {path:'/future',icon:'calendar',label:'未来安排'},
   {path:'/inbox',icon:'inbox',label:'待安排'},
-  {path:'/done',icon:'done',label:'已完成'},
 ];
 const tools:Link[]=[
   {path:'/habits',icon:'done',label:'打卡'},
-  {path:'/teams',icon:'team',label:'小队'},
   {path:'/focus',icon:'focus',label:'番茄钟'},
   {path:'/review',icon:'review',label:'每日回顾'},
 ];
@@ -101,10 +100,11 @@ onUnmounted(() => {stopFocus?.();stopAccount?.();stopWorkspace?.();});
           <span v-if="item.path==='/focus' && focus.state.session?.status==='running'" class="nav-count">{{focus.timeLabel}}</span>
         </RouterLink>
       </nav>
-      <nav aria-label="项目导航">
-        <h2><RouterLink to="/projects">项目</RouterLink><RouterLink to="/projects?new=1" aria-label="新建项目"><UiIcon name="plus"/></RouterLink></h2>
+      <nav aria-label="项目与协作导航">
+        <h2><RouterLink to="/projects">项目与协作</RouterLink><RouterLink to="/projects?new=1" aria-label="新建项目"><UiIcon name="plus"/></RouterLink></h2>
         <RouterLink to="/projects" class="side-item"><UiIcon name="projects"/>我的项目</RouterLink>
-        <RouterLink v-for="p in projects" :key="p.id" :to="'/projects/'+encodeURIComponent(p.id)" class="side-item sub-item"><i></i><span class="truncate">{{p.title}}</span></RouterLink>
+        <RouterLink to="/teams" class="side-item"><UiIcon name="team"/>小队</RouterLink>
+        <RouterLink v-for="p in projects" :key="p.id" :to="'/projects/'+encodeURIComponent(p.id)" class="side-item sub-item"><i :style="{background:projectColorHex(p.color)}"></i><span class="truncate">{{p.title}}</span></RouterLink>
       </nav>
       <div class="nav-sketch" aria-hidden="true"></div>
       <div class="nav-foot">

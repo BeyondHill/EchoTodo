@@ -181,6 +181,7 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
       <div>
         <p class="eyebrow">念念不忘，必有回响</p>
         <h1>小队</h1>
+        <p class="muted text-sm">好友与团队的专属空间，聚合组队打卡、协作项目、共享任务与共同心愿。</p>
       </div>
       <div v-if="account.user" class="heading-actions">
         <button class="button secondary" :disabled="teams.busy" @click="joinDialogOpen = true">

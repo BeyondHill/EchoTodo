@@ -15,7 +15,8 @@ export const router = createRouter({
     {path:'/review',component:ReviewView},
     {path:'/projects',component:ProjectsView},
     {path:'/projects/:id',component:WorkspaceView},
-    {path:'/:view(today|all|future|inbox|done|settings)',component:WorkspaceView},
+    {path:'/done',redirect:{path:'/all',query:{status:'done'}}},
+    {path:'/:view(today|all|future|inbox|settings)',component:WorkspaceView},
     {path:'/:pathMatch(.*)*',redirect:'/today'},
   ],
 });

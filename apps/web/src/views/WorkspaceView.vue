@@ -70,11 +70,13 @@ const overviewPendingCount=computed(()=>overviewAll.value.tasks.filter(t=>t.stat
 const overviewDoingCount=computed(()=>overviewAll.value.tasks.filter(t=>t.status==='doing').length);
 const overviewDoneTasks=computed(()=>overviewAll.value.tasks.filter(t=>t.status==='done'));
 const allDoneExpanded=ref(false);
+const projectDoneExpanded=ref(false);
 const collapsedDaily=ref<Record<string,boolean>>({done:true});
 function toggleDailyGroup(id:string) {
   collapsedDaily.value={...collapsedDaily.value,[id]:!collapsedDaily.value[id]};
 }
 watch([overviewRange,overviewStatus,overviewProject],()=>{allDoneExpanded.value=false;});
+watch(()=>route.params.id,()=>{projectDoneExpanded.value=false;});
 function changeOverviewFilter(key:'range'|'status'|'project',value:string) {
   const defaults={range:'all',status:'pending',project:'all'};
   void router.replace({path:route.path,query:{...route.query,[key]:value===defaults[key]?undefined:value}});
@@ -140,6 +142,16 @@ const projectProgress=computed(()=>{
   const leaves=tasks.value.filter(t=>!parents.has(t.id));
   return {total:leaves.length,done:leaves.filter(t=>t.status==='done').length};
 });
+const projectPendingTasks=computed(()=>view.value==='project'?tasks.value.filter(t=>t.status!=='done'):[]);
+const projectDoneTasks=computed(()=>view.value==='project'?tasks.value.filter(t=>t.status==='done'):[]);
+async function markProjectCompleted() {
+  if(!project.value || store.saving)return;
+  const current=project.value;
+  try {
+    await store.mutate(s=>updateProject(s,{...current,status:'completed'}));
+    store.notice='项目已标记结项';
+  } catch { /* store retains visible error */ }
+}
 const projectHealth=computed(()=>{
   if(!project.value)return null;
   const records=focusStore.ready && !focusStore.error ? focusStore.state.records : [];
@@ -339,7 +351,7 @@ const viewScenePosition = computed(() => {
     <nav class="mobile-shortcuts" aria-label="更多功能">
       <RouterLink to="/all"><UiIcon name="list"/>全部任务</RouterLink>
       <RouterLink to="/inbox"><UiIcon name="inbox"/>待安排 {{inboxCount || ''}}</RouterLink>
-      <RouterLink to="/done"><UiIcon name="done"/>已完成</RouterLink>
+      <RouterLink to="/projects"><UiIcon name="projects"/>我的项目</RouterLink>
       <RouterLink to="/habits"><UiIcon name="done"/>打卡</RouterLink>
       <RouterLink to="/teams"><UiIcon name="team"/>小队</RouterLink>
       <RouterLink to="/review"><UiIcon name="review"/>每日回顾</RouterLink>
@@ -515,6 +527,36 @@ const viewScenePosition = computed(() => {
             <div class="collapse-panel" :class="{'is-open':allDoneExpanded}" :aria-hidden="!allDoneExpanded">
               <div class="collapse-panel-inner">
                 <TaskList :tasks="overviewDoneTasks" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow" @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @child="task=>openTask(undefined,task)"/>
+              </div>
+            </div>
+          </section>
+        </div>
+        <div v-else-if="view==='project' && project" class="all-overview-body">
+          <div v-if="projectPendingTasks.length" class="surface task-surface">
+            <TaskList :tasks="projectPendingTasks" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow" @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @child="task=>openTask(undefined,task)"/>
+          </div>
+          <div v-else-if="projectDoneTasks.length" class="surface all-cleared-card">
+            <AnimatedSprout :size="82"/>
+            <div class="all-cleared-copy">
+              <h3>{{project.status==='completed'?'这个项目已圆满结项':'本项目任务已全部完成'}}</h3>
+              <p class="muted">{{project.status==='completed'?`共完成 ${projectDoneTasks.length} 件事。念念不忘，必有回响，可随时展开下方回看历程。`:`全部 ${projectDoneTasks.length} 件事都已推进完成！可以顺手标记项目结项，或在下方展开回看记录。`}}</p>
+              <div class="all-cleared-actions">
+                <button v-if="project.status!=='completed' && project.status!=='archived'" type="button" class="button" :disabled="store.saving" @click="markProjectCompleted">标记项目结项</button>
+                <button type="button" class="button secondary" @click="projectDoneExpanded=!projectDoneExpanded">{{projectDoneExpanded?'收起已完成':`查看已完成 (${projectDoneTasks.length})`}}</button>
+                <button v-if="project.status!=='completed'" type="button" class="button secondary" :disabled="store.saving || !!projectIssue" @click="openTask()"><UiIcon name="plus"/>添加新任务</button>
+              </div>
+            </div>
+          </div>
+          <div v-else class="surface task-surface">
+            <div class="empty-state sprout-empty"><AnimatedSprout :size="96"/><h3>这里还没有任务</h3><p>一件一件记下，逐件完成。</p><button class="button secondary mt-3" :disabled="store.saving || !!projectIssue" @click="openTask()">添加任务</button></div>
+          </div>
+          <section v-if="projectDoneTasks.length" class="day-group day-done all-done-group" :class="{'is-open':projectDoneExpanded}">
+            <button type="button" class="group-collapse-trigger all-done-trigger" :aria-expanded="projectDoneExpanded" @click="projectDoneExpanded=!projectDoneExpanded">
+              <UiIcon name="done"/><span>已完成</span><small>{{projectDoneTasks.length}} 件</small><span class="collapse-hint">{{projectDoneExpanded?'收起':'点击展开'}}</span><UiIcon name="down" class="collapse-chevron"/>
+            </button>
+            <div class="collapse-panel" :class="{'is-open':projectDoneExpanded}" :aria-hidden="!projectDoneExpanded">
+              <div class="collapse-panel-inner">
+                <TaskList :tasks="projectDoneTasks" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow" @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @child="task=>openTask(undefined,task)"/>
               </div>
             </div>
           </section>

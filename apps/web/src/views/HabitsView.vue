@@ -252,6 +252,7 @@ async function removeHabit(habit: Habit) {
       <div>
         <p class="eyebrow">念念不忘，必有回响</p>
         <h1>打卡</h1>
+        <p class="muted text-sm">个人习惯打卡、公开大厅共练与心愿奖励，只记录每次点亮。</p>
       </div>
       <div class="heading-actions">
         <button

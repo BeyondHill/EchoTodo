@@ -129,7 +129,7 @@ function saved(id: string) {
     <header class="page-heading">
       <div>
         <h1>我的项目</h1>
-        <p class="muted text-sm">按阶段推进目标，支持看板、阶段路线图与小队协作。</p>
+        <p class="muted text-sm">个人目标与多人协作项目统一管理，支持看板、路线图与小队共创。</p>
       </div>
       <button class="button create-task" aria-label="新建项目" @click="open()">
         <UiIcon name="plus" /><span>新建项目</span>

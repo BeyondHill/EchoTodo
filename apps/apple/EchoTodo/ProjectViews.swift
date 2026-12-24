@@ -201,6 +201,7 @@ struct ProjectDetailView: View {
     @EnvironmentObject private var store: WorkspaceStore
     let projectID: String
     @State private var layout: ProjectDetailLayout = .list
+    @State private var showCompletedTasks = false
     @State private var editingTask: TodoTask?
     @State private var editingProject: TodoProject?
     @State private var showingInviteCollab = false
@@ -322,15 +323,63 @@ struct ProjectDetailView: View {
 
     @ViewBuilder
     private func listModeSections(_ project: TodoProject) -> some View {
+        let topTasks = WorkspaceRules.sorted(store.workspace.tasks.filter { $0.projectId == projectID && $0.parentId == nil })
+        let pendingTop = topTasks.filter { $0.status != .done }
+        let doneTop = topTasks.filter { $0.status == .done }
+        let allProjectDone = store.workspace.tasks.filter { $0.projectId == projectID && $0.status == .done }
+
         Section {
-            let tasks = WorkspaceRules.sorted(store.workspace.tasks.filter { $0.projectId == projectID && $0.parentId == nil })
-            if tasks.isEmpty {
+            if topTasks.isEmpty {
                 EmptyTasksView(title: "从一个阶段或小任务开始", message: "总任务可以拆成一级子任务，不会每天重复创建。")
+            } else if pendingTop.isEmpty && !doneTop.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "sparkles")
+                        .font(.title2)
+                        .foregroundStyle(NotebookTheme.accent)
+                    Text(project.status == .completed ? "这个项目已圆满结项" : "本项目任务已全部完成")
+                        .font(.system(.headline, design: .serif).weight(.semibold))
+                        .foregroundStyle(NotebookTheme.ink)
+                    Text(
+                        project.status == .completed
+                            ? "共完成 \(allProjectDone.count) 件事，念念不忘，必有回响。"
+                            : "全部 \(allProjectDone.count) 件事都已推进完成！可以顺手标记项目结项。"
+                    )
+                    .font(.subheadline)
+                    .foregroundStyle(NotebookTheme.pencil)
+                    .multilineTextAlignment(.center)
+                    HStack(spacing: 10) {
+                        if project.status != .completed && project.status != .archived {
+                            Button("标记项目结项") {
+                                var updated = project
+                                updated.status = .completed
+                                Task { try? await store.save(updated) }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .disabled(store.isSaving)
+                        }
+                        Button(showCompletedTasks ? "收起已完成" : "查看已完成 (\(allProjectDone.count))") {
+                            withAnimation(store.workspace.settings.reduceMotion ? nil : .easeInOut(duration: 0.24)) {
+                                showCompletedTasks.toggle()
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                    .padding(.top, 4)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .listRowSeparator(.hidden)
+                .listRowBackground(NotebookTheme.paper)
             }
-            ForEach(tasks) { task in
+            ForEach(pendingTop) { task in
                 TaskRowView(task: task) { editingTask = task }
                 if task.kind == .stage {
-                    ForEach(WorkspaceRules.sorted(store.workspace.tasks.filter { $0.parentId == task.id })) { child in
+                    let pendingChildren = WorkspaceRules.sorted(
+                        store.workspace.tasks.filter { $0.parentId == task.id && $0.status != .done }
+                    )
+                    ForEach(pendingChildren) { child in
                         TaskRowView(task: child) { editingTask = child }
                             .padding(.leading, 20)
                     }
@@ -341,6 +390,50 @@ struct ProjectDetailView: View {
                 }
             }
         } header: { NotebookHeading(title: "项目任务与阶段") }
+
+        if !allProjectDone.isEmpty {
+            Section {
+                Button {
+                    withAnimation(store.workspace.settings.reduceMotion ? nil : .easeInOut(duration: 0.24)) {
+                        showCompletedTasks.toggle()
+                    }
+                } label: {
+                    HStack {
+                        NotebookHeading(title: "已完成 · \(allProjectDone.count) 件")
+                        Spacer()
+                        Image(systemName: "chevron.down")
+                            .rotationEffect(.degrees(showCompletedTasks ? 0 : -90))
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(showCompletedTasks ? "已展开" : "已收起")
+                .listRowBackground(NotebookTheme.page)
+                if showCompletedTasks {
+                    ForEach(doneTop) { task in
+                        TaskRowView(task: task) { editingTask = task }
+                        if task.kind == .stage {
+                            ForEach(WorkspaceRules.sorted(store.workspace.tasks.filter { $0.parentId == task.id })) { child in
+                                TaskRowView(task: child) { editingTask = child }
+                                    .padding(.leading, 20)
+                            }
+                        }
+                    }
+                    let orphanDoneChildren = WorkspaceRules.sorted(
+                        store.workspace.tasks.filter { child in
+                            child.projectId == projectID &&
+                            child.status == .done &&
+                            child.parentId != nil &&
+                            !doneTop.contains(where: { $0.id == child.parentId })
+                        }
+                    )
+                    ForEach(orphanDoneChildren) { child in
+                        TaskRowView(task: child) { editingTask = child }
+                    }
+                }
+            }
+        }
     }
 
     @ViewBuilder
