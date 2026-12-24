@@ -99,6 +99,7 @@ struct TeamsView: View {
     @State private var editingTeamProject: TeamProject?
     @State private var showingCreateReward = false
     @State private var redeemingReward: TeamReward?
+    @State private var pendingLeaveOrDelete: (team: TeamSummary, isDelete: Bool)?
     @State private var quickTaskTitle = ""
     @State private var quickAssignToMe = true
     @State private var projectTaskTitle = ""
@@ -138,6 +139,25 @@ struct TeamsView: View {
             }
         }
         .sheet(isPresented: $showingAccount) { FeedbackSettingsView() }
+        .alert(
+            pendingLeaveOrDelete?.isDelete == true ? "确认解散小队？" : "确认退出小队？",
+            isPresented: Binding(
+                get: { pendingLeaveOrDelete != nil },
+                set: { if !$0 { pendingLeaveOrDelete = nil } }
+            )
+        ) {
+            Button(pendingLeaveOrDelete?.isDelete == true ? "解散小队" : "退出小队", role: .destructive) {
+                if let action = pendingLeaveOrDelete {
+                    pendingLeaveOrDelete = nil
+                    Task { _ = await store.leaveOrDeleteTeam(teamID: action.team.id, isDelete: action.isDelete) }
+                }
+            }
+            Button("取消", role: .cancel) { pendingLeaveOrDelete = nil }
+        } message: {
+            if let action = pendingLeaveOrDelete {
+                Text(action.isDelete ? "解散「\(action.team.name)」后，小队数据将不再展示。" : "确定退出「\(action.team.name)」吗？退出后可凭邀请码重新加入。")
+            }
+        }
         .sheet(isPresented: $showingCreateTeam) { TeamFormSheet(editing: nil) }
         .sheet(item: $editingTeam) { team in TeamFormSheet(editing: team) }
         .sheet(isPresented: $showingJoinTeam) { JoinTeamSheet() }
@@ -318,11 +338,11 @@ struct TeamsView: View {
                                 Task { _ = await store.rotateTeamInviteCode(teamID: team.id) }
                             }
                             Button("解散小队", role: .destructive) {
-                                Task { _ = await store.leaveOrDeleteTeam(teamID: team.id, isDelete: true) }
+                                pendingLeaveOrDelete = (team, true)
                             }
                         } else {
                             Button("退出小队", role: .destructive) {
-                                Task { _ = await store.leaveOrDeleteTeam(teamID: team.id, isDelete: false) }
+                                pendingLeaveOrDelete = (team, false)
                             }
                         }
                     } label: {

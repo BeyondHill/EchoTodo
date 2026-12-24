@@ -775,7 +775,7 @@ function formatTime(iso: string): string {
   border-radius: 999px;
   border: 1px solid var(--habit-accent, var(--accent));
   background: var(--habit-accent, var(--accent));
-  color: #fff;
+  color: var(--on-accent, #fff);
   font-size: 13px;
   font-weight: 600;
 }

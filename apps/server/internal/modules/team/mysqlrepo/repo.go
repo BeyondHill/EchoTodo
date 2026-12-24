@@ -965,7 +965,7 @@ func (r *Repository) LeaveTeam(ctx context.Context, userID uint64, teamID string
 	if _, err := tx.ExecContext(ctx, `DELETE FROM team_members WHERE team_id = ? AND user_id = ?`, teamID, userID); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE team_tasks SET assignee_user_id = NULL WHERE team_id = ? AND assignee_user_id = ? AND status = 'todo'`, teamID, userID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE team_tasks SET assignee_user_id = NULL WHERE team_id = ? AND assignee_user_id = ? AND status IN ('todo','doing')`, teamID, userID); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -1013,7 +1013,7 @@ func (r *Repository) RemoveMember(ctx context.Context, userID uint64, teamID str
 	if affected == 0 {
 		return team.TeamDetail{}, team.ErrNotFound
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE team_tasks SET assignee_user_id = NULL WHERE team_id = ? AND assignee_user_id = ? AND status = 'todo'`, teamID, targetUserID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE team_tasks SET assignee_user_id = NULL WHERE team_id = ? AND assignee_user_id = ? AND status IN ('todo','doing')`, teamID, targetUserID); err != nil {
 		return team.TeamDetail{}, err
 	}
 	detail, err := r.loadTeamDetail(ctx, tx, userID, teamID, day)
@@ -1419,12 +1419,15 @@ func (r *Repository) CreateTask(ctx context.Context, userID uint64, teamID, task
 	}
 	var projArg any
 	if input.ProjectID != nil {
-		var exists int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM team_projects WHERE id = ? AND team_id = ? AND deleted_at IS NULL`, *input.ProjectID, teamID).Scan(&exists); err != nil {
+		var projStatus string
+		if err := tx.QueryRowContext(ctx, `SELECT status FROM team_projects WHERE id = ? AND team_id = ? AND deleted_at IS NULL`, *input.ProjectID, teamID).Scan(&projStatus); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return team.TeamDetail{}, &team.ValidationError{Field: "projectId", Reason: "not_found", Message: "关联的小队项目不存在"}
+			}
 			return team.TeamDetail{}, err
 		}
-		if exists == 0 {
-			return team.TeamDetail{}, &team.ValidationError{Field: "projectId", Reason: "not_found", Message: "关联的小队项目不存在"}
+		if projStatus == "completed" {
+			return team.TeamDetail{}, &team.ValidationError{Field: "projectId", Reason: "completed", Message: "已结项项目不能继续添加未完成任务，请先恢复为进行中"}
 		}
 		projArg = *input.ProjectID
 	}

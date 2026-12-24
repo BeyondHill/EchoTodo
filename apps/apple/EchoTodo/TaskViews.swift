@@ -25,7 +25,7 @@ struct TodayView: View {
                         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
                         .listRowSeparator(.hidden)
                         .listRowBackground(NotebookTheme.page)
-                        if day == today && store.workspace.habits.contains(where: { $0.status == .active }) {
+                        if day == today && (store.workspace.habits.contains(where: { $0.status == .active }) || !store.myHallHabits.isEmpty) {
                             TodayHabitsStrip(day: today)
                                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 8, trailing: 16))
                                 .listRowSeparator(.hidden)

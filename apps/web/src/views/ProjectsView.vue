@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { Project, ProjectStatus, Reward } from '../domain/model.ts';
 import { featuredProjectReward } from '../domain/rewards.ts';
@@ -25,7 +25,9 @@ const account = useAccount();
 const route = useRoute();
 const router = useRouter();
 
-const today = computed(() => localDate());
+const nowTick = ref(Date.now());
+let dayClock: ReturnType<typeof setInterval> | undefined;
+const today = computed(() => localDate(new Date(nowTick.value)));
 const statusFilter = ref<'all' | ProjectStatus>('active');
 const form = ref(false);
 const current = ref<Project>();
@@ -81,12 +83,18 @@ const items = computed(() => {
 });
 
 onMounted(() => {
+  dayClock = setInterval(() => {
+    nowTick.value = Date.now();
+  }, 30000);
   if (account.user) {
     void teams.refreshMyProjects(today.value);
   }
   if (countsByStatus.value.active === 0 && allItems.value.length > 0) {
     statusFilter.value = 'all';
   }
+});
+onUnmounted(() => {
+  if (dayClock) clearInterval(dayClock);
 });
 
 function dueBadge(daysRemaining: number | null, status: ProjectStatus): { text: string; overdue: boolean } | null {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue';
+import { computed, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { dailyReview, shiftDay } from '../domain/planner.ts';
 import { dailyHabitSummary } from '../domain/habits.ts';
@@ -75,8 +75,23 @@ const note=ref('');
 const message=ref('');
 const unavailable=ref(false);
 let cloudNoteTimer: ReturnType<typeof setTimeout>|undefined;
-watch([noteKey, ()=>journal.cloudReviewNotes[day.value]],([key, cloudVal])=>{
+let pendingCloudNote: { day: string; text: string } | null = null;
+function flushPendingCloudNote() {
+  if (!pendingCloudNote) return;
+  const { day: targetDay, text } = pendingCloudNote;
+  pendingCloudNote = null;
   clearTimeout(cloudNoteTimer);
+  cloudNoteTimer = undefined;
+  if (!account.user) return;
+  void journal.saveCloudReviewNote(targetDay, text).then(() => {
+    if (day.value === targetDay) message.value = '已保存到云端';
+  }).catch(() => {
+    if (day.value === targetDay) message.value = '已保存在本机，云端同步稍后重试';
+  });
+}
+onUnmounted(() => { flushPendingCloudNote(); });
+watch([noteKey, ()=>journal.cloudReviewNotes[day.value]],([key, cloudVal])=>{
+  flushPendingCloudNote();
   message.value='';unavailable.value=false;
   if(account.user && typeof cloudVal==='string') {
     note.value=cloudVal;
@@ -92,17 +107,9 @@ function saveNote() {
     message.value=account.user?'已保存，正在同步云端…':'已保存在此浏览器';
   } catch {message.value='未能保存，请先复制文字并检查浏览器存储';}
   if(account.user) {
-    const targetDay=day.value;
-    const text=note.value;
+    pendingCloudNote = { day: day.value, text: note.value };
     clearTimeout(cloudNoteTimer);
-    cloudNoteTimer=setTimeout(async()=>{
-      try {
-        await journal.saveCloudReviewNote(targetDay,text);
-        if(day.value===targetDay) message.value='已保存到云端';
-      } catch {
-        if(day.value===targetDay) message.value='已保存在本机，云端同步稍后重试';
-      }
-    }, 500);
+    cloudNoteTimer = setTimeout(() => { flushPendingCloudNote(); }, 500);
   }
 }
 function exportTrendCard() {

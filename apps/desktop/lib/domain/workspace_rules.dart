@@ -113,6 +113,16 @@ abstract final class WorkspaceRules {
     );
   }
 
+  static ({String from, String through})? schedulePeriod(TodoTask task) {
+    if (task.scheduledOn != null) {
+      return (from: task.scheduledOn!, through: task.scheduledOn!);
+    }
+    if (task.startOn != null && task.dueOn != null) {
+      return (from: task.startOn!, through: task.dueOn!);
+    }
+    return null;
+  }
+
   static List<TodoTask> select(Workspace state, String view, String today) {
     final parents = state.tasks
         .map((t) => t.parentId)
@@ -122,15 +132,18 @@ abstract final class WorkspaceRules {
       if (view == 'all') return true;
       if (parents.contains(task.id)) return false;
       if (view == 'done') return task.status == 'done';
-      if (view == 'today') return task.scheduledOn == today;
+      final period = schedulePeriod(task);
+      if (view == 'today') {
+        return period != null &&
+            period.from.compareTo(today) <= 0 &&
+            period.through.compareTo(today) >= 0;
+      }
       if (task.status == 'done') return false;
-      if (view == 'inbox') return task.scheduledOn == null;
+      if (view == 'inbox') return period == null;
       if (view == 'future')
-        return task.scheduledOn != null &&
-            task.scheduledOn!.compareTo(today) > 0;
+        return period != null && period.through.compareTo(today) > 0;
       if (view == 'overdue')
-        return task.scheduledOn != null &&
-            task.scheduledOn!.compareTo(today) < 0;
+        return period != null && period.through.compareTo(today) < 0;
       throw ArgumentError.value(view, 'view');
     }).toList();
     // Keep insertion order as the final tie breaker, matching the Web's stable sort.
@@ -144,7 +157,9 @@ abstract final class WorkspaceRules {
       if (result == 0)
         result = (b.important ? 1 : 0).compareTo(a.important ? 1 : 0);
       if (result == 0)
-        result = (a.scheduledOn ?? '').compareTo(b.scheduledOn ?? '');
+        result = (schedulePeriod(a)?.from ?? '').compareTo(
+          schedulePeriod(b)?.from ?? '',
+        );
       return result == 0 ? order[a.id]!.compareTo(order[b.id]!) : result;
     });
     return selected;

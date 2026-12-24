@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { Habit, HabitColor, HabitFrequency, HabitStatus, Reward, RewardTargetKind } from '../domain/model.ts';
 import type { PublicHabitCategory, PublicHabitSummary } from '../domain/hall.ts';
@@ -46,16 +46,24 @@ const router = useRouter();
 const account = useAccount();
 const hall = useHabitHall();
 const store = useWorkspace();
-const today = computed(() => localDate());
+const nowTick = ref(Date.now());
+let dayClock: ReturnType<typeof setInterval> | undefined;
+const today = computed(() => localDate(new Date(nowTick.value)));
 const activeTab = ref<'habits' | 'hall' | 'rewards'>(
   route.query.tab === 'rewards' ? 'rewards' : route.query.tab === 'hall' ? 'hall' : 'habits',
 );
 const filter = ref<'active' | 'inactive'>('active');
 
 onMounted(() => {
+  dayClock = setInterval(() => {
+    nowTick.value = Date.now();
+  }, 30000);
   if (account.user) {
     void hall.refreshMine(today.value);
   }
+});
+onUnmounted(() => {
+  if (dayClock) clearInterval(dayClock);
 });
 
 watch(
@@ -63,7 +71,7 @@ watch(
   (tab) => {
     if (tab === 'rewards') activeTab.value = 'rewards';
     else if (tab === 'hall') activeTab.value = 'hall';
-    else if (tab === 'habits') activeTab.value = 'habits';
+    else activeTab.value = 'habits';
   },
 );
 

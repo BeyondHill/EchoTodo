@@ -176,7 +176,7 @@ export const useTeams = defineStore('teams', () => {
     return runDetailMutation(
       day,
       (sid) => account.client.joinTeam({ inviteCode, day }, sid),
-      { successNotice: '已加入小队', reloadMyTasks: true },
+      { successNotice: '已加入小队', reloadMyTasks: true, reloadMyProjects: true },
     );
   }
 
@@ -209,9 +209,17 @@ export const useTeams = defineStore('teams', () => {
       teams.value = teams.value.filter((t) => t.id !== teamId);
       activeTeam.value = null;
       if (teams.value.length) {
-        activeTeam.value = await account.client.getTeamDetail(teams.value[0]!.id, day, sid);
+        const nextDetail = await account.client.getTeamDetail(teams.value[0]!.id, day, sid);
+        if (account.sessionId !== sid) return false;
+        activeTeam.value = nextDetail;
       }
-      myTasks.value = await account.client.listMyTeamTasks(day, sid);
+      const [tasksRes, projectsRes] = await Promise.all([
+        account.client.listMyTeamTasks(day, sid),
+        account.client.listMyTeamProjects(day, sid),
+      ]);
+      if (account.sessionId !== sid) return false;
+      myTasks.value = tasksRes;
+      myProjects.value = projectsRes;
       notice.value = isDelete ? '小队已解散' : '已退出小队';
       return true;
     } catch (e) {

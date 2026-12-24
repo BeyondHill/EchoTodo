@@ -113,8 +113,8 @@ const src = computed(() => {
 
 @media (max-width: 700px) {
   .horizon-scene {
-    margin-inline: -18px;
-    margin-bottom: calc(-1 * (112px + env(safe-area-inset-bottom)));
+    margin-inline: -14px;
+    margin-bottom: calc(-1 * (76px + env(safe-area-inset-bottom)));
     height: 170px;
   }
 }

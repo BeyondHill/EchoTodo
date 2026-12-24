@@ -151,7 +151,8 @@ onUnmounted(() => {stopFocus?.();stopAccount?.();stopWorkspace?.();});
             <span v-if="item.path==='/habits' && unlockedRewards" class="nav-count">{{unlockedRewards}}</span>
           </RouterLink>
           <RouterLink to="/projects" class="side-item"><UiIcon name="projects"/>我的项目</RouterLink>
-          <RouterLink v-for="p in projects" :key="p.id" :to="'/projects/'+encodeURIComponent(p.id)" class="side-item sub-item"><i></i><span class="truncate">{{p.title}}</span></RouterLink>
+          <RouterLink to="/teams" class="side-item"><UiIcon name="team"/>小队</RouterLink>
+          <RouterLink v-for="p in projects" :key="p.id" :to="'/projects/'+encodeURIComponent(p.id)" class="side-item sub-item"><i :style="{background:projectColorHex(p.color)}"></i><span class="truncate">{{p.title}}</span></RouterLink>
           <RouterLink to="/settings" class="side-item"><UiIcon name="settings"/>设置与账号</RouterLink>
         </nav>
       </aside>

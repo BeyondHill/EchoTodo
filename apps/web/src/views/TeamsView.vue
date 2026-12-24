@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { HABIT_COLORS, HABIT_COLOR_HEX, HABIT_COLOR_LABELS } from '../domain/habits.ts';
 import type { HabitColor } from '../domain/model.ts';
@@ -16,7 +16,9 @@ import TeamProjectsBoard from '../components/TeamProjectsBoard.vue';
 const route = useRoute();
 const account = useAccount();
 const teams = useTeams();
-const today = computed(() => localDate());
+const nowTick = ref(Date.now());
+let dayClock: ReturnType<typeof setInterval> | undefined;
+const today = computed(() => localDate(new Date(nowTick.value)));
 const activeTab = ref<'habits' | 'projects' | 'tasks' | 'rewards' | 'echoes'>('habits');
 const initialProjectId = ref<string | undefined>(undefined);
 const myUserId = computed(() => account.user?.id ?? '');
@@ -49,6 +51,9 @@ const redeemNote = ref('');
 const copiedCode = ref(false);
 
 onMounted(() => {
+  dayClock = setInterval(() => {
+    nowTick.value = Date.now();
+  }, 30000);
   const qTeam = typeof route.query.team === 'string' ? route.query.team : undefined;
   const qProject = typeof route.query.project === 'string' ? route.query.project : undefined;
   if (qProject) {
@@ -58,6 +63,9 @@ onMounted(() => {
   if (account.user) {
     void teams.refreshAll(today.value, qTeam);
   }
+});
+onUnmounted(() => {
+  if (dayClock) clearInterval(dayClock);
 });
 
 function openCreateTeam(edit = false) {

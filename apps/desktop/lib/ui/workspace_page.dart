@@ -1463,6 +1463,8 @@ class _WorkspacePageState extends State<WorkspacePage>
             _view = view;
             _focusTaskId = null;
             _projectId = null;
+            _pendingTeamId = null;
+            _pendingTeamProjectId = null;
           }),
           child: Container(
             height: compact ? 30 : 40,
@@ -3516,6 +3518,7 @@ class _WorkspacePageState extends State<WorkspacePage>
         borderRadius: BorderRadius.circular(14),
         onTap: () => setState(() {
           _view = 'project';
+          if (_projectId != project.id) _projectDoneExpanded = false;
           _projectId = project.id;
         }),
         child: AccentStripCard(

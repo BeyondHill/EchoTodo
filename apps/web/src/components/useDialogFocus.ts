@@ -13,7 +13,17 @@ export function useDialogFocus() {
     if (event.shiftKey && (document.activeElement === first || !dialog.value?.contains(document.activeElement))) { event.preventDefault(); last.focus(); }
     else if (!event.shiftKey && (document.activeElement === last || !dialog.value?.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
   }
-  onMounted(async () => { await nextTick(); (dialog.value?.querySelector<HTMLElement>('input') ?? focusable()[0])?.focus(); document.addEventListener('keydown',trap); });
-  onUnmounted(() => { document.removeEventListener('keydown',trap); if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); });
+  let unmounted = false;
+  onMounted(async () => {
+    await nextTick();
+    if (unmounted) return;
+    (dialog.value?.querySelector<HTMLElement>('input') ?? focusable()[0])?.focus();
+    document.addEventListener('keydown', trap);
+  });
+  onUnmounted(() => {
+    unmounted = true;
+    document.removeEventListener('keydown', trap);
+    if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+  });
   return dialog;
 }

@@ -11,7 +11,9 @@ const journal = useJournal();
 
 onMounted(() => {
   void journal.refreshInbox(localDate()).then(() => {
-    journal.markInboxRead();
+    if (!journal.inboxError) {
+      journal.markInboxRead();
+    }
   });
 });
 
@@ -27,9 +29,15 @@ function formatWhen(iso: string): string {
 function openItem(item: EchoInboxItem) {
   emit('close');
   if (item.source === 'hall_echo') {
-    void router.push({ path: '/habits', query: { tab: 'hall' } });
+    void router.push({
+      path: '/habits',
+      query: { tab: 'hall', ...(item.habitId ? { habit: item.habitId } : {}) },
+    });
   } else if (item.source === 'team_event') {
-    void router.push('/teams');
+    void router.push({
+      path: '/teams',
+      query: item.teamId ? { team: item.teamId } : undefined,
+    });
   }
 }
 </script>

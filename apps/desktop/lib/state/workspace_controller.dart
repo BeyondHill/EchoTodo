@@ -238,9 +238,12 @@ class WorkspaceController extends ChangeNotifier {
       }
       await focus.reload();
       if (_session != null && isCloudMode) {
+        final today = localDay(DateTime.now());
         unawaited(_syncFocusWithCloud());
-        unawaited(refreshEchoInbox());
-        unawaited(hall.refreshMine(localDay(DateTime.now())));
+        unawaited(refreshEchoInbox(day: today));
+        unawaited(hall.refreshMine(today));
+        unawaited(teams.refreshMyTasks(today));
+        unawaited(teams.refreshMyProjects(today));
       }
     } catch (e) {
       if (_loadGeneration == generation) {

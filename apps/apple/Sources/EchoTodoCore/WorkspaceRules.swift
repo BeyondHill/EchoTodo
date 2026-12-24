@@ -30,18 +30,28 @@ enum WorkspaceRules {
         return StageProgress(completed: completed, total: children.count, ratio: ratio)
     }
 
+    static func schedulePeriod(of task: TodoTask) -> (from: String, through: String)? {
+        if let day = task.scheduledOn { return (day, day) }
+        if let start = task.startOn, let due = task.dueOn { return (start, due) }
+        return nil
+    }
+
     static func select(_ filter: TaskListFilter, in workspace: Workspace, today: String) -> [TodoTask] {
         let parents = Set(workspace.tasks.compactMap(\.parentId))
         return sorted(workspace.tasks.filter { task in
             if filter == .all { return true }
             if parents.contains(task.id) { return false }
             if filter == .done { return task.status == .done }
-            if filter == .today { return task.scheduledOn == today }
+            let period = schedulePeriod(of: task)
+            if filter == .today {
+                guard let period else { return false }
+                return period.from <= today && period.through >= today
+            }
             if task.status == .done { return false }
             switch filter {
-            case .inbox: return task.scheduledOn == nil
-            case .future: return task.scheduledOn.map { $0 > today } ?? false
-            case .overdue: return task.scheduledOn.map { $0 < today } ?? false
+            case .inbox: return period == nil
+            case .future: return period.map { $0.through > today } ?? false
+            case .overdue: return period.map { $0.through < today } ?? false
             default: return false
             }
         })
@@ -51,7 +61,7 @@ enum WorkspaceRules {
         tasks.sorted { first, second in
             if (first.status == .done) != (second.status == .done) { return first.status != .done }
             if first.important != second.important { return first.important }
-            return (first.scheduledOn ?? "9999") < (second.scheduledOn ?? "9999")
+            return (schedulePeriod(of: first)?.from ?? "9999") < (schedulePeriod(of: second)?.from ?? "9999")
         }
     }
 

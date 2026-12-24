@@ -97,6 +97,9 @@ export function parseBackupImport(rawText: string): ParsedBackupImport {
   } else {
     ignoredReviewNotes =
       record.reviewNotes !== undefined &&
+      record.reviewNotes !== null &&
+      typeof record.reviewNotes === 'object' &&
+      !Array.isArray(record.reviewNotes) &&
       Object.keys(record.reviewNotes as Record<string, unknown>).length > 0;
     workspace = normalizeCandidateWorkspace(record);
     sourceKind = 'workspace';
