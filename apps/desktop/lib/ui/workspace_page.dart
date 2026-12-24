@@ -158,8 +158,12 @@ class _WorkspacePageState extends State<WorkspacePage>
         reduceMotion: _controller.state.settings.reduceMotion,
         builder: (_) => EchoInboxDialog(
           controller: _controller,
-          onOpenHall: () => setState(() => _view = 'habits'),
-          onOpenTeams: () => setState(() => _view = 'teams'),
+          onOpenHall: () {
+            if (mounted) setState(() => _view = 'habits');
+          },
+          onOpenTeams: () {
+            if (mounted) setState(() => _view = 'teams');
+          },
         ),
       );
     } finally {
@@ -170,8 +174,8 @@ class _WorkspacePageState extends State<WorkspacePage>
   Future<void> _openQuickCapture() async {
     if (_dialogOpen || !_controller.ready) return;
     _dialogOpen = true;
+    final textCtrl = TextEditingController();
     try {
-      final textCtrl = TextEditingController();
       var scheduleToday = true;
       await showJournalDialog<void>(
         context: context,
@@ -270,9 +274,14 @@ class _WorkspacePageState extends State<WorkspacePage>
           ),
         ),
       );
-      textCtrl.dispose();
     } finally {
       _dialogOpen = false;
+      unawaited(
+        Future<void>.delayed(
+          const Duration(milliseconds: 250),
+          textCtrl.dispose,
+        ),
+      );
     }
   }
 
@@ -1277,46 +1286,80 @@ class _WorkspacePageState extends State<WorkspacePage>
             ),
             const SizedBox(height: 10),
             if (_controller.isLoggedIn) ...[
-              InkWell(
-                key: const Key('echo-inbox-btn'),
-                borderRadius: Journal.corners,
-                onTap: _openEchoInbox,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.notifications_none_rounded,
-                        size: 17,
-                        color: colors.primary,
-                      ),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Text('回响动态', style: TextStyle(fontSize: 13)),
-                      ),
-                      if (_controller.unreadInboxCount > 0)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.primary,
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                          child: Text(
-                            '${_controller.unreadInboxCount}',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: colors.onPrimary,
-                              fontWeight: FontWeight.w600,
+              Tooltip(
+                message: _controller.unreadInboxCount > 0
+                    ? '回响动态（${_controller.unreadInboxCount} 条未读）'
+                    : '回响动态',
+                child: InkWell(
+                  key: const Key('echo-inbox-btn'),
+                  borderRadius: Journal.corners,
+                  onTap: _openEchoInbox,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: compact ? 4 : 12,
+                      vertical: 8,
+                    ),
+                    child: compact
+                        ? Center(
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Icon(
+                                  Icons.notifications_none_rounded,
+                                  size: 18,
+                                  color: colors.primary,
+                                ),
+                                if (_controller.unreadInboxCount > 0)
+                                  Positioned(
+                                    right: -2,
+                                    top: -2,
+                                    child: Container(
+                                      width: 7,
+                                      height: 7,
+                                      decoration: BoxDecoration(
+                                        color: colors.primary,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
+                          )
+                        : Row(
+                            children: [
+                              Icon(
+                                Icons.notifications_none_rounded,
+                                size: 17,
+                                color: colors.primary,
+                              ),
+                              const SizedBox(width: 10),
+                              const Expanded(
+                                child: Text(
+                                  '回响动态',
+                                  style: TextStyle(fontSize: 13),
+                                ),
+                              ),
+                              if (_controller.unreadInboxCount > 0)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 1,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colors.primary,
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                  child: Text(
+                                    '${_controller.unreadInboxCount}',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: colors.onPrimary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
-                        ),
-                    ],
                   ),
                 ),
               ),

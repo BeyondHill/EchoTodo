@@ -168,7 +168,7 @@ enum WorkspaceRules {
         for task in workspace.tasks {
             try validateTask(task, in: workspace)
             if task.status == .done {
-                guard let timestamp = task.completedAt, ISO8601DateFormatter().date(from: timestamp) != nil else {
+                guard let timestamp = task.completedAt, CloudDates.parse(timestamp) != nil else {
                     throw WorkspaceError.invalid("完成时间无效，请保留原文件并核对。")
                 }
             } else if task.completedAt != nil {

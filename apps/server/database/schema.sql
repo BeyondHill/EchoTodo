@@ -423,6 +423,7 @@ CREATE TABLE `public_habit_echoes` (
   `from_user_id` bigint unsigned NOT NULL COMMENT '送出回响的成员编号',
   `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '送出回响时间，UTC',
   PRIMARY KEY (`habit_id`,`target_user_id`,`day`,`from_user_id`),
+  KEY `idx_public_habit_echoes_target_created` (`target_user_id`,`created_at` DESC),
   CONSTRAINT `fk_public_habit_echoes_checkin` FOREIGN KEY (`habit_id`,`target_user_id`,`day`) REFERENCES `public_habit_checkins` (`habit_id`,`user_id`,`day`) ON DELETE CASCADE,
   CONSTRAINT `fk_public_habit_echoes_from` FOREIGN KEY (`from_user_id`) REFERENCES `users` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='打卡大厅轻量回响表（每人每天可给同组伙伴点一次）';
@@ -433,7 +434,7 @@ CREATE TABLE `user_focus_sessions` (
   `mode` varchar(16) NOT NULL DEFAULT 'focus' COMMENT '计时模式：focus倒计时，countup正计时',
   `title` varchar(200) NOT NULL DEFAULT '独立专注' COMMENT '关联任务或专注标题快照',
   `category` varchar(24) NOT NULL DEFAULT 'work' COMMENT '活动类型：work/study/life/entertainment/rest',
-  `task_id` varchar(64) COLLATE utf8mb4_0900_bin DEFAULT NULL COMMENT '可选关联任务编号',
+  `task_id` varchar(128) COLLATE utf8mb4_0900_bin DEFAULT NULL COMMENT '可选关联任务编号',
   `duration_ms` bigint unsigned NOT NULL COMMENT '实际专注毫秒数',
   `completed_at` datetime(3) NOT NULL COMMENT '完成时间，UTC',
   `activity_by_date` json DEFAULT NULL COMMENT '跨午夜按本地日期拆分的毫秒分布',

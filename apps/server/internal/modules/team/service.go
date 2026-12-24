@@ -361,21 +361,31 @@ func (s *Service) UpdateProject(ctx context.Context, userID uint64, teamID, proj
 		}
 		normalized.Status = &st
 	}
-	if input.StartOn != nil && strings.TrimSpace(*input.StartOn) != "" {
-		parsed, err := ParseDay(strings.TrimSpace(*input.StartOn))
-		if err != nil {
-			return TeamDetail{}, err
+	if input.StartOn != nil {
+		if trimmed := strings.TrimSpace(*input.StartOn); trimmed == "" {
+			normalized.StartOn = nil
+			normalized.ClearStartOn = true
+		} else {
+			parsed, err := ParseDay(trimmed)
+			if err != nil {
+				return TeamDetail{}, err
+			}
+			v := parsed.Format("2006-01-02")
+			normalized.StartOn = &v
 		}
-		v := parsed.Format("2006-01-02")
-		normalized.StartOn = &v
 	}
-	if input.DueOn != nil && strings.TrimSpace(*input.DueOn) != "" {
-		parsed, err := ParseDay(strings.TrimSpace(*input.DueOn))
-		if err != nil {
-			return TeamDetail{}, err
+	if input.DueOn != nil {
+		if trimmed := strings.TrimSpace(*input.DueOn); trimmed == "" {
+			normalized.DueOn = nil
+			normalized.ClearDueOn = true
+		} else {
+			parsed, err := ParseDay(trimmed)
+			if err != nil {
+				return TeamDetail{}, err
+			}
+			v := parsed.Format("2006-01-02")
+			normalized.DueOn = &v
 		}
-		v := parsed.Format("2006-01-02")
-		normalized.DueOn = &v
 	}
 	day, err := NormalizeQueryDay(input.Day, s.now())
 	if err != nil {
@@ -476,21 +486,31 @@ func (s *Service) UpdateTask(ctx context.Context, userID uint64, teamID, taskID 
 		pid := strings.TrimSpace(*input.ProjectID)
 		normalized.ProjectID = &pid
 	}
-	if input.ScheduledOn != nil && strings.TrimSpace(*input.ScheduledOn) != "" {
-		parsed, err := ParseDay(strings.TrimSpace(*input.ScheduledOn))
-		if err != nil {
-			return TeamDetail{}, err
+	if input.ScheduledOn != nil {
+		if trimmed := strings.TrimSpace(*input.ScheduledOn); trimmed == "" {
+			normalized.ScheduledOn = nil
+			normalized.ClearScheduledOn = true
+		} else {
+			parsed, err := ParseDay(trimmed)
+			if err != nil {
+				return TeamDetail{}, err
+			}
+			formatted := parsed.Format("2006-01-02")
+			normalized.ScheduledOn = &formatted
 		}
-		formatted := parsed.Format("2006-01-02")
-		normalized.ScheduledOn = &formatted
 	}
-	if input.DueOn != nil && strings.TrimSpace(*input.DueOn) != "" {
-		parsed, err := ParseDay(strings.TrimSpace(*input.DueOn))
-		if err != nil {
-			return TeamDetail{}, err
+	if input.DueOn != nil {
+		if trimmed := strings.TrimSpace(*input.DueOn); trimmed == "" {
+			normalized.DueOn = nil
+			normalized.ClearDueOn = true
+		} else {
+			parsed, err := ParseDay(trimmed)
+			if err != nil {
+				return TeamDetail{}, err
+			}
+			formatted := parsed.Format("2006-01-02")
+			normalized.DueOn = &formatted
 		}
-		formatted := parsed.Format("2006-01-02")
-		normalized.DueOn = &formatted
 	}
 	if input.Status != nil {
 		status := strings.TrimSpace(*input.Status)

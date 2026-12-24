@@ -912,6 +912,7 @@ class WorkspaceController extends ChangeNotifier {
     _disposed = true;
     focus.dispose();
     teams.dispose();
+    hall.dispose();
     super.dispose();
   }
 }

@@ -137,7 +137,7 @@ struct TeamsView: View {
                 await store.refreshTeams(selectTeamID: initialTeamID)
             }
         }
-        .sheet(isPresented: $showingAccount) { AccountView() }
+        .sheet(isPresented: $showingAccount) { FeedbackSettingsView() }
         .sheet(isPresented: $showingCreateTeam) { TeamFormSheet(editing: nil) }
         .sheet(item: $editingTeam) { team in TeamFormSheet(editing: team) }
         .sheet(isPresented: $showingJoinTeam) { JoinTeamSheet() }

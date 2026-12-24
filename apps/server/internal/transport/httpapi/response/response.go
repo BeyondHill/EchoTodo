@@ -48,6 +48,11 @@ func JSON(c *gin.Context, status int, data any) {
 
 func Error(c *gin.Context, err error) {
 	appErr := AsAppError(err)
+	if appErr.Err != nil {
+		_ = c.Error(appErr.Err)
+	} else if appErr.HTTPStatus >= http.StatusInternalServerError && err != nil {
+		_ = c.Error(err)
+	}
 	if appErr.HTTPStatus == http.StatusNoContent {
 		NoContent(c)
 		return

@@ -62,6 +62,23 @@ func BindJSON(c *gin.Context, dst any) *response.AppError {
 	return nil
 }
 
+// BindOptionalJSON decodes a JSON object if the request body is non-empty (works for both Content-Length and chunked transfer encoding).
+func BindOptionalJSON(c *gin.Context, dst any) *response.AppError {
+	if c.Request.Body == nil {
+		return nil
+	}
+	raw, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		return decodeError(err)
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return nil
+	}
+	c.Request.Body = io.NopCloser(bytes.NewReader(trimmed))
+	return BindJSON(c, dst)
+}
+
 func isJSONContentType(header string) bool {
 	if strings.TrimSpace(header) == "" {
 		return false

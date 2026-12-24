@@ -43,9 +43,9 @@ enum ProjectBuilding: String, Codable, CaseIterable {
     }
 }
 
-enum HabitColor: String, Codable, CaseIterable {
+public enum HabitColor: String, Codable, CaseIterable, Sendable {
     case ocean, amber, terracotta, sage, lavender
-    var label: String {
+    public var label: String {
         switch self {
         case .ocean: return "海盐蓝"
         case .amber: return "暖琥珀"

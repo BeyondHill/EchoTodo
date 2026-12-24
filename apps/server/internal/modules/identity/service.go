@@ -246,7 +246,15 @@ func (s *Service) UpdateNickname(ctx context.Context, userID uint64, nickname st
 	return updated, nil
 }
 
+type userSessionRevoker interface {
+	RevokeUserSessions(ctx context.Context, userID uint64, keepFamilyID string) error
+}
+
 func (s *Service) ChangePassword(ctx context.Context, userID uint64, currentPassword, newPassword string) error {
+	return s.ChangePasswordForFamily(ctx, userID, "", currentPassword, newPassword)
+}
+
+func (s *Service) ChangePasswordForFamily(ctx context.Context, userID uint64, keepFamilyID, currentPassword, newPassword string) error {
 	if userID == 0 {
 		return ErrUnauthenticated
 	}
@@ -277,7 +285,15 @@ func (s *Service) ChangePassword(ctx context.Context, userID uint64, currentPass
 	if err != nil {
 		return fmt.Errorf("hash password: %w", err)
 	}
-	return s.users.UpdatePasswordHash(ctx, userID, string(nextHash))
+	if err := s.users.UpdatePasswordHash(ctx, userID, string(nextHash)); err != nil {
+		return err
+	}
+	if revoker, ok := s.sessions.(userSessionRevoker); ok {
+		if err := revoker.RevokeUserSessions(ctx, userID, keepFamilyID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) issue(userID uint64, family string, now, expiry time.Time) (TokenPair, RefreshSession, error) {

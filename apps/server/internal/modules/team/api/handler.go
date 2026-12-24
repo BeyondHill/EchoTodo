@@ -204,15 +204,13 @@ func (h *Handler) rotateInviteCode(c *gin.Context) {
 		return
 	}
 	day := c.Query("day")
-	if c.Request.ContentLength > 0 {
-		var req dayOnlyRequest
-		if err := request.BindJSON(c, &req); err != nil {
-			response.Error(c, err)
-			return
-		}
-		if req.Day != "" {
-			day = req.Day
-		}
+	var req dayOnlyRequest
+	if err := request.BindOptionalJSON(c, &req); err != nil {
+		response.Error(c, err)
+		return
+	}
+	if req.Day != "" {
+		day = req.Day
 	}
 	detail, err := h.service.RotateInviteCode(c.Request.Context(), uid, c.Param("teamId"), day)
 	if err != nil {

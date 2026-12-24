@@ -119,6 +119,30 @@ func (s *Sessions) RevokeFamily(ctx context.Context, userID uint64, familyID str
 	}
 	return tx.Commit()
 }
+
+func (s *Sessions) RevokeUserSessions(ctx context.Context, userID uint64, keepFamilyID string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if keepFamilyID == "" {
+		if _, err := tx.ExecContext(ctx, `UPDATE session_families SET revoked_at = CURRENT_TIMESTAMP(3) WHERE user_id = ? AND revoked_at IS NULL`, userID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE refresh_sessions SET revoked_at = CURRENT_TIMESTAMP(3) WHERE user_id = ? AND revoked_at IS NULL`, userID); err != nil {
+			return err
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, `UPDATE session_families SET revoked_at = CURRENT_TIMESTAMP(3) WHERE user_id = ? AND id <> ? AND revoked_at IS NULL`, userID, keepFamilyID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE refresh_sessions SET revoked_at = CURRENT_TIMESTAMP(3) WHERE user_id = ? AND family_id <> ? AND revoked_at IS NULL`, userID, keepFamilyID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
 func revokeFamily(ctx context.Context, q *sqlc.Queries, userID uint64, familyID string) error {
 	if err := q.RevokeSessionFamily(ctx, sqlc.RevokeSessionFamilyParams{ID: familyID, UserID: userID}); err != nil {
 		return err

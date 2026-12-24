@@ -269,17 +269,29 @@ func (h *Handler) updateProfile(c *gin.Context) {
 
 func (h *Handler) changePassword(c *gin.Context) {
 	p, _ := CurrentPrincipal(c)
+	now := time.Now()
+	if !h.ipLimit.allow(c.ClientIP(), now) || !h.accountLimit.allow("pwd:"+strconv.FormatUint(p.User.ID, 10), now) {
+		rateLimited(c)
+		return
+	}
 	var dto changePasswordRequest
 	if err := request.BindJSON(c, &dto); err != nil {
 		response.Error(c, err)
 		return
 	}
-	ps, ok := h.service.(profileService)
-	if !ok {
+	type familyPasswordService interface {
+		ChangePasswordForFamily(ctx context.Context, userID uint64, keepFamilyID, currentPassword, newPassword string) error
+	}
+	var err error
+	if fps, ok := h.service.(familyPasswordService); ok {
+		err = fps.ChangePasswordForFamily(c.Request.Context(), p.User.ID, p.FamilyID, *dto.CurrentPassword, *dto.NewPassword)
+	} else if ps, ok := h.service.(profileService); ok {
+		err = ps.ChangePassword(c.Request.Context(), p.User.ID, *dto.CurrentPassword, *dto.NewPassword)
+	} else {
 		response.Error(c, response.Internal(errors.New("profile service unavailable")))
 		return
 	}
-	if err := ps.ChangePassword(c.Request.Context(), p.User.ID, *dto.CurrentPassword, *dto.NewPassword); err != nil {
+	if err != nil {
 		if errors.Is(err, identity.ErrInvalidCredentials) {
 			response.Error(c, response.NewError(20004, 400, "当前密码不正确", nil))
 			return

@@ -31,7 +31,20 @@ func (l *limiter) allow(key string, now time.Time) bool {
 			}
 		}
 		if _, ok := l.entries[key]; !ok && len(l.entries) >= l.capacity {
-			return false
+			// Evict the soonest-expiring bucket instead of failing closed across all users.
+			var oldestKey string
+			var oldestExp time.Time
+			first := true
+			for k, v := range l.entries {
+				if first || v.expires.Before(oldestExp) {
+					oldestKey = k
+					oldestExp = v.expires
+					first = false
+				}
+			}
+			if !first {
+				delete(l.entries, oldestKey)
+			}
 		}
 		b = bucket{expires: now.Add(time.Minute)}
 	}

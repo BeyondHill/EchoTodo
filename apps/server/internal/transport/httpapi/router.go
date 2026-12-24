@@ -59,12 +59,12 @@ func NewRouter(opts RouterOptions) (*gin.Engine, error) {
 	router.Use(
 		middleware.RequestID(opts.Logger),
 		middleware.Tracing(opts.App.Name),
+		middleware.Metrics(opts.Metrics),
+		middleware.AccessLog(opts.Logger),
 		middleware.Recovery(opts.Logger),
 		middleware.SecurityHeaders(),
 		middleware.CORS(opts.HTTP.CORS),
 		middleware.BodyLimit(opts.HTTP.MaxBodyBytes),
-		middleware.Metrics(opts.Metrics),
-		middleware.AccessLog(opts.Logger),
 	)
 
 	router.NoRoute(func(c *gin.Context) {

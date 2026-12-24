@@ -185,11 +185,9 @@ func (h *Handler) join(c *gin.Context) {
 		return
 	}
 	var req dayRequest
-	if c.Request.ContentLength > 0 {
-		if err := request.BindJSON(c, &req); err != nil {
-			response.Error(c, err)
-			return
-		}
+	if err := request.BindOptionalJSON(c, &req); err != nil {
+		response.Error(c, err)
+		return
 	}
 	day := req.Day
 	if day == "" {
@@ -221,11 +219,9 @@ func (h *Handler) checkIn(c *gin.Context) {
 		return
 	}
 	var req dayRequest
-	if c.Request.ContentLength > 0 {
-		if err := request.BindJSON(c, &req); err != nil {
-			response.Error(c, err)
-			return
-		}
+	if err := request.BindOptionalJSON(c, &req); err != nil {
+		response.Error(c, err)
+		return
 	}
 	day := req.Day
 	if day == "" {

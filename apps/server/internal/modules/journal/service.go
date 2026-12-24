@@ -90,7 +90,7 @@ func sanitizeFocusRecord(raw FocusRecord) (FocusRecord, error) {
 	if raw.TaskID != nil {
 		trimmed := strings.TrimSpace(*raw.TaskID)
 		if trimmed != "" {
-			if len(trimmed) > 64 {
+			if len(trimmed) > 128 {
 				return FocusRecord{}, fmt.Errorf("%w: invalid taskId", ErrValidation)
 			}
 			taskID = &trimmed

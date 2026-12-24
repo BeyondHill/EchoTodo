@@ -117,10 +117,10 @@ func (r *Repository) ListMyTasks(ctx context.Context, userID uint64, day string)
 		  AND tk.assignee_user_id = ?
 		  AND (
 		      (tk.status IN ('todo','doing') AND (tk.scheduled_on IS NULL OR tk.scheduled_on <= ?))
-		      OR (tk.status = 'done' AND DATE(tk.completed_at) = ?)
+		      OR (tk.status = 'done' AND tk.completed_at >= DATE_SUB(?, INTERVAL 14 HOUR) AND tk.completed_at < DATE_ADD(?, INTERVAL 38 HOUR))
 		  )
 		ORDER BY (tk.status = 'done') ASC, (tk.status = 'doing') DESC, tk.scheduled_on ASC, tk.created_at ASC
-	`, userID, userID, day, day)
+	`, userID, userID, day, day, day)
 	if err != nil {
 		return nil, err
 	}

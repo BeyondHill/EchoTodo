@@ -109,22 +109,28 @@ export async function loadCloudBackup(userId:string):Promise<ServerSnapshot|null
   const value=await readBackup(`cloud-backup:${userId}`);return value===undefined?null:readServerSnapshot(value);
 }
 
-// A separate key keeps timer transitions from conflicting with edits to tasks.
-export async function loadFocusState():Promise<FocusState> {
+// A separate key keeps timer transitions from conflicting with edits to tasks,
+// and scopes logged-in accounts away from guest or other users on the same browser.
+function focusStorageKey(scope?:string):string {
+  return scope ? `pomodoro:${scope}` : 'pomodoro';
+}
+export async function loadFocusState(scope?:string):Promise<FocusState> {
+  const key=focusStorageKey(scope);
   const db=await openDatabase();
   return new Promise((resolve,reject)=>{
     const transaction=db.transaction('workspace','readonly');
-    const request=transaction.objectStore('workspace').get('pomodoro');
+    const request=transaction.objectStore('workspace').get(key);
     transaction.oncomplete=()=>{db.close();try{resolve(readFocusSnapshot(request.result));}catch(error){reject(error);}};
     transaction.onabort=transaction.onerror=()=>{db.close();reject(new Error('读取番茄钟失败，请重试'));};
   });
 }
-export async function saveFocusState(next:FocusState,expectedRevision:number):Promise<FocusState> {
+export async function saveFocusState(next:FocusState,expectedRevision:number,scope?:string):Promise<FocusState> {
+  const key=focusStorageKey(scope);
   const db=await openDatabase();
   return new Promise((resolve,reject)=>{
     const transaction=db.transaction('workspace','readwrite');
     const store=transaction.objectStore('workspace');
-    const request=store.get('pomodoro');
+    const request=store.get(key);
     let reason:unknown;
     let saved:FocusState;
     request.onsuccess=()=>{
@@ -132,7 +138,7 @@ export async function saveFocusState(next:FocusState,expectedRevision:number):Pr
         const current=readFocusSnapshot(request.result);
         if(current.revision!==expectedRevision)throw new Error('其他标签页已更新番茄钟，请重新读取后重试');
         saved=readFocusSnapshot({...next,revision:current.revision+1});
-        store.put(saved,'pomodoro');
+        store.put(saved,key);
       }catch(error){reason=error;transaction.abort();}
     };
     transaction.oncomplete=()=>{db.close();resolve(saved);};

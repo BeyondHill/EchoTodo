@@ -39,42 +39,63 @@ export const usePomodoro=defineStore('pomodoro',()=>{
   let channel:BroadcastChannel|undefined;
   let refreshPending=false;
   let cloudSyncing=false;
+  const focusScope=()=>account.user?.id || undefined;
 
   async function syncRecordsWithCloud(recordsToPush?: FocusState['records']) {
     const sid=account.sessionId;
-    if(!sid || !account.user || cloudSyncing)return;
+    const scope=focusScope();
+    if(!sid || !scope || cloudSyncing)return;
     cloudSyncing=true;
     try {
       const payload=(recordsToPush ?? state.value.records).slice(-500).map(toCloudFocusRecord);
       const remoteRaw=payload.length
         ? await account.client.mergeFocusSessions(payload,sid)
         : await account.client.listFocusSessions(sid);
-      if(account.sessionId!==sid)return;
+      if(account.sessionId!==sid || focusScope()!==scope)return;
       const remote=remoteRaw.map(fromCloudFocusRecord);
-      const merged=mergeFocusRecords(state.value.records,remote);
-      if(merged.length!==state.value.records.length && ready.value && !saving.value) {
+      const persist=chain.then(async()=>{
+        if(account.sessionId!==sid || focusScope()!==scope || !ready.value)return;
         const previous=state.value;
-        state.value=await saveFocusState({...previous,records:merged},previous.revision);
+        const merged=mergeFocusRecords(previous.records,remote);
+        if(merged.length!==previous.records.length) {
+          saving.value=true;
+          try {
+            state.value=await saveFocusState({...previous,records:merged},previous.revision,scope);
+          } finally {
+            saving.value=false;
+          }
+        }
+        error.value='';
         notice.value='专注记录已与云端同步';
+      });
+      chain=persist.catch(()=>{});
+      await persist;
+    } catch(e) {
+      if(account.sessionId===sid && focusScope()===scope) {
+        error.value=e instanceof Error?`云端同步失败（本地已保留）：${e.message}`:'专注记录云端同步失败，本地已保留';
       }
-    } catch {
-      /* keep local focus timer fully responsive when offline */
     } finally {
       cloudSyncing=false;
     }
   }
 
-  watch(()=>account.sessionId,sid=>{
-    if(sid && account.user && ready.value) {
-      void syncRecordsWithCloud();
+  watch(()=>account.sessionId,()=>{
+    if(ready.value) {
+      void reload();
     }
   });
 
   async function reload() {
     if(saving.value){refreshPending=true;return;}
     if(loading.value)return;
+    const scope=focusScope();
+    const sid=account.sessionId;
     loading.value=true;
-    try {state.value=await loadFocusState();ready.value=true;error.value='';notice.value='';now.value=Date.now();}
+    try {
+      const loaded=await loadFocusState(scope);
+      if(focusScope()!==scope || account.sessionId!==sid)return;
+      state.value=loaded;ready.value=true;error.value='';notice.value='';now.value=Date.now();
+    }
     catch(e){error.value=e instanceof Error?e.message:'无法读取番茄钟';}
     finally{loading.value=false;}
     tick();
@@ -83,18 +104,21 @@ export const usePomodoro=defineStore('pomodoro',()=>{
     }
   }
   function mutate(change:(current:FocusState)=>FocusState):Promise<void> {
+    const scope=focusScope();
+    const sid=account.sessionId;
     const operation=chain.then(async()=>{
       if(!ready.value || loading.value)throw new Error('请先读取番茄钟数据');
+      if(focusScope()!==scope || account.sessionId!==sid)return;
       saving.value=true;
       error.value='';
       notice.value='';
       try {
         const previous=state.value;
         const candidate=change(completeSession(previous,Date.now()));
-        state.value=await saveFocusState(candidate,previous.revision);
+        state.value=await saveFocusState(candidate,previous.revision,scope);
         now.value=Date.now();
-        notice.value=account.user?'已保存并同步云端':'已保存在此浏览器';
-        channel?.postMessage(state.value.revision);
+        notice.value='已保存在此浏览器';
+        channel?.postMessage({scope:scope ?? 'guest',revision:state.value.revision});
         if(state.value.records.length>previous.records.length && account.user) {
           const added=state.value.records.slice(previous.records.length);
           void syncRecordsWithCloud(added);
@@ -109,11 +133,12 @@ export const usePomodoro=defineStore('pomodoro',()=>{
     now.value=Date.now();
     if(!ready.value || loading.value || saving.value || error.value || state.value.session?.status!=='running' || state.value.session.mode==='countup' || remaining.value>0)return;
     const id=state.value.session.id;
+    const scope=focusScope();
     void mutate(current=>completeSession(current,Date.now())).catch(async()=>{
       // Another tab may have settled the same round. Read its result instead of recording twice.
       try{
-        const latest=await loadFocusState();
-        if(latest.session?.id===id && latest.session.status==='completed'){
+        const latest=await loadFocusState(scope);
+        if(focusScope()===scope && latest.session?.id===id && latest.session.status==='completed'){
           state.value=latest;error.value='';
         }
       }catch { /* Keep the original visible storage error. */ }
