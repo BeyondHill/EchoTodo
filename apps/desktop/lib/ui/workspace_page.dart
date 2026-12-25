@@ -1182,7 +1182,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                           children: [
                             const Text('回响', style: Journal.brand),
                             Text(
-                              '记下事情，逐件完成',
+                              '凡有所行，皆有回响',
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                           ],

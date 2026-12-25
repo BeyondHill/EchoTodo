@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../domain/lunar.dart';
 import '../domain/models.dart';
 import '../domain/planning.dart';
 import 'journal_theme.dart';
@@ -10,70 +11,138 @@ import 'note_dialog.dart';
 import '../state/focus_controller.dart';
 
 class SproutMark extends StatelessWidget {
-  const SproutMark({super.key});
+  final double size;
+  const SproutMark({super.key, this.size = 38});
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    size: const Size.square(38),
-    painter: _SproutPainter(context.palette.primary),
-  );
+  Widget build(BuildContext context) {
+    final dark = context.palette.brightness == Brightness.dark;
+    return SizedBox.square(
+      dimension: size,
+      child: CustomPaint(painter: _SproutPainter(dark: dark)),
+    );
+  }
 }
 
 class _SproutPainter extends CustomPainter {
-  final Color ink;
-  const _SproutPainter(this.ink);
+  final bool dark;
+  const _SproutPainter({required this.dark});
+
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 40, size.height / 40);
+    canvas.save();
+    canvas.scale(size.width / 48, size.height / 48);
+
+    // Warm journal squircle badge background
+    final badgeRect = const Rect.fromLTWH(2.5, 2.5, 43, 43);
+    final badgeRRect = RRect.fromRectAndRadius(
+      badgeRect,
+      const Radius.circular(12.5),
+    );
+    canvas.drawRRect(
+      badgeRRect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFFFFCF2), Color(0xFFF2E5C9)],
+        ).createShader(badgeRect),
+    );
+    canvas.drawRRect(
+      badgeRRect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..color = dark ? const Color(0x55FFF6DF) : const Color(0xFFD8CAA9),
+    );
+
+    // Soft concentric echo ripples ("凡有所行，皆有回响")
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(24, 36.2), width: 27, height: 8.4),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = const Color(0x576CA0C2),
+    );
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(24, 36.2), width: 16.8, height: 5.2),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.55
+        ..color = const Color(0x9E6CA0C2),
+    );
+
+    // Left sunlit honey-gold leaf
+    final leftLeaf = Path()
+      ..moveTo(23.5, 29.2)
+      ..cubicTo(14.8, 29.8, 10.2, 25.2, 10.2, 18.2)
+      ..cubicTo(18.6, 17.6, 23.6, 21.4, 23.5, 29.2)
+      ..close();
+    canvas.drawPath(
+      leftLeaf,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFFCE08B), Color(0xFFEBB648)],
+        ).createShader(const Rect.fromLTWH(10, 17, 14, 13)),
+    );
+
+    // Right fresh sage-green leaf
+    final rightLeaf = Path()
+      ..moveTo(24.2, 25.6)
+      ..cubicTo(23.5, 15.6, 29.8, 10.4, 38.4, 10.8)
+      ..cubicTo(38.6, 19.6, 33.2, 25.8, 24.2, 25.6)
+      ..close();
+    canvas.drawPath(
+      rightLeaf,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF96CFA4), Color(0xFF58976D)],
+        ).createShader(const Rect.fromLTWH(23, 10, 16, 16)),
+    );
+
+    // Warm dark-navy hand-drawn outlines & veins
     final pen = Paint()
-      ..color = ink
+      ..color = const Color(0xFF2C3E55)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
+      ..strokeWidth = 1.85
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    final left = Path()
-      ..moveTo(18.7, 24.1)
-      ..cubicTo(9.6, 25.6, 4.4, 21.1, 3.6, 11.7)
-      ..cubicTo(14.9, 11.1, 19.5, 15.3, 18.7, 24.1)
-      ..close();
-    final right = Path()
-      ..moveTo(20.4, 19.1)
-      ..cubicTo(20.2, 9, 26.4, 4.6, 36, 4.2)
-      ..cubicTo(36.2, 14.2, 30.6, 19.7, 20.4, 19.1)
-      ..close();
-    canvas.drawPath(
-      left.shift(const Offset(-.8, 1.5)),
-      Paint()..color = Journal.highlight,
-    );
-    canvas.drawPath(
-      right.shift(const Offset(1.6, 1.2)),
-      Paint()..color = ink.withValues(alpha: .17),
-    );
-    canvas.drawPath(left, pen);
-    canvas.drawPath(right, pen);
+    canvas.drawPath(leftLeaf, pen);
+    canvas.drawPath(rightLeaf, pen);
     canvas.drawPath(
       Path()
-        ..moveTo(18.8, 33)
-        ..quadraticBezierTo(17.8, 19, 29, 11)
-        ..moveTo(18.7, 26)
-        ..quadraticBezierTo(15, 20, 10, 17)
-        ..moveTo(9, 34)
-        ..quadraticBezierTo(19, 32, 29, 33)
-        ..moveTo(14, 36)
-        ..lineTo(23, 35.5),
-      pen..strokeWidth = 1.8,
+        ..moveTo(23.8, 36.2)
+        ..quadraticBezierTo(23.3, 24.2, 32.8, 16.4),
+      pen,
     );
     canvas.drawPath(
       Path()
-        ..moveTo(15, 8)
-        ..lineTo(13, 5)
-        ..moveTo(19, 6)
-        ..lineTo(19.5, 2.8),
-      pen..strokeWidth = 1.5,
+        ..moveTo(23.6, 29.6)
+        ..quadraticBezierTo(20.2, 24.6, 15.6, 22.0),
+      pen..strokeWidth = 1.55,
     );
+
+    // Two playful echo sparkle ticks near top
+    canvas.drawPath(
+      Path()
+        ..moveTo(21.2, 12.2)
+        ..lineTo(19.8, 9.2)
+        ..moveTo(25.6, 10.6)
+        ..lineTo(26.2, 7.6),
+      Paint()
+        ..color = const Color(0xFF6CA0C2)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.55
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_SproutPainter oldDelegate) => oldDelegate.ink != ink;
+  bool shouldRepaint(_SproutPainter oldDelegate) => oldDelegate.dark != dark;
 }
 
 /// Gently swaying hand-drawn EchoTodo sprout mascot with soft expanding "echo"
@@ -740,24 +809,45 @@ class _MiniCalendar extends StatelessWidget {
     final days = monthDays(day);
     final today = localDay(DateTime.now());
     final colors = context.palette;
+    final selectedLunar = lunarDateLabel(day);
+    final selectedFestival = calendarFestival(day);
+    final selectedLunarSummary = [
+      if (selectedLunar != null) '农历${selectedLunar.full}',
+      if (selectedFestival != null) selectedFestival,
+    ].join(' · ');
+
     Widget dateButton(DateTime date) {
       final id = localDay(date), selected = id == day;
+      final outside = date.month != current.month;
+      final lunar = lunarDateLabel(id);
+      final festival = calendarFestival(id);
+      final subLabel = festival ?? lunar?.label ?? '';
+      final isLunarFirst = festival == null && lunar?.dayLabel == '初一';
+      final subColor = selected
+          ? colors.tertiary
+          : outside
+          ? colors.outline.withValues(alpha: .68)
+          : festival != null
+          ? colors.tertiary
+          : isLunarFirst
+          ? colors.primary
+          : colors.onSurfaceVariant.withValues(alpha: .82);
       return Expanded(
         child: Semantics(
-          label: id,
+          label: subLabel.isEmpty ? id : '$id $subLabel',
           selected: selected,
           child: InkWell(
             key: Key('mini-$id'),
-            borderRadius: BorderRadius.circular(9),
+            borderRadius: BorderRadius.circular(10),
             onTap: busy ? null : () => onSelect(id),
             child: SizedBox(
-              height: 31,
-              child: Stack(
-                alignment: Alignment.center,
+              height: 44,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Container(
-                    width: 26,
-                    height: 26,
+                    width: 24,
+                    height: 24,
                     alignment: Alignment.center,
                     decoration: ShapeDecoration(
                       color: selected
@@ -767,7 +857,7 @@ class _MiniCalendar extends StatelessWidget {
                           : null,
                       shape: InkCircleBorder(
                         side: selected
-                            ? BorderSide(color: colors.tertiary, width: 1.6)
+                            ? BorderSide(color: colors.tertiary, width: 1.5)
                             : BorderSide.none,
                       ),
                     ),
@@ -775,29 +865,44 @@ class _MiniCalendar extends StatelessWidget {
                       '${date.day}',
                       style: TextStyle(
                         fontSize: 12,
+                        height: 1.0,
                         fontWeight: selected || id == today
                             ? FontWeight.bold
                             : FontWeight.normal,
                         color: selected
                             ? colors.tertiary
-                            : date.month != current.month
+                            : outside
                             ? colors.outline
                             : colors.onSurface,
                       ),
                     ),
                   ),
-                  if (planned.contains(id))
-                    Positioned(
-                      bottom: 0,
-                      child: Container(
-                        width: 3,
-                        height: 3,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: colors.primary,
-                        ),
-                      ),
+                  const SizedBox(height: 1),
+                  Text(
+                    subLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.clip,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      height: 1.15,
+                      fontWeight: festival != null || isLunarFirst
+                          ? FontWeight.w600
+                          : FontWeight.normal,
+                      color: subColor,
                     ),
+                  ),
+                  const SizedBox(height: 2),
+                  Container(
+                    width: 3,
+                    height: 3,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: planned.contains(id)
+                          ? (selected ? colors.tertiary : colors.primary)
+                          : Colors.transparent,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -808,15 +913,30 @@ class _MiniCalendar extends StatelessWidget {
 
     return Paper(
       shadow: false,
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
       child: Column(
         children: [
           Row(
             children: [
               Expanded(
-                child: Text(
-                  '${current.year}年 ${current.month}月',
-                  style: Journal.heading(15),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${current.year}年 ${current.month}月',
+                      style: Journal.heading(15),
+                    ),
+                    if (selectedLunarSummary.isNotEmpty)
+                      Text(
+                        selectedLunarSummary,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
                 ),
               ),
               for (final step in [-1, 1])

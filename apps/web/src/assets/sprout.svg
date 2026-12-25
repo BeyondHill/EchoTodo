@@ -1,8 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <g stroke="#324064" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M2.9 24Q2 8 10.2 5.2C15.2 2.4 33 1.5 39 6q7 4 6 19c0 14-4 19-16 20-8 1-20 .2-23-5Q2 34 2.9 24Z" fill="#fff9e6"/>
-    <path d="M23 26C21 15 29 9 39 10c0 9-6 17-16 16Z" fill="#aabff1"/>
-    <path d="M21 29C13 30 9 24 9 17c8-.3 14 3 12 12Z" fill="#f9d778"/>
-    <path d="M22 37Q21 23 33 16M22 32q-3-6-8-10m13-11-1-3m-7 6-2-3" fill="none"/>
+  <defs>
+    <linearGradient id="bg" x1="6" y1="4" x2="42" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fffcf2"/>
+      <stop offset="100%" stop-color="#f2e5c9"/>
+    </linearGradient>
+    <linearGradient id="leafGold" x1="10" y1="17" x2="23" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fce08b"/>
+      <stop offset="100%" stop-color="#ebb648"/>
+    </linearGradient>
+    <linearGradient id="leafSage" x1="23" y1="11" x2="39" y2="27" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#96cfa4"/>
+      <stop offset="100%" stop-color="#58976d"/>
+    </linearGradient>
+  </defs>
+  <rect x="2.5" y="2.5" width="43" height="43" rx="12.5" fill="url(#bg)" stroke="#d8caa9" stroke-width="1.4"/>
+  <ellipse cx="24" cy="36.2" rx="13.5" ry="4.2" fill="none" stroke="#6ca0c2" stroke-opacity="0.34" stroke-width="1.5"/>
+  <ellipse cx="24" cy="36.2" rx="8.4" ry="2.6" fill="none" stroke="#6ca0c2" stroke-opacity="0.62" stroke-width="1.55"/>
+  <g stroke="#2c3e55" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M23.5 29.2C14.8 29.8 10.2 25.2 10.2 18.2C18.6 17.6 23.6 21.4 23.5 29.2Z" fill="url(#leafGold)"/>
+    <path d="M24.2 25.6C23.5 15.6 29.8 10.4 38.4 10.8C38.6 19.6 33.2 25.8 24.2 25.6Z" fill="url(#leafSage)"/>
+    <path d="M23.8 36.2Q23.3 24.2 32.8 16.4" fill="none"/>
+    <path d="M23.6 29.6Q20.2 24.6 15.6 22.0" fill="none" stroke-width="1.55"/>
+    <path d="M21.2 12.2L19.8 9.2M25.6 10.6L26.2 7.6" fill="none" stroke="#6ca0c2" stroke-width="1.55"/>
   </g>
 </svg>

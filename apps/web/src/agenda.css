@@ -152,13 +152,21 @@ progress::-moz-progress-bar {border-radius:10px;background:var(--leaf);}
 .agenda-rail header>:first-child {margin-right:auto;}
 .agenda-rail .plain-icon {width:28px;height:28px;}
 .agenda-rail .plain-icon svg {width:16px;}
+.mini-cal-title {display:grid;gap:1px;}
+.mini-cal-lunar {font-size:11px;color:var(--muted);font-weight:400;}
 .month-grid {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:center;justify-items:center;row-gap:3px;font-variant-numeric:tabular-nums;}
 .month-grid span {font-size:12px;color:var(--muted);padding:3px 0 6px;}
-.month-grid button {border-radius:50%;font-size:13px;position:relative;width:30px;height:30px;display:grid;place-items:center;}
+.month-grid button {border-radius:10px;font-size:12.5px;position:relative;width:36px;height:40px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px 0 4px;}
+.month-grid .mini-day-num {font-weight:inherit;line-height:1.1;}
+.month-grid .mini-day-lunar {font-style:normal;font-size:9.5px;line-height:1.1;color:var(--muted);max-width:100%;overflow:hidden;white-space:nowrap;}
+.month-grid .mini-day-lunar.is-festival {color:var(--warm,#c06a4b);font-weight:600;}
+.month-grid .mini-day-lunar.is-first {color:var(--accent);font-weight:600;}
+.month-grid button[aria-pressed=true] .mini-day-lunar {color:var(--accent);}
+.month-grid .outside .mini-day-lunar {color:var(--faint);}
 .month-grid button:hover:not([aria-pressed=true]) {background:var(--accent-soft);}
 .month-grid .outside {color:var(--faint);}
-.month-grid .planned::after {bottom:2px;width:3px;height:3px;}
-.month-grid .planned[aria-pressed=true]::after {background:var(--accent);bottom:3px;}
+.month-grid .planned::after {bottom:1px;width:3px;height:3px;}
+.month-grid .planned[aria-pressed=true]::after {background:var(--accent);bottom:1px;}
 .daily-project-item {padding:10px 0;font-size:13px;}
 .daily-project-item progress {grid-column:1/-1;}
 .agenda-projects .muted {font-size:13px;}

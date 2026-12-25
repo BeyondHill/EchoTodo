@@ -83,11 +83,11 @@ onUnmounted(() => {stopFocus?.();stopAccount?.();stopWorkspace?.();});
 <template>
   <div class="app-shell sketch-shell" :class="{'reduce-motion':store.state.settings.reduceMotion}">
     <aside class="desktop-nav">
-      <RouterLink to="/today" class="wordmark" title="回响 · 记下事情，逐件完成">
+      <RouterLink to="/today" class="wordmark" title="回响 · 凡有所行，皆有回响">
         <img src="./assets/sprout.svg" width="38" height="38" alt="">
         <span class="wordmark-copy">
           <strong>回响</strong>
-          <small>记下事情，逐件完成</small>
+          <small>凡有所行，皆有回响</small>
         </span>
       </RouterLink>
       <button class="sidebar-search" :disabled="!store.ready" aria-label="全局搜索" @click="searching=true"><UiIcon name="search"/>搜索<kbd>{{shortcut}}</kbd></button>
