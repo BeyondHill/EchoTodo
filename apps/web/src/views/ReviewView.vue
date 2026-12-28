@@ -2,6 +2,7 @@
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { dailyReview, shiftDay } from '../domain/planner.ts';
+import { scheduleTask } from '../domain/taskActions.ts';
 import { dailyHabitSummary } from '../domain/habits.ts';
 import { echoMilestones, monthlyEchoSummary, weeklyEchoTrend } from '../domain/echoes.ts';
 import type { EchoMilestone } from '../domain/echoes.ts';
@@ -47,6 +48,22 @@ const groups=computed(()=>[
 const projects=computed(()=>new Map(store.state.projects.map(p=>[p.id,p.title])));
 const editing=shallowRef<Task>();
 const adding=ref(false);
+async function deferPendingToTomorrow(items:Task[]) {
+  if(store.saving || !items.length)return;
+  const ids=new Set(items.map(t=>t.id));
+  try {
+    await store.mutate(state=>{
+      let nextState=state;
+      for(const id of ids) {
+        const cur=nextState.tasks.find(t=>t.id===id);
+        if(!cur || cur.status==='done')continue;
+        nextState=scheduleTask(nextState,id,next.value);
+      }
+      return nextState;
+    });
+    store.notice=`已顺延到 ${next.value.slice(5)}`;
+  } catch { /* store retains visible error */ }
+}
 function close() {editing.value=undefined;adding.value=false;}
 function selectTrendDay(targetDay:string) {selected.value=targetDay===focus.today?'':targetDay;}
 function openMilestone(item:EchoMilestone) {
@@ -185,21 +202,25 @@ function exportMilestoneCard(item:EchoMilestone) {
         <p class="muted">按实际完成日期统计。待办和次日计划随当前安排更新，点击任务可编辑。</p>
         <section v-for="(group,i) in groups" :key="group.name" class="review-group">
           <header><h2>{{group.name}} <small>{{group.items.length}}</small></h2>
+            <button v-if="i===1 && group.items.length" type="button" class="text-button" :disabled="store.saving" @click="deferPendingToTomorrow(group.items)">↪ 全部顺延到 {{next.slice(5)}}</button>
             <button v-if="i===2" class="text-button" @click="adding=true">＋ 安排到 {{next.slice(5)}}</button>
           </header>
-          <button v-for="task in group.items" :key="task.id" class="review-row" @click="editing=task">
-            <span :class="{'review-check':!i}" aria-hidden="true">{{!i?'✓':'○'}}</span>
-            <span>{{task.title}}<small v-if="i && task.nextStep">{{task.nextStep}}</small></span>
-            <small>{{projects.get(task.projectId || '') || '个人待办'}} ›</small>
-          </button>
+          <div v-for="task in group.items" :key="task.id" class="review-row-wrap">
+            <button type="button" class="review-row" @click="editing=task">
+              <span :class="{'review-check':!i}" aria-hidden="true">{{!i?'✓':'○'}}</span>
+              <span>{{task.title}}<small v-if="i && task.nextStep">{{task.nextStep}}</small></span>
+              <small>{{projects.get(task.projectId || '') || '个人待办'}} ›</small>
+            </button>
+            <button v-if="i===1 && task.status!=='done'" type="button" class="review-defer-one" :disabled="store.saving" @click="deferPendingToTomorrow([task])">顺延次日 →</button>
+          </div>
           <p v-if="!group.items.length" class="muted">{{group.empty}}</p>
         </section>
       </div>
-      <aside class="review-note">
-        <label class="field"><span>留给明天的一句话</span>
-          <textarea v-model="note" rows="5" maxlength="2000" placeholder="今天有什么收获？明天从哪里开始？" :disabled="unavailable" @input="saveNote"></textarea>
+      <aside class="review-note stationery-card">
+        <label class="field"><span>✦ 留给明天的一句话</span>
+          <textarea v-model="note" rows="5" maxlength="2000" placeholder="今天有什么收获？明天想从哪件小事开始？&#10;写下后，明天会在「今天」顶图化作昨日回响…" :disabled="unavailable" @input="saveNote"></textarea>
         </label>
-        <small role="status">{{message || (account.user?'自动同步到当前云端账号':'自动保存到此浏览器')}}</small>
+        <small role="status">{{message || (note.trim()?'✦ 已保存 · 次日化作昨日回响':(account.user?'直接书写 · 自动同步云端':'直接书写 · 自动保存到本机'))}}</small>
       </aside>
     </div>
 
@@ -317,6 +338,14 @@ function exportMilestoneCard(item:EchoMilestone) {
 </template>
 
 <style scoped>
+.review-page{max-width:1040px;margin-inline:auto}
+.review-row-wrap{display:flex;align-items:center;gap:8px}
+.review-row-wrap .review-row{flex:1;min-width:0}
+.review-defer-one{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--accent);border-radius:999px;padding:2px 9px;font-size:11.5px;cursor:pointer}
+.review-defer-one:hover:not(:disabled){background:var(--accent-soft);border-color:var(--accent)}
+.stationery-card{background:color-mix(in srgb,var(--butter,#ffe59e) 12%,var(--surface));border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.stationery-card textarea{background:repeating-linear-gradient(transparent,transparent 27px,color-mix(in srgb,var(--line) 68%,transparent) 27px 28px);line-height:28px;border:none;padding:2px 4px;box-shadow:none;resize:vertical}
+.stationery-card textarea:focus{outline:none}
 .echo-panel{margin-top:24px;padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:12px 16px 11px 15px;box-shadow:var(--shadow)}
 .echo-panel-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
 .echo-panel-head h2{margin:4px 0 0;font-family:var(--font-journal);font-size:20px}

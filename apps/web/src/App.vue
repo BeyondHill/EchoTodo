@@ -97,7 +97,12 @@ onUnmounted(() => {stopFocus?.();stopAccount?.();stopWorkspace?.();});
           <UiIcon :name="item.icon"/>{{item.label}}
           <span v-if="item.path==='/inbox' && inbox" class="nav-count">{{inbox}}</span>
           <span v-if="item.path==='/habits' && unlockedRewards" class="nav-count">{{unlockedRewards}}</span>
-          <span v-if="item.path==='/focus' && focus.state.session?.status==='running'" class="nav-count">{{focus.timeLabel}}</span>
+          <span v-if="item.path==='/focus' && focus.state.session && focus.state.session.status!=='completed'" class="nav-focus-pill" :class="{'is-paused':focus.state.session.status==='paused'}">
+            <span>{{focus.timeLabel}}</span>
+            <button type="button" class="nav-focus-toggle" :aria-label="focus.state.session.status==='running'?'暂停专注':'继续专注'" :title="focus.state.session.status==='running'?'暂停':'继续'" @click.prevent.stop="focus.state.session.status==='running'?focus.pause():focus.resume()">
+              {{focus.state.session.status==='running'?'⏸':'▶'}}
+            </button>
+          </span>
         </RouterLink>
       </nav>
       <nav aria-label="项目与协作导航">
@@ -178,3 +183,9 @@ onUnmounted(() => {stopFocus?.();stopAccount?.();stopWorkspace?.();});
     <TaskForm v-if="editing" :task="editing" :projects="store.state.projects" @close="editing=undefined" @saved="editing=undefined"/>
   </div>
 </template>
+<style scoped>
+.nav-focus-pill{margin-left:auto;display:inline-flex;align-items:center;gap:4px;padding:1px 4px 1px 8px;border-radius:999px;background:color-mix(in srgb,var(--accent) 16%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 36%,var(--line));color:var(--accent);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
+.nav-focus-pill.is-paused{opacity:.78}
+.nav-focus-toggle{border:none;background:none;color:inherit;cursor:pointer;padding:1px 3px;border-radius:99px;font-size:10px;line-height:1}
+.nav-focus-toggle:hover{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+</style>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { projectColorHex } from '../domain/projects.ts';
 import { localTime } from '../domain/planner.ts';
 import { ref, shallowRef } from 'vue';
 import { swipeDirection } from '../domain/navigation.ts';
@@ -9,7 +10,7 @@ import type { TaskQuadrant } from '../domain/views.ts';
 import { stageProgress } from '../domain/tasks.ts';
 import { categoryLabels } from '../domain/activity.ts';
 import { isDateRange } from '../domain/taskSchedule.ts';
-const props=defineProps<{tasks:Task[]; state:Workspace; saving:boolean; today:string; tomorrow:string;daily?:boolean;draggable?:boolean;draggingId?:string|null;quadrant?:TaskQuadrant}>();
+const props=defineProps<{tasks:Task[]; state:Workspace; saving:boolean; today:string; tomorrow:string;daily?:boolean;inbox?:boolean;draggable?:boolean;draggingId?:string|null;quadrant?:TaskQuadrant}>();
 const emit=defineEmits<{edit:[task:Task];toggle:[task:Task];child:[task:Task];schedule:[task:Task,offset:0|1];activity:[task:Task];priority:[task:Task];dragstart:[task:Task];dragend:[];move:[task:Task,quadrant:TaskQuadrant]}>();
 const active=shallowRef<Task>();
 const position=ref({x:0,y:0});
@@ -81,7 +82,7 @@ function startDrag(event:DragEvent,task:Task) {
             <span v-if="task.status==='doing' && (!daily || (task.scheduledOn || task.dueOn || '') < today)" class="info-doing">进行中</span>
             <span v-if="task.kind==='stage'">总任务</span>
             <span v-if="task.parentId">{{state.tasks.find(t=>t.id===task.parentId)?.title}}</span>
-            <span v-if="task.projectId">{{state.projects.find(p=>p.id===task.projectId)?.title}}</span>
+            <span v-if="task.projectId && state.projects.find(p=>p.id===task.projectId)" class="info-project" :style="{'--proj-dot':projectColorHex(state.projects.find(p=>p.id===task.projectId)?.color)}"><i aria-hidden="true"></i>{{state.projects.find(p=>p.id===task.projectId)?.title}}</span>
             <span v-if="!daily || task.category!=='work'">{{categoryLabels[task.category || 'work']}}</span>
             <span v-if="isDateRange(task)" :class="{'info-alert':task.status!=='done' && task.dueOn!<today}">{{task.startOn?.slice(5)}} 至 {{task.dueOn?.slice(5)}}</span>
             <span v-else-if="task.scheduledOn && (!daily || task.scheduledOn!==today)">{{task.scheduledOn===today?'今天':task.scheduledOn===tomorrow?'明天':task.scheduledOn}}</span>
@@ -96,15 +97,19 @@ function startDrag(event:DragEvent,task:Task) {
           </span>
         </button>
         <div class="line-actions">
+          <template v-if="inbox && !draggable && task.status!=='done' && !hasChildren(task)">
+            <button type="button" class="inbox-quick-pill is-today" :disabled="saving" @click="$emit('schedule',task,0)">今天</button>
+            <button type="button" class="inbox-quick-pill" :disabled="saving" @click="$emit('schedule',task,1)">明天</button>
+          </template>
           <template v-if="!draggable && task.status!=='done' && !hasChildren(task)">
-            <button type="button" class="line-start" :disabled="saving" @click="$emit('activity',task)">{{task.status==='doing'?'回到待办':'开始'}}</button>
+            <button type="button" class="line-start" :class="{'is-active':task.status==='doing'}" :disabled="saving" @click="$emit('activity',task)">{{task.status==='doing'?'回到待办':'开始'}}</button>
             <RouterLink class="plain-icon line-focus" :to="{path:'/focus',query:{task:task.id}}" :aria-label="'专注：'+task.title" title="专注"><UiIcon name="focus"/></RouterLink>
           </template>
           <button v-if="daily && task.status!=='done'" class="plain-icon line-star" :disabled="saving" :aria-pressed="task.important"
             :aria-label="'标记重要：'+task.title" :title="task.important?'取消重要':'标记重要'" @click="$emit('priority',task)">
             <UiIcon name="star"/>
           </button>
-          <button class="plain-icon" aria-haspopup="dialog" :aria-label="'更多操作：'+task.title" :disabled="saving" @click="showMenu(task,$event)"><UiIcon name="more"/></button>
+          <button class="plain-icon line-more" aria-haspopup="dialog" :aria-label="'更多操作：'+task.title" :disabled="saving" @click="showMenu(task,$event)"><UiIcon name="more"/></button>
         </div>
       </article>
     </div>
@@ -114,3 +119,18 @@ function startDrag(event:DragEvent,task:Task) {
       @child="t=>$emit('child',t)" @move="(t,q)=>$emit('move',t,q)"/>
   </div>
 </template>
+<style scoped>
+.info-project{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--proj-dot,var(--accent)) 14%,transparent);border:1px solid color-mix(in srgb,var(--proj-dot,var(--accent)) 28%,transparent);color:var(--proj-dot,var(--accent));font-weight:600}
+.info-project i{width:6px;height:6px;border-radius:50%;background:var(--proj-dot,var(--accent));display:inline-block}
+.inbox-quick-pill{padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:var(--page);color:var(--ink);font-size:11.5px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s}
+.inbox-quick-pill.is-today{background:color-mix(in srgb,var(--accent) 14%,var(--surface));border-color:color-mix(in srgb,var(--accent) 36%,var(--line));color:var(--accent)}
+.inbox-quick-pill:hover:not(:disabled){border-color:var(--accent)}
+.todo-line{border-radius:12px;transition:background-color .15s ease}
+.check-hit input[type="checkbox"]{transition:transform .16s cubic-bezier(.34,1.56,.64,1)}
+.check-hit input[type="checkbox"]:checked{transform:scale(1.08)}
+@media (hover: hover) and (pointer: fine){
+  .todo-line:hover{background:color-mix(in srgb,var(--accent) 5%,transparent)}
+  .todo-line .line-actions > :not(.is-active):not([aria-pressed="true"]){opacity:0;transition:opacity .15s ease}
+  .todo-line:hover .line-actions > *,.todo-line:focus-within .line-actions > *{opacity:1}
+}
+</style>

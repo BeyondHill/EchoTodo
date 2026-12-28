@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'journal_theme.dart';
@@ -5,6 +6,7 @@ import 'journal_widgets.dart';
 import 'note_dialog.dart';
 import '../domain/models.dart';
 import '../domain/focus.dart';
+import '../domain/workspace_rules.dart';
 import '../state/workspace_controller.dart';
 
 class FocusPage extends StatefulWidget {
@@ -189,6 +191,27 @@ class _FocusPageState extends State<FocusPage> {
                 1.0,
               )
             : 0.0;
+        final linkedCompletedTask =
+            session != null &&
+                session.status == 'completed' &&
+                session.mode == 'focus' &&
+                session.taskId != null
+            ? widget.controller.state.task(session.taskId!)
+            : null;
+        final dialAccent = mode == 'break'
+            ? context.palette.secondary
+            : context.palette.primary;
+        final countupAngle =
+            session != null && active && mode == 'countup'
+            ? ((display % 60000) / 60000.0)
+            : progress;
+        final presets = mode == 'break'
+            ? const [5, 10, 15]
+            : const [15, 25, 45, 60];
+        final currentPresetMinutes = mode == 'break'
+            ? state.breakMinutes
+            : state.focusMinutes;
+
         final paper = Paper(
           padding: const EdgeInsets.all(24),
           child: Column(
@@ -203,20 +226,79 @@ class _FocusPageState extends State<FocusPage> {
                 enabled: !busy && !active,
                 onChanged: (value) => setState(() => _mode = value),
               ),
-              const SizedBox(height: 25),
-              if (!active && mode != 'break')
-                JournalSelect<String>(
-                  key: ValueKey('focus-task-${selected?.id ?? "free"}'),
-                  label: '这轮准备做什么',
-                  value: selected?.id ?? '',
-                  options: [
-                    const JournalOption('', '不关联任务 · 独立专注'),
-                    for (final task in tasks)
-                      JournalOption(task.id, task.title),
+              if (!active && mode != 'countup') ...[
+                const SizedBox(height: 14),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final mins in presets)
+                      Material(
+                        key: Key('focus-preset-$mins'),
+                        color: currentPresetMinutes == mins
+                            ? dialAccent.withValues(alpha: .16)
+                            : context.palette.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(999),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: busy
+                              ? null
+                              : () => unawaited(
+                                  mode == 'break'
+                                      ? focus.settings(state.focusMinutes, mins)
+                                      : focus.settings(mins, state.breakMinutes),
+                                ),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: currentPresetMinutes == mins
+                                    ? dialAccent.withValues(alpha: .5)
+                                    : context.palette.outlineVariant
+                                          .withValues(alpha: .7),
+                              ),
+                            ),
+                            child: Text(
+                              '$mins分',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: currentPresetMinutes == mins
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                color: currentPresetMinutes == mins
+                                    ? dialAccent
+                                    : context.muted,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
-                  onChanged: busy
-                      ? null
-                      : (id) => setState(() => _taskId = id == '' ? null : id),
+                ),
+              ],
+              const SizedBox(height: 20),
+              if (!active && mode != 'break')
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 380),
+                  child: JournalSelect<String>(
+                    key: ValueKey('focus-task-${selected?.id ?? "free"}'),
+                    label: '这轮准备做什么',
+                    value: selected?.id ?? '',
+                    options: [
+                      const JournalOption('', '不关联任务 · 独立专注'),
+                      for (final task in tasks)
+                        JournalOption(task.id, task.title),
+                    ],
+                    onChanged: busy
+                        ? null
+                        : (id) =>
+                              setState(() => _taskId = id == '' ? null : id),
+                  ),
                 )
               else
                 Column(
@@ -228,40 +310,56 @@ class _FocusPageState extends State<FocusPage> {
                     const SizedBox(height: 8),
                     Text(
                       mode == 'break' ? '喝口水，活动一下' : session?.title ?? '独立专注',
-                      style: const TextStyle(fontSize: 16),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ],
                 ),
-              const SizedBox(height: 25),
+              const SizedBox(height: 22),
               LayoutBuilder(
                 builder: (context, box) => SizedBox(
-                  width: math.min(258, box.maxWidth),
-                  height: math.min(258, box.maxWidth),
+                  width: math.min(276, box.maxWidth),
+                  height: math.min(276, box.maxWidth),
                   child: CustomPaint(
                     painter: _DialPainter(
-                      progress,
-                      mode == 'break'
-                          ? context.palette.secondary
-                          : context.palette.primary,
-                      context.palette.surfaceContainerHighest,
+                      progress: mode == 'countup' ? 0.0 : progress,
+                      markerProgress: countupAngle,
+                      showMarker: active || progress > 0,
+                      accent: dialAccent,
+                      track: dialAccent.withValues(alpha: .16),
+                      tickColor: context.muted.withValues(alpha: .38),
+                      surfaceColor: context.palette.surface,
                     ),
                     child: Center(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          SizedBox(
+                            width: 52,
+                            height: 42,
+                            child: CustomPaint(
+                              painter: _FocusDoodlePainter(
+                                isBreak: mode == 'break',
+                                ink: context.palette.onSurface,
+                                accent: dialAccent,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
                           Text(
                             _duration(display),
                             key: const Key('focus-time'),
-                            style: TextStyle(
-                              fontSize: 52,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                              fontWeight: FontWeight.w500,
+                            style: const TextStyle(
+                              fontSize: 50,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                              fontWeight: FontWeight.w600,
                               letterSpacing: -2,
+                              height: 1.1,
                             ),
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 6),
                           Text(
                             session?.status == 'paused'
                                 ? '已暂停'
@@ -272,8 +370,9 @@ class _FocusPageState extends State<FocusPage> {
                                 ? '只做眼前这一件事'
                                 : '准备好了，就开始吧。',
                             style: TextStyle(
-                              fontSize: 12,
-                              color: context.muted,
+                              fontSize: 12.5,
+                              fontWeight: active ? FontWeight.w600 : null,
+                              color: active ? dialAccent : context.muted,
                             ),
                           ),
                         ],
@@ -282,19 +381,20 @@ class _FocusPageState extends State<FocusPage> {
                   ),
                 ),
               ),
-              const SizedBox(height: 25),
+              const SizedBox(height: 22),
               Wrap(
                 alignment: WrapAlignment.center,
                 spacing: 12,
                 runSpacing: 12,
                 children: [
                   if (!active)
-                    FilledButton(
+                    FilledButton.icon(
                       key: const Key('focus-start'),
                       onPressed: busy
                           ? null
                           : () => focus.start(mode, task: selected),
-                      child: Text(
+                      icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                      label: Text(
                         mode == 'break'
                             ? '开始休息'
                             : mode == 'countup'
@@ -303,14 +403,20 @@ class _FocusPageState extends State<FocusPage> {
                       ),
                     ),
                   if (active) ...[
-                    FilledButton(
+                    FilledButton.icon(
                       key: const Key('focus-pause'),
                       onPressed: busy
                           ? null
                           : () => session!.status == 'running'
                                 ? focus.pause()
                                 : focus.resume(),
-                      child: Text(session!.status == 'running' ? '暂停' : '继续'),
+                      icon: Icon(
+                        session!.status == 'running'
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        size: 18,
+                      ),
+                      label: Text(session.status == 'running' ? '暂停' : '继续'),
                     ),
                     OutlinedButton(
                       key: const Key('focus-stop'),
@@ -320,7 +426,84 @@ class _FocusPageState extends State<FocusPage> {
                   ],
                 ],
               ),
-              const SizedBox(height: 20),
+              if (!active &&
+                  session != null &&
+                  session.status == 'completed' &&
+                  session.mode == 'focus') ...[
+                const SizedBox(height: 16),
+                Container(
+                  key: const Key('focus-completed-card'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 11,
+                  ),
+                  decoration: BoxDecoration(
+                    color: context.palette.secondaryContainer.withValues(
+                      alpha: .55,
+                    ),
+                    borderRadius: Journal.corners,
+                    border: Border.all(
+                      color: context.palette.secondary.withValues(alpha: .32),
+                    ),
+                  ),
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      Text(
+                        '✦ 本轮专注已完成',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: context.palette.onSecondaryContainer,
+                        ),
+                      ),
+                      if (linkedCompletedTask != null &&
+                          linkedCompletedTask.status != 'done')
+                        FilledButton.tonalIcon(
+                          key: const Key('focus-complete-linked-task'),
+                          onPressed: busy || widget.controller.saving
+                              ? null
+                              : () => unawaited(
+                                  widget.controller.mutate(
+                                    (s) => WorkspaceRules.complete(
+                                      s,
+                                      linkedCompletedTask.id,
+                                      true,
+                                      DateTime.now(),
+                                    ),
+                                  ),
+                                ),
+                          style: FilledButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          icon: const Icon(Icons.check_rounded, size: 15),
+                          label: Text(
+                            '顺手完成「${linkedCompletedTask.title}」',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      OutlinedButton.icon(
+                        key: const Key('focus-start-break-after'),
+                        onPressed: busy
+                            ? null
+                            : () {
+                                setState(() => _mode = 'break');
+                                unawaited(focus.start('break'));
+                              },
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        icon: const Icon(Icons.coffee_outlined, size: 15),
+                        label: Text('休息 ${state.breakMinutes} 分钟'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 18),
               Text(
                 '切换页面继续计时，重启可恢复。退出应用后没有系统提醒。',
                 style: TextStyle(fontSize: 12, color: context.muted),
@@ -522,71 +705,94 @@ class _FocusPageState extends State<FocusPage> {
                 widget.sideInset,
                 20,
               ),
-              sliver: SliverList.list(
-                children: [
-                  if (focus.error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 20),
-                      child: Paper(
-                        color: context.palette.errorContainer,
-                        border: context.palette.error.withValues(alpha: .25),
-                        shadow: false,
-                        child: Wrap(
-                          spacing: 12,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(focus.error!),
-                            TextButton(
-                              onPressed: focus.loading || focus.saving
-                                  ? null
-                                  : focus.retry,
-                              child: Text(focus.ready ? '重试保存' : '重试读取'),
+              sliver: SliverToBoxAdapter(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1040),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (focus.error != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 20),
+                            child: Paper(
+                              color: context.palette.errorContainer,
+                              border: context.palette.error.withValues(
+                                alpha: .25,
+                              ),
+                              shadow: false,
+                              child: Wrap(
+                                spacing: 12,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(focus.error!),
+                                  TextButton(
+                                    onPressed: focus.loading || focus.saving
+                                        ? null
+                                        : focus.retry,
+                                    child: Text(focus.ready ? '重试保存' : '重试读取'),
+                                  ),
+                                ],
+                              ),
                             ),
+                          ),
+                        if (!focus.ready)
+                          const Text('专注数据暂时无法读取，原记录未覆盖。')
+                        else ...[
+                          LayoutBuilder(
+                            builder: (context, box) => box.maxWidth > 780
+                                ? Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(child: paper),
+                                      const SizedBox(width: 24),
+                                      SizedBox(width: 292, child: side),
+                                    ],
+                                  )
+                                : Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      paper,
+                                      const SizedBox(height: 22),
+                                      side,
+                                    ],
+                                  ),
+                          ),
+                          const SizedBox(height: 30),
+                          SectionHeading('今日记录', note: localDay(focus.now())),
+                          const SizedBox(height: 18),
+                          if (records.isEmpty)
+                            Text(
+                              '还没有完成的专注轮次，先从一件小事开始。',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: context.muted,
+                              ),
+                            ),
+                          for (final record in records.reversed)
+                            _recordRow(record),
+                          if (previous.isNotEmpty) ...[
+                            const SizedBox(height: 22),
+                            const SectionHeading('此前记录', note: '最近 30 条'),
+                            const SizedBox(height: 18),
+                            for (final record in previous)
+                              _recordRow(record, showDate: true),
                           ],
-                        ),
-                      ),
-                    ),
-                  if (!focus.ready)
-                    const Text('专注数据暂时无法读取，原记录未覆盖。')
-                  else ...[
-                    LayoutBuilder(
-                      builder: (context, box) => box.maxWidth > 800
-                          ? Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(child: paper),
-                                const SizedBox(width: 28),
-                                SizedBox(width: 285, child: side),
-                              ],
-                            )
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [paper, const SizedBox(height: 22), side],
+                          const SizedBox(height: 20),
+                          Text(
+                            '计时不代表持续投入，也不会自动勾选任务。正计时暂停期间不累计时长。',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: context.muted,
                             ),
+                          ),
+                        ],
+                      ],
                     ),
-                    const SizedBox(height: 30),
-                    SectionHeading('今日记录', note: localDay(focus.now())),
-                    const SizedBox(height: 18),
-                    if (records.isEmpty)
-                      Text(
-                        '还没有完成的专注轮次，先从一件小事开始。',
-                        style: TextStyle(fontSize: 12, color: context.muted),
-                      ),
-                    for (final record in records.reversed) _recordRow(record),
-                    if (previous.isNotEmpty) ...[
-                      const SizedBox(height: 22),
-                      const SectionHeading('此前记录', note: '最近 30 条'),
-                      const SizedBox(height: 18),
-                      for (final record in previous)
-                        _recordRow(record, showDate: true),
-                    ],
-                    const SizedBox(height: 20),
-                    Text(
-                      '计时不代表持续投入，也不会自动勾选任务。正计时暂停期间不累计时长。',
-                      style: TextStyle(fontSize: 12, color: context.muted),
-                    ),
-                  ],
-                ],
+                  ),
+                ),
               ),
             ),
             const SliverFillRemaining(
@@ -649,22 +855,240 @@ class _FocusPageState extends State<FocusPage> {
 
 class _DialPainter extends CustomPainter {
   final double progress;
-  final Color accent, track;
-  const _DialPainter(this.progress, this.accent, this.track);
+  final double markerProgress;
+  final bool showMarker;
+  final Color accent;
+  final Color track;
+  final Color tickColor;
+  final Color surfaceColor;
+
+  const _DialPainter({
+    required this.progress,
+    required this.markerProgress,
+    required this.showMarker,
+    required this.accent,
+    required this.track,
+    required this.tickColor,
+    required this.surfaceColor,
+  });
+
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Rect.fromLTWH(4, 4, size.width - 8, size.height - 8);
-    final paint = Paint()
+    final center = Offset(size.width / 2, size.height / 2);
+    final outerRadius = math.min(size.width, size.height) / 2 - 4;
+    final ringRadius = outerRadius - 9;
+
+    // Hand-drawn organic outer pencil rings
+    final pencil = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 7
+      ..strokeWidth = 1.3
+      ..strokeCap = StrokeCap.round
+      ..color = accent.withValues(alpha: .42);
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: center + const Offset(0.8, -0.6),
+        width: outerRadius * 2,
+        height: outerRadius * 1.985,
+      ),
+      pencil,
+    );
+    pencil.color = accent.withValues(alpha: .22);
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: outerRadius + 1.8),
+      -math.pi * 0.78,
+      math.pi * 0.55,
+      false,
+      pencil,
+    );
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: outerRadius + 1.5),
+      math.pi * 0.18,
+      math.pi * 0.52,
+      false,
+      pencil,
+    );
+
+    // Main track & progress arc
+    final ringRect = Rect.fromCircle(center: center, radius: ringRadius);
+    final trackPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 6.2
       ..strokeCap = StrokeCap.round
       ..color = track;
-    canvas.drawOval(rect, paint);
-    paint.color = accent;
-    canvas.drawArc(rect, -math.pi / 2, math.pi * 2 * progress, false, paint);
+    canvas.drawOval(ringRect, trackPaint);
+
+    if (progress > 0) {
+      final activePaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6.2
+        ..strokeCap = StrokeCap.round
+        ..color = accent;
+      canvas.drawArc(
+        ringRect,
+        -math.pi / 2,
+        math.pi * 2 * progress,
+        false,
+        activePaint,
+      );
+    }
+
+    // 60 dial ticks inside the ring
+    final tickInnerMajor = ringRadius - 18;
+    final tickInnerMinor = ringRadius - 14;
+    final tickOuter = ringRadius - 10;
+    for (var i = 0; i < 60; i++) {
+      final angle = -math.pi / 2 + (i * math.pi * 2 / 60);
+      final isMajor = i % 5 == 0;
+      final p1 = Offset(
+        center.dx + math.cos(angle) * (isMajor ? tickInnerMajor : tickInnerMinor),
+        center.dy + math.sin(angle) * (isMajor ? tickInnerMajor : tickInnerMinor),
+      );
+      final p2 = Offset(
+        center.dx + math.cos(angle) * tickOuter,
+        center.dy + math.sin(angle) * tickOuter,
+      );
+      final tp = Paint()
+        ..strokeWidth = isMajor ? 1.5 : 1.0
+        ..strokeCap = StrokeCap.round
+        ..color = isMajor ? accent.withValues(alpha: .58) : tickColor;
+      canvas.drawLine(p1, p2, tp);
+    }
+
+    // Leading marker bead
+    if (showMarker) {
+      final markerAngle = -math.pi / 2 + math.pi * 2 * markerProgress;
+      final pos = Offset(
+        center.dx + math.cos(markerAngle) * ringRadius,
+        center.dy + math.sin(markerAngle) * ringRadius,
+      );
+      canvas.drawCircle(pos, 5.5, Paint()..color = accent);
+      canvas.drawCircle(
+        pos,
+        5.5,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = surfaceColor,
+      );
+    }
   }
 
   @override
   bool shouldRepaint(_DialPainter old) =>
-      progress != old.progress || accent != old.accent || track != old.track;
+      progress != old.progress ||
+      markerProgress != old.markerProgress ||
+      showMarker != old.showMarker ||
+      accent != old.accent ||
+      track != old.track;
+}
+
+class _FocusDoodlePainter extends CustomPainter {
+  final bool isBreak;
+  final Color ink;
+  final Color accent;
+  const _FocusDoodlePainter({
+    required this.isBreak,
+    required this.ink,
+    required this.accent,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = ink.withValues(alpha: .82);
+
+    if (isBreak) {
+      // Warm hand-drawn teacup + steam wisps
+      final cupRect = RRect.fromRectAndCorners(
+        Rect.fromCenter(center: Offset(cx - 2, 26), width: 24, height: 17),
+        bottomLeft: const Radius.circular(9),
+        bottomRight: const Radius.circular(9),
+        topLeft: const Radius.circular(3),
+        topRight: const Radius.circular(3),
+      );
+      canvas.drawRRect(
+        cupRect,
+        Paint()..color = const Color(0xFFFFDF9A).withValues(alpha: .72),
+      );
+      canvas.drawRRect(cupRect, line);
+      canvas.drawArc(
+        Rect.fromCenter(center: Offset(cx + 11, 25), width: 9, height: 9),
+        -math.pi / 2,
+        math.pi,
+        false,
+        line,
+      );
+      final steam = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..strokeCap = StrokeCap.round
+        ..color = accent.withValues(alpha: .75);
+      for (final dx in [-6.0, 0.0, 5.5]) {
+        final path = Path()
+          ..moveTo(cx - 2 + dx, 14)
+          ..quadraticBezierTo(cx - 4 + dx, 10, cx - 1 + dx, 6);
+        canvas.drawPath(path, steam);
+      }
+    } else {
+      // Warm hand-drawn tomato + leafy calyx
+      final bodyRect = Rect.fromCenter(
+        center: Offset(cx, 25),
+        width: 28,
+        height: 23,
+      );
+      canvas.drawOval(
+        bodyRect,
+        Paint()..color = const Color(0xFFED8D74).withValues(alpha: .88),
+      );
+      canvas.drawArc(
+        bodyRect.deflate(2.5),
+        math.pi * 0.12,
+        math.pi * 0.72,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..strokeCap = StrokeCap.round
+          ..color = const Color(0xFFCE543D).withValues(alpha: .35),
+      );
+      canvas.drawOval(bodyRect, line);
+      // Highlight
+      canvas.drawArc(
+        bodyRect.deflate(4.5),
+        math.pi * 1.12,
+        math.pi * 0.25,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..strokeCap = StrokeCap.round
+          ..color = const Color(0xFFFFF6D9),
+      );
+      // Calyx leaves
+      final leaf = Path()
+        ..moveTo(cx, 14)
+        ..lineTo(cx - 7, 11)
+        ..moveTo(cx, 14)
+        ..lineTo(cx + 7, 11)
+        ..moveTo(cx, 14)
+        ..lineTo(cx + 1.5, 8);
+      canvas.drawPath(
+        leaf,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.7
+          ..strokeCap = StrokeCap.round
+          ..color = const Color(0xFF4E7E5D),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FocusDoodlePainter old) =>
+      isBreak != old.isBreak || ink != old.ink || accent != old.accent;
 }

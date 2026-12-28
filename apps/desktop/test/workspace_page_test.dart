@@ -765,4 +765,62 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('快速输入口令识别、逾期一键顺延与番茄钟侧栏实时胶囊可用', (tester) async {
+    final now = DateTime.now();
+    final today = localDay(now);
+    final yesterday = localDay(DateTime(now.year, now.month, now.day - 1));
+    final tomorrow = localDay(DateTime(now.year, now.month, now.day + 1));
+
+    await tester.runAsync(
+      () => controller.mutate(
+        (s) => WorkspaceRules.upsertTask(
+          s,
+          TodoTask(id: 'ov-1', title: '昨日遗留事项', scheduledOn: yesterday),
+          now,
+        ),
+      ),
+    );
+    await mount(tester);
+    await tester.pumpAndSettle();
+
+    // Overdue batch reschedule to today
+    expect(find.byKey(const Key('overdue-move-all-today')), findsOneWidget);
+    await tester.runAsync(
+      () => tester.tap(find.byKey(const Key('overdue-move-all-today'))),
+    );
+    await settleSave(tester);
+    expect(controller.state.task('ov-1')!.scheduledOn, today);
+
+    // Quick-capture shorthand: "明天 买手帐贴纸 !" -> scheduled tomorrow + important
+    await tester.enterText(
+      find.byKey(const Key('quick-title')),
+      '明天 买手帐贴纸 !',
+    );
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => tester.tap(find.byKey(const Key('quick-add'))));
+    await settleSave(tester);
+    final created = controller.state.tasks.firstWhere(
+      (t) => t.title == '买手帐贴纸',
+    );
+    expect(created.scheduledOn, tomorrow);
+    expect(created.important, isTrue);
+
+    // Focus preset & live sidebar countdown capsule
+    await tester.tap(find.byKey(const Key('nav-focus')));
+    await tester.pumpAndSettle();
+    await tester.runAsync(
+      () => tester.tap(find.byKey(const Key('focus-preset-45'))),
+    );
+    await settleSave(tester);
+    expect(controller.focus.state.focusMinutes, 45);
+    await tester.runAsync(
+      () => tester.tap(find.byKey(const Key('focus-start'))),
+    );
+    await settleSave(tester);
+    expect(find.byKey(const Key('nav-focus-live-pill')), findsOneWidget);
+
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

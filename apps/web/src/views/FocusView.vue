@@ -5,6 +5,7 @@ import { Button, Dialog, InputNumber, RadioGroup } from 'tdesign-vue-next';
 import { useWorkspace } from '../state/useWorkspace.ts';
 import { usePomodoro } from '../state/usePomodoro.ts';
 import type { FocusMode } from '../domain/pomodoro.ts';
+import { setTaskCompletion } from '../domain/tasks.ts';
 import { categoryLabels } from '../domain/activity.ts';
 import { activeFocusSelection } from '../domain/pomodoro.ts';
 import SelectField from '../components/SelectField.vue';
@@ -71,6 +72,36 @@ async function start() {
 const recordsOnStop=computed(()=>session.value?.mode==='countup' || session.value?.taskCategory==='entertainment');
 async function finish() {await run(()=>recordsOnStop.value?focus.stop():focus.reset());if(!focus.error)ending.value=false;}
 function changeMode(value:unknown) {if(active.value || (value!=='focus' && value!=='break' && value!=='countup'))return;mode.value=value;}
+const presets=computed(()=>mode.value==='break'?[5,10,15]:[15,25,45,60]);
+const activePreset=computed(()=>mode.value==='break'?focus.state.settings.breakMinutes:focus.state.settings.focusMinutes);
+async function pickPreset(mins:number) {
+  if(disabled.value || active.value)return;
+  if(mode.value==='break') {
+    breakMinutes.value=mins;
+    await run(()=>focus.configure({focusMinutes:focus.state.settings.focusMinutes,breakMinutes:mins}));
+  } else {
+    focusMinutes.value=mins;
+    await run(()=>focus.configure({focusMinutes:mins,breakMinutes:focus.state.settings.breakMinutes}));
+  }
+}
+const completedLinkedTask=computed(()=>{
+  if(!session.value || session.value.status!=='completed' || session.value.mode!=='focus' || !session.value.taskId)return null;
+  const t=workspace.state.tasks.find(item=>item.id===session.value?.taskId);
+  return t && t.status!=='done' ? t : null;
+});
+async function completeLinkedAfterFocus() {
+  const t=completedLinkedTask.value;
+  if(!t || workspace.saving)return;
+  try {
+    await workspace.mutate(s=>setTaskCompletion(s,t.id,true,new Date().toISOString()));
+    workspace.notice=`已完成「${t.title}」`;
+  } catch { /* workspace retains visible error */ }
+}
+async function startBreakAfterFocus() {
+  if(disabled.value || active.value)return;
+  mode.value='break';
+  await run(()=>focus.start('break',null));
+}
 async function saveSettings() {await run(()=>focus.configure({focusMinutes:focusMinutes.value,breakMinutes:breakMinutes.value}));}
 function clockTime(value:number) {return new Date(value).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});}
 function durationLabel(value:number) {
@@ -90,6 +121,9 @@ function durationLabel(value:number) {
     <div class="focus-layout">
       <section class="focus-paper" aria-label="专注计时">
         <RadioGroup :value="mode" :options="[{label:'倒计时',value:'focus'},{label:'正计时',value:'countup'},{label:'短休息',value:'break'}]" theme="button" variant="default-filled" :disabled="disabled || active" @change="changeMode"/>
+        <div v-if="!active && mode!=='countup'" class="focus-preset-row" role="group" aria-label="快捷时长">
+          <button v-for="mins in presets" :key="mins" type="button" class="focus-preset-pill" :class="{active:activePreset===mins}" :disabled="disabled" @click="pickPreset(mins)">{{mins}} 分钟</button>
+        </div>
         <div class="focus-task-field">
           <SelectField v-if="!active && mode!=='break'" v-model="selectedTask" label="这轮准备做什么" :options="taskOptions" :disabled="disabled" filterable/>
           <div v-else class="focus-current-task">
@@ -150,6 +184,11 @@ function durationLabel(value:number) {
           <Button v-if="active" variant="outline" size="large" :disabled="disabled" @click="ending=true">结束这一轮</Button>
           <Button v-else-if="session" variant="outline" size="large" :disabled="disabled" @click="run(()=>focus.reset())">重置</Button>
         </div>
+        <div v-if="!active && session?.status==='completed' && session.mode==='focus'" class="focus-after-card" role="status">
+          <span class="focus-after-title">✦ 本轮专注已完成</span>
+          <button v-if="completedLinkedTask" type="button" class="button" :disabled="workspace.saving" @click="completeLinkedAfterFocus">✓ 顺手完成「{{completedLinkedTask.title}}」</button>
+          <button type="button" class="button secondary" :disabled="disabled" @click="startBreakAfterFocus">☕ 休息 {{focus.state.settings.breakMinutes}} 分钟</button>
+        </div>
         <p class="focus-save-note" :class="{'is-empty':!focus.notice && !localError}" :role="localError?'alert':focus.notice?'status':undefined">{{localError || focus.notice || ' '}}</p>
         <p class="focus-footnote">切换页面可继续计时，刷新后自动恢复。关闭网页或休眠可能错过提醒。</p>
       </section>
@@ -186,3 +225,11 @@ function durationLabel(value:number) {
     <BottomHorizonScene scene="focus" position="center 50%" :height="220"/>
   </div>
 </template>
+<style scoped>
+.focus-page .page-heading,.focus-page .focus-layout,.focus-page .focus-records{max-width:1040px;margin-inline:auto}
+.focus-preset-row{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:14px}
+.focus-preset-pill{padding:3px 11px;border-radius:999px;border:1px solid var(--line);background:var(--page);color:var(--muted);font-size:12px;font-weight:500;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.focus-preset-pill.active{background:color-mix(in srgb,var(--accent) 15%,var(--surface));border-color:color-mix(in srgb,var(--accent) 48%,var(--line));color:var(--accent);font-weight:600}
+.focus-after-card{margin-top:14px;padding:10px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--warm,#b87d1c) 35%,var(--line));background:color-mix(in srgb,var(--butter,#ffe59e) 26%,var(--surface));display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px}
+.focus-after-title{font-size:12.5px;font-weight:600;color:var(--ink)}
+</style>

@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../domain/echoes.dart';
 import '../domain/focus.dart';
 import '../domain/habits.dart';
 import '../domain/journal.dart';
 import '../domain/models.dart';
 import '../domain/planner.dart';
+import '../domain/workspace_rules.dart';
 import '../state/workspace_controller.dart';
 import 'echo_card_dialog.dart';
 import 'journal_theme.dart';
@@ -65,56 +68,42 @@ class _ReviewPageState extends State<ReviewPage> {
     ),
   );
 
-  Widget _note(String note) => Material(
-    color: context.palette.surface,
-    shape: RoundedRectangleBorder(
-      borderRadius: Journal.corners,
-      side: BorderSide(color: context.palette.outlineVariant),
-    ),
-    child: InkWell(
-      key: const Key('edit-review-note'),
-      onTap: () => showJournalDialog<void>(
-        context: context,
-        barrierDismissible: true,
-        reduceMotion: widget.controller.state.settings.reduceMotion,
-        builder: (_) => _ReviewEditor(controller: widget.controller, day: day),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(child: Text('留给明天的一句话', style: Journal.heading(17))),
-                const Icon(Icons.edit_outlined, size: 17),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Text(
-              note.isEmpty ? '今天有什么收获？明天从哪里开始？' : note,
-              style: TextStyle(
-                color: note.isEmpty ? context.muted : context.palette.onSurface,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              widget.controller.isCloudMode
-                  ? '点击编辑 · 自动同步到当前云端账号'
-                  : '点击编辑 · 保存在本机',
-              style: TextStyle(color: context.muted, fontSize: 11),
-            ),
-          ],
-        ),
-      ),
-    ),
+  Widget _note(String note) => _InlineReviewStationery(
+    key: const Key('edit-review-note'),
+    controller: widget.controller,
+    day: day,
+    savedNote: note,
   );
+
+  Future<void> _deferTasksToDay(List<TodoTask> tasks, String targetDay) async {
+    if (tasks.isEmpty ||
+        widget.controller.saving ||
+        widget.controller.loading) {
+      return;
+    }
+    final ids = {for (final t in tasks) t.id};
+    await widget.controller.mutate((state) {
+      var next = state;
+      final now = DateTime.now();
+      for (final id in ids) {
+        final cur = next.task(id);
+        if (cur == null || cur.status == 'done') continue;
+        next = WorkspaceRules.upsertTask(
+          next,
+          cur.copyWith(scheduledOn: targetDay),
+          now,
+        );
+      }
+      return next;
+    });
+  }
 
   Widget _group(
     String title,
     List<TodoTask> tasks,
     String empty, {
     String? addDay,
+    String? deferToDay,
   }) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -125,6 +114,15 @@ class _ReviewPageState extends State<ReviewPage> {
           const SizedBox(width: 10),
           Text('${tasks.length}', style: Theme.of(context).textTheme.bodySmall),
           const Spacer(),
+          if (deferToDay != null && tasks.isNotEmpty)
+            TextButton.icon(
+              key: const Key('review-defer-all-tomorrow'),
+              onPressed: widget.controller.saving
+                  ? null
+                  : () => unawaited(_deferTasksToDay(tasks, deferToDay)),
+              icon: const Icon(Icons.redo_rounded, size: 15),
+              label: Text('全部顺延到 ${deferToDay.substring(5)}'),
+            ),
           if (addDay != null)
             TextButton(
               key: const Key('review-add'),
@@ -171,6 +169,27 @@ class _ReviewPageState extends State<ReviewPage> {
                     ],
                   ),
                 ),
+                if (deferToDay != null && task.status != 'done') ...[
+                  const SizedBox(width: 8),
+                  TextButton(
+                    key: Key('review-defer-${task.id}'),
+                    onPressed: widget.controller.saving
+                        ? null
+                        : () => unawaited(_deferTasksToDay([task], deferToDay)),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text(
+                      '顺延次日 →',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ],
                 const SizedBox(width: 10),
                 Flexible(
                   child: Align(
@@ -214,7 +233,7 @@ class _ReviewPageState extends State<ReviewPage> {
           style: TextStyle(color: context.muted, fontSize: 12),
         ),
         _group('当天完成', review.completed, '当天还没有完成记录。'),
-        _group('仍未完成', review.pending, '当天计划中没有待办事项。'),
+        _group('仍未完成', review.pending, '当天计划中没有待办事项。', deferToDay: next),
         _group('次日计划', review.tomorrow, '次日还没有安排。', addDay: next),
       ],
     );
@@ -229,9 +248,12 @@ class _ReviewPageState extends State<ReviewPage> {
             16,
           ),
           sliver: SliverToBoxAdapter(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1040),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                 Row(
                   children: [
                     Expanded(
@@ -323,6 +345,8 @@ class _ReviewPageState extends State<ReviewPage> {
                 _milestonesSection(context),
                 const SizedBox(height: 8),
               ],
+            ),
+              ),
             ),
           ),
         ),
@@ -842,101 +866,243 @@ class _ReviewPageState extends State<ReviewPage> {
   }
 }
 
-class _ReviewEditor extends StatefulWidget {
+class _InlineReviewStationery extends StatefulWidget {
   final WorkspaceController controller;
   final String day;
-  const _ReviewEditor({required this.controller, required this.day});
+  final String savedNote;
+  const _InlineReviewStationery({
+    super.key,
+    required this.controller,
+    required this.day,
+    required this.savedNote,
+  });
+
   @override
-  State<_ReviewEditor> createState() => _ReviewEditorState();
+  State<_InlineReviewStationery> createState() =>
+      _InlineReviewStationeryState();
 }
 
-class _ReviewEditorState extends State<_ReviewEditor> {
-  late final text = TextEditingController(
-    text: widget.controller.state.reviewNotes[widget.day],
+class _InlineReviewStationeryState extends State<_InlineReviewStationery> {
+  late final TextEditingController _text = TextEditingController(
+    text: widget.savedNote,
   );
-  bool busy = false;
-  String? error;
+  final FocusNode _focusNode = FocusNode();
+  bool _saving = false;
+  bool _justSaved = false;
 
   @override
-  void dispose() {
-    text.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    _text.addListener(_onTextChanged);
+    _focusNode.addListener(_onFocusChanged);
   }
 
-  Future<void> _save() async {
-    if (busy) return;
-    setState(() => busy = true);
-    final value = text.text.trim();
-    final saved = await widget.controller.mutate((state) {
-      final notes = {...state.reviewNotes};
-      if (value.isEmpty) {
-        notes.remove(widget.day);
-      } else {
-        notes[widget.day] = value;
+  @override
+  void didUpdateWidget(covariant _InlineReviewStationery oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.day != widget.day) {
+      _justSaved = false;
+      if (_text.text != widget.savedNote) {
+        _text.text = widget.savedNote;
       }
-      return state.copyWith(reviewNotes: notes);
-    });
-    if (!mounted) return;
-    if (saved) {
-      Navigator.of(context).pop();
-    } else {
-      setState(() {
-        busy = false;
-        error = widget.controller.error;
-      });
+    } else if (!_focusNode.hasFocus && _text.text != widget.savedNote) {
+      _text.text = widget.savedNote;
     }
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !busy,
-    child: NoteDialog(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 470),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('留给明天的一句话', style: Journal.heading(22)),
-              Text(
-                '${widget.day} · 仅保存在本机',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                key: const Key('review-note'),
-                controller: text,
-                autofocus: true,
-                enabled: !busy,
-                maxLines: 4,
-                maxLength: 500,
-                decoration: const InputDecoration(hintText: '今天有什么收获？明天从哪里开始？'),
-              ),
-              if (error != null)
-                Text(
-                  error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+  void dispose() {
+    _text.removeListener(_onTextChanged);
+    _focusNode.removeListener(_onFocusChanged);
+    _text.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _onTextChanged() {
+    if (_justSaved) _justSaved = false;
+    if (mounted) setState(() {});
+  }
+
+  void _onFocusChanged() {
+    if (!_focusNode.hasFocus && _isDirty && !_saving) {
+      unawaited(_save());
+    } else if (mounted) {
+      setState(() {});
+    }
+  }
+
+  bool get _isDirty => _text.text.trim() != widget.savedNote.trim();
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    final value = _text.text.trim();
+    final targetDay = widget.day;
+    final ok = await widget.controller.mutate((state) {
+      final notes = {...state.reviewNotes};
+      if (value.isEmpty) {
+        notes.remove(targetDay);
+      } else {
+        notes[targetDay] = value;
+      }
+      return state.copyWith(reviewNotes: notes);
+    });
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _justSaved = ok;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.palette;
+    final dark = colors.brightness == Brightness.dark;
+    final paperTint = dark
+        ? Color.alphaBlend(
+            colors.secondary.withValues(alpha: .07),
+            colors.surface,
+          )
+        : const Color(0xFFFFFCF3);
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        if (!_focusNode.hasFocus) _focusNode.requestFocus();
+      },
+      child: Container(
+        decoration: BoxDecoration(
+          color: paperTint,
+          borderRadius: Journal.corners,
+          border: Border.all(
+            color: _focusNode.hasFocus
+                ? colors.primary.withValues(alpha: .55)
+                : colors.outlineVariant,
+          ),
+        ),
+        child: CustomPaint(
+          painter: _StationeryLinesPainter(
+            lineColor: colors.outlineVariant.withValues(
+              alpha: dark ? .28 : .42,
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.auto_awesome_outlined,
+                      size: 16,
+                      color: colors.secondary,
+                    ),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text('留给明天的一句话', style: Journal.heading(16.5)),
+                    ),
+                  ],
                 ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: busy ? null : () => Navigator.pop(context),
-                    child: const Text('取消'),
+                const SizedBox(height: 10),
+                CallbackShortcuts(
+                  bindings: {
+                    const SingleActivator(
+                      LogicalKeyboardKey.enter,
+                      control: true,
+                    ): () => unawaited(_save()),
+                    const SingleActivator(
+                      LogicalKeyboardKey.enter,
+                      meta: true,
+                    ): () => unawaited(_save()),
+                  },
+                  child: TextField(
+                    key: const Key('review-note'),
+                    controller: _text,
+                    focusNode: _focusNode,
+                    enabled: !_saving,
+                    minLines: 4,
+                    maxLines: 6,
+                    maxLength: 500,
+                    style: const TextStyle(fontSize: 13.5, height: 1.85),
+                    decoration: InputDecoration(
+                      counterText: '',
+                      isCollapsed: true,
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      hintText: '今天有什么收获？明天想从哪件小事开始？\n写下后，明天会在「今天」顶图化作昨日回响…',
+                      hintStyle: TextStyle(
+                        fontSize: 13,
+                        height: 1.85,
+                        color: context.muted.withValues(alpha: .78),
+                      ),
+                    ),
                   ),
-                  const SizedBox(width: 12),
-                  FilledButton(
-                    onPressed: busy ? null : _save,
-                    child: Text(busy ? '保存中…' : '保存'),
-                  ),
-                ],
-              ),
-            ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _saving
+                            ? '正在保存…'
+                            : _justSaved ||
+                                  (!_isDirty && widget.savedNote.isNotEmpty)
+                            ? '✦ 已保存 · 次日化作昨日回响'
+                            : widget.controller.isCloudMode
+                            ? '直接书写 · 自动同步云端'
+                            : '直接书写 · 保存在本机',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: _justSaved ? colors.primary : context.muted,
+                          fontWeight: _justSaved ? FontWeight.w600 : null,
+                        ),
+                      ),
+                    ),
+                    if (_isDirty || _focusNode.hasFocus)
+                      FilledButton.tonal(
+                        onPressed: _saving ? null : _save,
+                        style: FilledButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
+                        ),
+                        child: Text(
+                          _saving ? '保存中…' : '保存',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
+}
+
+class _StationeryLinesPainter extends CustomPainter {
+  final Color lineColor;
+  const _StationeryLinesPainter({required this.lineColor});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = lineColor
+      ..strokeWidth = 1;
+    for (double y = 72; y < size.height - 40; y += 25) {
+      canvas.drawLine(Offset(18, y), Offset(size.width - 18, y), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _StationeryLinesPainter oldDelegate) =>
+      oldDelegate.lineColor != lineColor;
 }

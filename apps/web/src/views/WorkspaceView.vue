@@ -155,6 +155,13 @@ const projectReward = computed(()=>project.value ? featuredProjectReward(store.s
 const projectIssue = computed(()=>view.value==='project' ? taskProjectIssue(project.value,'todo') : '');
 const titles: Record<string,string> = {today:'今天',all:'全部任务',future:'未来安排',inbox:'待安排',done:'已完成',settings:'设置'};
 const title = computed(()=>view.value==='project' ? project.value?.title ?? '这个项目暂时找不到' : view.value==='today' && !isToday.value ? dayLabel.value : titles[view.value]);
+const headerSubtitle: Record<string,string> = {
+  all:'跨日期与项目总览全局事项，按轻重缓急逐件推进。',
+  future:'提前安放接下来的日程与跨天计划，心里不慌。',
+  inbox:'先把脑海里的念头记下来，不必急着立刻排期。',
+  done:'回看每一次认真落地的足迹，也可随时撤回。',
+  settings:'管理云端账号、工作区数据、外观与温和娱乐预算。',
+};
 const caption: Record<string,string> = {today:'',all:'跨日期、跨项目查看任务，默认显示未完成事项。',future:'查看之后安排的任务，以及尚未结束的日期范围任务。',inbox:'尚未设置单日安排或日期范围的任务。',done:'查看完成记录，也可以撤回完成。',settings:'管理账号、工作区、项目与显示设置。'};
 const tasks = computed(()=>view.value==='all'?overview.value.tasks:view.value==='project' ? store.state.tasks.filter(t=>t.projectId===project.value?.id) : view.value==='settings' ? [] : selectTasks(store.state.tasks,isMonth.value?'today':view.value as 'today'|'future'|'inbox'|'done',view.value==='today'||isMonth.value?selectedOn.value:today.value));
 const overdue = computed(()=>selectTasks(store.state.tasks,'overdue',today.value));
@@ -267,6 +274,69 @@ const editedReward = ref<Reward|null>(null);
 const redeemingReward = ref<Reward|null>(null);
 const quickTitle = ref('');
 const quickError = ref('');
+const quickFocused = ref(false);
+const quickDayOverride = ref<string|null>(null);
+const quickImportant = ref(false);
+const quickProjectOverride = ref<string>('');
+const quickIgnoreDateShorthand = ref(false);
+const quickIgnoreImportantShorthand = ref(false);
+watch(quickTitle, val => {
+  if (!val) {
+    quickIgnoreDateShorthand.value = false;
+    quickIgnoreImportantShorthand.value = false;
+  }
+});
+const parsedQuick = computed(() => {
+  let working = quickTitle.value.trim();
+  let detectedDay: string | null = null;
+  let detectedDayToken: string | null = null;
+  let detectedImportant = false;
+  if (!quickIgnoreImportantShorthand.value && !quickImportant.value) {
+    for (const suffix of ['!重要', '！重要', ' !', ' ！']) {
+      if (working.endsWith(suffix)) {
+        const rest = working.slice(0, -suffix.length).trim();
+        if (rest) {
+          working = rest;
+          detectedImportant = true;
+        }
+        break;
+      }
+    }
+  }
+  if (!quickIgnoreDateShorthand.value && quickDayOverride.value === null) {
+    const rules: Array<[string, number]> = [['今天', 0], ['明天', 1], ['后天', 2]];
+    for (const [word, offset] of rules) {
+      if (working.startsWith(word) && working.length > word.length) {
+        const sep = working[word.length];
+        if (sep === ' ' || sep === '：' || sep === ':' || sep === '、') {
+          const rest = working.slice(word.length + 1).trim();
+          if (rest) {
+            working = rest;
+            detectedDay = offset === 0 ? today.value : shiftDay(today.value, offset);
+            detectedDayToken = word;
+          }
+          break;
+        }
+      }
+    }
+  }
+  return { cleanTitle: working, detectedDay, detectedDayToken, detectedImportant };
+});
+const effectiveQuickDay = computed<string|null>(() => {
+  if (quickDayOverride.value === '__inbox__') return null;
+  if (quickDayOverride.value) return quickDayOverride.value;
+  if (parsedQuick.value.detectedDay) return parsedQuick.value.detectedDay;
+  return view.value === 'today' ? selectedOn.value : null;
+});
+const effectiveQuickImportant = computed(() => quickImportant.value || parsedQuick.value.detectedImportant);
+const selectableQuickProjects = computed(() => store.state.projects.filter(p => p.status !== 'archived' && p.status !== 'completed'));
+const showQuickPills = computed(() => !projectIssue.value && (
+  quickFocused.value ||
+  !!quickTitle.value.trim() ||
+  quickDayOverride.value !== null ||
+  quickImportant.value ||
+  !!quickProjectOverride.value
+));
 const entertainmentBudget = ref(90);
 const entertainmentInput=ref<HTMLElement>();
 watch(entertainmentInput,host=>{
@@ -285,8 +355,48 @@ function openProjectReward(reward?:Reward) { editedReward.value=reward??null; re
 async function quickAdd() {
   if (store.saving || projectIssue.value) return;
   quickError.value='';
-  try { const task=createTask({title:quickTitle.value,projectId:project.value?.id ?? null,scheduledOn:view.value==='today'?selectedOn.value:null}); await store.mutate(s=>upsertTask(s,task)); quickTitle.value=''; }
+  try {
+    const raw = quickTitle.value.trim();
+    if (!raw) return;
+    const titleToSave = parsedQuick.value.cleanTitle || raw;
+    const projId = view.value === 'project'
+      ? (project.value?.id ?? null)
+      : (quickProjectOverride.value && store.state.projects.some(p => p.id === quickProjectOverride.value)
+        ? quickProjectOverride.value
+        : null);
+    const task = createTask({
+      title: titleToSave,
+      projectId: projId,
+      scheduledOn: effectiveQuickDay.value,
+      important: effectiveQuickImportant.value,
+    });
+    await store.mutate(s => upsertTask(s, task));
+    quickTitle.value = '';
+    quickDayOverride.value = null;
+    quickImportant.value = false;
+    quickProjectOverride.value = '';
+    quickIgnoreDateShorthand.value = false;
+    quickIgnoreImportantShorthand.value = false;
+  }
   catch(e) {quickError.value=e instanceof Error ? e.message : '未能保存';}
+}
+async function rescheduleAllOverdue(items:Task[], toInbox=false) {
+  if (store.saving || !items.length) return;
+  const ids = new Set(items.map(t => t.id));
+  try {
+    await store.mutate(state => {
+      let next = state;
+      for (const id of ids) {
+        const cur = next.tasks.find(t => t.id === id);
+        if (!cur || cur.status === 'done') continue;
+        next = toInbox
+          ? upsertTask(next, { ...cur, scheduledOn: null, startOn: null, dueOn: null })
+          : scheduleTask(next, id, selectedOn.value);
+      }
+      return next;
+    });
+    store.notice = toInbox ? '已将此前未完成事项放回待安排' : `已将 ${items.length} 件未完成事项顺延到${isToday.value ? '今天' : '当天'}`;
+  } catch { /* store retains visible error */ }
 }
 async function toggle(task:Task) {
   try {await store.mutate(s=>setTaskCompletion(s,task.id,task.status!=='done',new Date().toISOString()));} catch { /* store retains visible error */ }
@@ -358,8 +468,8 @@ const viewScenePosition = computed(() => {
   <div class="sketch-workspace" :class="{'daily-page':view==='today','project-page':view==='project','overview-page':view==='all','priority-page':isQuadrants}">
   <div :class="{'day-layout':view==='today' && !isQuadrants}">
   <section class="workspace-main">
-    <header class="page-heading">
-      <div>
+    <header class="page-heading" :class="{'journal-masthead':view!=='today'}">
+      <div class="masthead-copy">
         <h1><span v-if="view==='today'" class="journal-title">{{title}}</span><template v-else>{{isMonth?'月历':title}}</template>
           <span v-if="view==='today'" class="day-label">{{isToday ? dayLabel + ' ' : ''}}{{dayDate.toLocaleDateString('zh-CN',{weekday:'long'})}}<template v-if="dayLunarLabel"> · {{dayLunarLabel}}</template></span>
           <svg v-if="view==='today' && isToday" aria-hidden="true" class="sun-doodle" viewBox="0 0 82 50" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9" fill="none">
@@ -370,8 +480,14 @@ const viewScenePosition = computed(() => {
             <path d="M58 29q4-2 7 2m-16 15h12" stroke-width="1.2"/>
           </svg>
         </h1>
-        <p v-if="view==='project' && project?.description" class="muted">{{project.description}}</p>
+        <p v-if="view==='project'" class="muted masthead-sub">{{project?.description || '把阶段与任务拆细，按自己的节奏稳步推进。'}}</p>
+        <p v-else-if="view!=='today' && headerSubtitle[view]" class="muted masthead-sub">{{headerSubtitle[view]}}</p>
       </div>
+      <svg v-if="view!=='today'" class="masthead-postmark" viewBox="0 0 88 46" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 16q12-4 24 0t24 0M4 23q12-4 24 0t24 0M4 30q12-4 24 0t24 0"/>
+        <circle cx="67" cy="23" r="15"/><circle cx="67" cy="23" r="11.5"/>
+        <path d="M67 28v-9m0 3c-5-4-5-6-2-6m2 5c5-4 5-6 2-6"/>
+      </svg>
       <div class="heading-actions">
         <button v-if="view==='today' && !isToday" type="button" class="text-button" @click="selectDay(today)">回到今天</button>
         <button v-if="view==='project' && project && !projectReward && project.status!=='archived'" class="button secondary" :disabled="store.saving" @click="openProjectReward()">🎁 设完工奖励</button>
@@ -506,15 +622,34 @@ const viewScenePosition = computed(() => {
     <div v-else class="workspace-columns task-workspace">
       <section class="tasks-column">
         <div v-if="projectIssue" class="form-error mb-4" role="status"><p>这个项目已完成。要继续添加任务，请先在项目设置中将状态改为“进行中”。</p><button type="button" class="text-button mt-2" :disabled="store.saving" @click="openProject(project)">项目设置 · 恢复项目</button></div>
-        <form class="quick-capture-components fast-entry" novalidate @submit.prevent="quickAdd">
+        <form class="quick-capture-components fast-entry" novalidate @submit.prevent="quickAdd" @focusin="quickFocused=true" @focusout="quickFocused=false">
           <svg class="entry-pencil" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
             <path d="m3 22 2-7L17 3q2-2 5 1t0 5L10 21Z" fill="var(--marker)"/>
             <path d="m5 15 5 6m5-16 5 6M4 20l2 2M9 16l8-8M12 23q6-2 11-1"/>
-          </svg><label class="quick-capture-field"><span class="sr-only">快速记下一个想法</span><Input v-model="quickTitle" :placeholder="view==='today'?(isToday?'快速添加任务':`${dayLabel}要做什么？`):'记一件事，稍后安排'" :maxlength="200" :disabled="store.saving || !!projectIssue" :status="quickError?'error':'default'" clearable size="large" autocomplete="off" @change="quickError=''" @enter="quickEnter"/></label>
-          <button type="submit" class="enter-task" :aria-label="view==='today'?(isToday?'加入今天':'加入当天'):'收进待安排'" :disabled="store.saving || !!projectIssue || !quickTitle.trim()">
+          </svg><label class="quick-capture-field"><span class="sr-only">快速记下一个想法</span><Input v-model="quickTitle" :placeholder="view==='today'?(isToday?'快速添加任务（支持输入“明天 …”或末尾加 !）':`${dayLabel}要做什么？`):'记一件事，稍后安排（支持输入“今天 / 明天 …”直接排期）'" :maxlength="200" :disabled="store.saving || !!projectIssue" :status="quickError?'error':'default'" clearable size="large" autocomplete="off" @change="quickError=''" @enter="quickEnter"/></label>
+          <button type="submit" class="enter-task" :aria-label="effectiveQuickDay===today?'加入今天':effectiveQuickDay?'加入所选日期':'收进待安排'" :disabled="store.saving || !!projectIssue || !quickTitle.trim()">
             <UiIcon name="enter"/>
           </button>
-        </form><p v-if="quickError" class="form-error mt-2" role="alert">{{quickError}}</p>
+        </form>
+        <div class="collapse-panel quick-pills-collapse" :class="{'is-open':showQuickPills}" :aria-hidden="!showQuickPills" @mousedown.prevent>
+          <div class="collapse-panel-inner">
+            <div class="quick-pills-strip" role="toolbar" aria-label="快速录入属性">
+              <button type="button" class="quick-pill" :class="{active:effectiveQuickDay===today && (quickDayOverride===today || parsedQuick.detectedDay===today)}" :disabled="store.saving" @click="quickDayOverride=quickDayOverride===today?null:today">☀ 今天</button>
+              <button type="button" class="quick-pill" :class="{active:effectiveQuickDay===tomorrow}" :disabled="store.saving" @click="quickDayOverride=effectiveQuickDay===tomorrow?'__inbox__':tomorrow">📅 明天</button>
+              <button type="button" class="quick-pill" :class="{active:effectiveQuickDay===null && quickDayOverride==='__inbox__'}" :disabled="store.saving" @click="quickDayOverride=quickDayOverride==='__inbox__'?null:'__inbox__'">📥 待安排</button>
+              <span v-if="parsedQuick.detectedDayToken && quickDayOverride===null" class="quick-detected-chip">
+                已识别：{{parsedQuick.detectedDayToken}}
+                <button type="button" aria-label="取消日期识别" @click="quickIgnoreDateShorthand=true">×</button>
+              </span>
+              <button type="button" class="quick-pill is-star" :class="{active:effectiveQuickImportant}" :disabled="store.saving" @click="parsedQuick.detectedImportant && !quickImportant ? (quickIgnoreImportantShorthand=true) : (quickImportant=!quickImportant)">★ 重要</button>
+              <select v-if="view!=='project' && selectableQuickProjects.length" v-model="quickProjectOverride" class="quick-project-select" aria-label="归属项目" :disabled="store.saving">
+                <option value="">📁 个人待办</option>
+                <option v-for="p in selectableQuickProjects" :key="p.id" :value="p.id">{{p.title}}</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <p v-if="quickError" class="form-error mt-2" role="alert">{{quickError}}</p>
         <div v-if="view!=='today' || isQuadrants" class="section-heading"><h2>{{view==='all'?'筛选结果':view==='project'?'项目任务':view==='today'?(isToday?'今日待办':'当天待办'):view==='future'?'未来安排':view==='inbox'?'待安排的事':'完成记录'}}</h2><span class="muted text-sm">{{view==='today'?`已完成 ${complete} / ${tasks.length}`:`${tasks.length} 件事`}}</span></div>
         <p v-if="isQuadrants && view==='today' && isToday && overdue.length" class="quadrant-scope-note muted">四象限同时包含 {{overdue.length}} 件此前未完成事项，安排日期保持不变。</p>
         <TaskQuadrants v-if="isQuadrants" :tasks="quadrantTasks" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow" @move="moveToQuadrant" @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @child="task=>openTask(undefined,task)"/>
@@ -541,9 +676,15 @@ const viewScenePosition = computed(() => {
             </template>
           </div>
           <section v-for="group in dailyGroups" :key="group.id" :class="['day-group','day-'+group.id,{'is-open':!collapsedDaily[group.id]}]">
-            <button type="button" class="group-collapse-trigger" :aria-expanded="!collapsedDaily[group.id]" @click="toggleDailyGroup(group.id)">
-              <UiIcon :name="group.id==='priority'?'star':group.id==='doing'?'play':group.id==='done'?'done':group.id==='overdue'?'clock':'list'"/><span>{{group.label}}</span><small>{{group.items.length}}</small><UiIcon name="down" class="collapse-chevron"/>
-            </button>
+            <div class="group-header-bar">
+              <button type="button" class="group-collapse-trigger" :aria-expanded="!collapsedDaily[group.id]" @click="toggleDailyGroup(group.id)">
+                <UiIcon :name="group.id==='priority'?'star':group.id==='doing'?'play':group.id==='done'?'done':group.id==='overdue'?'clock':'list'"/><span>{{group.label}}</span><small>{{group.items.length}}</small><UiIcon name="down" class="collapse-chevron"/>
+              </button>
+              <div v-if="group.id==='overdue'" class="overdue-batch-actions">
+                <button type="button" class="overdue-batch-btn is-primary" :disabled="store.saving" @click="rescheduleAllOverdue(group.items,false)">☀ {{isToday?'全部顺延到今天':'全部移到当天'}}</button>
+                <button type="button" class="overdue-batch-btn" :disabled="store.saving" @click="rescheduleAllOverdue(group.items,true)">放回待安排</button>
+              </div>
+            </div>
             <div class="collapse-panel" :class="{'is-open':!collapsedDaily[group.id]}" :aria-hidden="!!collapsedDaily[group.id]">
               <div class="collapse-panel-inner">
                 <TaskList daily :tasks="group.items" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow"
@@ -612,7 +753,7 @@ const viewScenePosition = computed(() => {
             </div>
           </section>
         </div>
-        <div v-else class="surface task-surface"><TaskList v-if="tasks.length" :tasks="tasks" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow" @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @child="task=>openTask(undefined,task)"/><div v-else class="empty-state sprout-empty"><AnimatedSprout :size="96"/><h3>{{view==='done'?'这里还没有完成记录':'这里还没有任务'}}</h3><p>一件一件记下，逐件完成。</p><button v-if="view!=='done'" class="button secondary mt-3" :disabled="store.saving || !!projectIssue || (view==='project'&&!project)" @click="openTask()">添加任务</button></div></div>
+        <div v-else class="surface task-surface"><TaskList v-if="tasks.length" :inbox="view==='inbox'" :tasks="tasks" :state="store.state" :saving="store.saving" :today="today" :tomorrow="tomorrow" @edit="openTask" @toggle="toggle" @schedule="schedule" @activity="activity" @child="task=>openTask(undefined,task)"/><div v-else class="empty-state sprout-empty"><AnimatedSprout :size="96"/><h3>{{view==='done'?'这里还没有完成记录':'这里还没有任务'}}</h3><p>一件一件记下，逐件完成。</p><button v-if="view!=='done'" class="button secondary mt-3" :disabled="store.saving || !!projectIssue || (view==='project'&&!project)" @click="openTask()">添加任务</button></div></div>
         <section v-if="view==='project' && project" class="surface project-notes-panel" aria-label="项目备忘与结项复盘">
           <div class="project-notes-head">
             <h3>项目备忘 & 结项复盘</h3>
@@ -692,4 +833,21 @@ const viewScenePosition = computed(() => {
 .today-suggestion-copy strong{font-size:13.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .today-suggestion-copy small{font-size:11.5px;color:var(--muted)}
 .today-pick-btn{flex:none;min-height:28px;padding:3px 10px;font-size:12px}
+.quick-pills-strip{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:8px 4px 2px}
+.quick-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:12px;font-weight:500;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.quick-pill.active{background:color-mix(in srgb,var(--accent) 14%,var(--surface));border-color:color-mix(in srgb,var(--accent) 45%,var(--line));color:var(--accent);font-weight:600}
+.quick-pill.is-star.active{background:color-mix(in srgb,var(--butter,#ffe59e) 45%,var(--surface));border-color:color-mix(in srgb,var(--warm,#b87d1c) 45%,var(--line));color:var(--warm,#9b6512)}
+.quick-detected-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:color-mix(in srgb,var(--accent) 12%,var(--surface));color:var(--accent);font-size:11.5px;font-weight:600}
+.quick-detected-chip button{border:none;background:none;color:inherit;cursor:pointer;padding:0 2px;font-size:13px;line-height:1}
+.quick-project-select{padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:12px;max-width:160px;cursor:pointer}
+.group-header-bar{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.group-header-bar .group-collapse-trigger{flex:1;width:auto}
+.overdue-batch-actions{display:flex;align-items:center;gap:6px;flex:none}
+.overdue-batch-btn{padding:3px 10px;border-radius:999px;border:1px solid transparent;background:transparent;color:var(--muted);font-size:12px;cursor:pointer;transition:background .15s,color .15s}
+.overdue-batch-btn.is-primary{color:var(--accent);background:color-mix(in srgb,var(--accent) 11%,transparent);font-weight:600}
+.overdue-batch-btn:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
+.journal-masthead{position:relative;padding-bottom:14px;margin-bottom:16px;border-bottom:1px solid color-mix(in srgb,var(--line) 75%,transparent)}
+.masthead-sub{margin:5px 0 0;font-size:13px;line-height:1.45}
+.masthead-postmark{width:84px;height:44px;color:var(--accent);opacity:.14;margin-left:auto;margin-right:8px;flex:none;pointer-events:none}
+@media (max-width:720px){.masthead-postmark{display:none}}
 </style>

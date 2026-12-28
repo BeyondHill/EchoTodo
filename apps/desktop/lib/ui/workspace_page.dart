@@ -53,6 +53,12 @@ class WorkspacePage extends StatefulWidget {
 class _WorkspacePageState extends State<WorkspacePage>
     with WidgetsBindingObserver {
   final _quickTitle = TextEditingController();
+  final _quickFocus = FocusNode();
+  String? _quickDayOverride;
+  bool _quickImportant = false;
+  String? _quickProjectOverride;
+  bool _quickIgnoreDateShorthand = false;
+  bool _quickIgnoreImportantShorthand = false;
   String _view = 'today';
   String _layout = 'list';
   String _projectStatusFilter = 'active';
@@ -63,6 +69,7 @@ class _WorkspacePageState extends State<WorkspacePage>
   String? _projectId;
   String? _focusTaskId;
   String _allStatus = 'pending';
+  String _allRange = 'all';
   String? _allProjectFilter;
   bool _allDoneExpanded = false;
   bool _projectDoneExpanded = false;
@@ -96,6 +103,8 @@ class _WorkspacePageState extends State<WorkspacePage>
     _today = localDay(DateTime.now());
     _selectedOn = _today;
     _dayOn = _today;
+    _quickTitle.addListener(_onQuickInputChanged);
+    _quickFocus.addListener(_onQuickFocusChanged);
     if (_controller.isLoggedIn) {
       unawaited(_controller.teams.refreshMyTasks(_today));
       unawaited(_controller.teams.refreshMyProjects(_today));
@@ -146,9 +155,79 @@ class _WorkspacePageState extends State<WorkspacePage>
   void dispose() {
     NativeWindowBridge.onQuickCapture = null;
     _clock.cancel();
+    _quickTitle.removeListener(_onQuickInputChanged);
+    _quickFocus.removeListener(_onQuickFocusChanged);
     _quickTitle.dispose();
+    _quickFocus.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _onQuickInputChanged() {
+    if (_quickTitle.text.isEmpty) {
+      _quickIgnoreDateShorthand = false;
+      _quickIgnoreImportantShorthand = false;
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _onQuickFocusChanged() {
+    if (mounted) setState(() {});
+  }
+
+  ({
+    String cleanTitle,
+    String? detectedDay,
+    String? detectedDayToken,
+    bool detectedImportant,
+  })
+  _parseQuickShorthand(String raw) {
+    var working = raw.trim();
+    String? detectedDay;
+    String? detectedDayToken;
+    var detectedImportant = false;
+
+    if (!_quickIgnoreImportantShorthand && !_quickImportant) {
+      for (final suffix in const ['!重要', '！重要', ' !', ' ！']) {
+        if (working.endsWith(suffix)) {
+          final rest = working.substring(0, working.length - suffix.length).trim();
+          if (rest.isNotEmpty) {
+            working = rest;
+            detectedImportant = true;
+          }
+          break;
+        }
+      }
+    }
+
+    if (!_quickIgnoreDateShorthand && _quickDayOverride == null) {
+      final rules = <(String, int)>[
+        ('今天', 0),
+        ('明天', 1),
+        ('后天', 2),
+      ];
+      for (final (word, offset) in rules) {
+        if (working.startsWith(word) && working.length > word.length) {
+          final sep = working[word.length];
+          if (sep == ' ' || sep == '：' || sep == ':' || sep == '、') {
+            final rest = working.substring(word.length + 1).trim();
+            if (rest.isNotEmpty) {
+              working = rest;
+              detectedDay = offset == 0 ? _today : shiftDay(_today, offset);
+              detectedDayToken = word;
+            }
+            break;
+          }
+        }
+      }
+    }
+
+    return (
+      cleanTitle: working,
+      detectedDay: detectedDay,
+      detectedDayToken: detectedDayToken,
+      detectedImportant: detectedImportant,
+    );
   }
 
   Future<void> _openEchoInbox() async {
@@ -519,16 +598,38 @@ class _WorkspacePageState extends State<WorkspacePage>
 
   Future<void> _quickAdd() async {
     if (_busy || _quickTitle.text.trim().isEmpty) return;
+    final parsed = _parseQuickShorthand(_quickTitle.text);
+    final effectiveDay = _quickDayOverride == '__inbox__'
+        ? null
+        : (_quickDayOverride ?? parsed.detectedDay ?? _newTaskDay);
+    final effectiveProjectId = _view == 'project'
+        ? _projectId
+        : (_quickProjectOverride == '__none__'
+              ? null
+              : (_quickProjectOverride != null &&
+                        _controller.state.project(_quickProjectOverride) != null
+                    ? _quickProjectOverride
+                    : null));
     final task = TodoTask(
       id: newId(),
-      title: _quickTitle.text,
-      projectId: _view == 'project' ? _projectId : null,
-      scheduledOn: _newTaskDay,
+      title: parsed.cleanTitle.isEmpty ? _quickTitle.text.trim() : parsed.cleanTitle,
+      projectId: effectiveProjectId,
+      scheduledOn: effectiveDay,
+      important: _quickImportant || parsed.detectedImportant,
     );
     final saved = await _controller.mutate(
       (state) => WorkspaceRules.upsertTask(state, task, DateTime.now()),
     );
-    if (saved && mounted) _quickTitle.clear();
+    if (saved && mounted) {
+      setState(() {
+        _quickTitle.clear();
+        _quickDayOverride = null;
+        _quickImportant = false;
+        _quickProjectOverride = null;
+        _quickIgnoreDateShorthand = false;
+        _quickIgnoreImportantShorthand = false;
+      });
+    }
   }
 
   Future<bool> _quickAddForToday(String title) async {
@@ -954,7 +1055,16 @@ class _WorkspacePageState extends State<WorkspacePage>
                                     sideInset,
                                     0,
                                   ),
-                                  child: _heading(),
+                                  child: _view == 'focus' || _view == 'review'
+                                      ? Center(
+                                          child: ConstrainedBox(
+                                            constraints: const BoxConstraints(
+                                              maxWidth: 1040,
+                                            ),
+                                            child: _heading(),
+                                          ),
+                                        )
+                                      : _heading(),
                                 ),
                                 const SizedBox(height: 20),
                                 Expanded(
@@ -1510,6 +1620,15 @@ class _WorkspacePageState extends State<WorkspacePage>
     );
   }
 
+  String _formatFocusBadge(FocusSession session) {
+    final now = _controller.focus.now();
+    final ms = session.mode == 'countup'
+        ? session.elapsed(now)
+        : session.remaining(now);
+    final sec = (ms / 1000).ceil().clamp(0, 99 * 3600);
+    return '${(sec ~/ 60).toString().padLeft(2, '0')}:${(sec % 60).toString().padLeft(2, '0')}';
+  }
+
   Widget _nav(String view, IconData icon, bool compact) {
     final selected = _view == view, colors = context.palette;
     final inbox = view == 'inbox'
@@ -1573,8 +1692,62 @@ class _WorkspacePageState extends State<WorkspacePage>
                       size: 7,
                       color: Color(0xffd49c2c),
                     ),
-                  if (view == 'focus' && _controller.focus.state.active)
-                    Icon(Icons.circle, size: 7, color: colors.primary),
+                  if (view == 'focus' &&
+                      _controller.focus.state.active &&
+                      _controller.focus.state.session != null)
+                    Container(
+                      key: const Key('nav-focus-live-pill'),
+                      padding: const EdgeInsets.fromLTRB(7, 2, 3, 2),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? colors.surface.withValues(alpha: .65)
+                            : colors.primaryContainer.withValues(alpha: .78),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: colors.primary.withValues(alpha: .32),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _formatFocusBadge(_controller.focus.state.session!),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: colors.primary,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          InkWell(
+                            key: const Key('nav-focus-toggle'),
+                            borderRadius: BorderRadius.circular(99),
+                            onTap: _controller.focus.saving
+                                ? null
+                                : () => unawaited(
+                                    _controller.focus.state.session!.status ==
+                                            'running'
+                                        ? _controller.focus.pause()
+                                        : _controller.focus.resume(),
+                                  ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(2),
+                              child: Icon(
+                                _controller.focus.state.session!.status ==
+                                        'running'
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                                size: 13,
+                                color: colors.primary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                 ],
               ],
             ),
@@ -1617,58 +1790,80 @@ class _WorkspacePageState extends State<WorkspacePage>
     ),
   );
 
+  String? _headingSubtitle() {
+    if (_view == 'project') {
+      final desc = _project?.description.trim() ?? '';
+      return desc.isNotEmpty ? desc : '把阶段与任务拆细，按自己的节奏稳步推进。';
+    }
+    return switch (_view) {
+      'all' => '跨日期与项目总览全局事项，按轻重缓急逐件推进。',
+      'future' => '提前安放接下来的日程与跨天计划，心里不慌。',
+      'inbox' => '先把脑海里的念头记下来，不必急着立刻排期。',
+      'focus' => '只做眼前这一件事，时间会留下安静的刻度。',
+      'projects' => '个人目标与多人协作项目统一管理，支持看板、路线图与小队共创。',
+      'habits' => '个人习惯打卡、公开大厅共练与心愿奖励，只记录每次点亮。',
+      'teams' => '好友与团队的专属空间，聚合组队打卡、协作项目、共享任务与共同心愿。',
+      _ => null,
+    };
+  }
+
   Widget _heading() {
     final title = _view == 'project'
         ? _project?.title ?? '项目不存在'
         : _titles[_view]!;
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 14,
-      runSpacing: 8,
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            JournalTitle(title),
-            if (_view == 'project' &&
-                (_project?.description.isNotEmpty ?? false))
-              Text(
-                _project!.description,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: context.muted),
-              )
-            else if (_view == 'projects')
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  '个人目标与多人协作项目统一管理，支持看板、路线图与小队共创。',
-                  style: TextStyle(fontSize: 13, color: context.muted),
-                ),
-              )
-            else if (_view == 'habits')
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  '个人习惯打卡、公开大厅共练与心愿奖励，只记录每次点亮。',
-                  style: TextStyle(fontSize: 13, color: context.muted),
-                ),
-              )
-            else if (_view == 'teams')
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  '好友与团队的专属空间，聚合组队打卡、协作项目、共享任务与共同心愿。',
-                  style: TextStyle(fontSize: 13, color: context.muted),
+    final subtitle = _headingSubtitle();
+    return Container(
+      padding: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: context.palette.outlineVariant.withValues(alpha: .55),
+          ),
+        ),
+      ),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            right: 140,
+            top: -4,
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: CustomPaint(
+                  size: const Size(84, 46),
+                  painter: _JournalPostmarkPainter(
+                    color: context.palette.primary.withValues(alpha: .11),
+                  ),
                 ),
               ),
-          ],
-        ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
+            ),
+          ),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 14,
+            runSpacing: 8,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  JournalTitle(title),
+                  if (subtitle != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 5),
+                      child: Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, color: context.muted),
+                      ),
+                    ),
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
             if (_view == 'project' && _project != null) ...[
               if (featuredProjectReward(_controller.state, _project!.id)
                   case final projectReward?)
@@ -1739,13 +1934,113 @@ class _WorkspacePageState extends State<WorkspacePage>
               ),
           ],
         ),
-      ],
+            ],
+          ),
+        ],
+      ),
     );
   }
 
   Widget _capture() {
+    final colors = context.palette;
     final completedProject =
         _view == 'project' && _project?.status == 'completed';
+    final parsed = _parseQuickShorthand(_quickTitle.text);
+    final effectiveDay = _quickDayOverride == '__inbox__'
+        ? null
+        : (_quickDayOverride ?? parsed.detectedDay ?? _newTaskDay);
+    final tomorrow = shiftDay(_today, 1);
+    final dayLabel = effectiveDay == null
+        ? '待安排'
+        : effectiveDay == _today
+        ? '今天'
+        : effectiveDay == tomorrow
+        ? '明天'
+        : effectiveDay.substring(5);
+    final hasDayAccent =
+        _quickDayOverride != null || parsed.detectedDay != null;
+    final effectiveImportant = _quickImportant || parsed.detectedImportant;
+    final selectableProjects = _controller.state.projects
+        .where((p) => p.status != 'archived' && p.status != 'completed')
+        .toList();
+    final pickedProject =
+        _quickProjectOverride != null && _quickProjectOverride != '__none__'
+        ? _controller.state.project(_quickProjectOverride)
+        : null;
+    final showQuickBar =
+        !completedProject &&
+        (_quickFocus.hasFocus ||
+            _quickTitle.text.trim().isNotEmpty ||
+            _quickDayOverride != null ||
+            _quickImportant ||
+            _quickProjectOverride != null);
+
+    Widget quickChip({
+      Key? key,
+      required Widget icon,
+      required String label,
+      required bool active,
+      Color? activeFill,
+      Color? activeInk,
+      VoidCallback? onTap,
+      VoidCallback? onClear,
+    }) => Material(
+      key: key,
+      color: active
+          ? (activeFill ?? colors.primaryContainer.withValues(alpha: .78))
+          : colors.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: _busy ? null : onTap,
+        child: Container(
+          padding: EdgeInsets.fromLTRB(9, 4, onClear != null ? 5 : 10, 4),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: active
+                  ? (activeInk ?? colors.primary).withValues(alpha: .42)
+                  : colors.outlineVariant.withValues(alpha: .65),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              icon,
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                  color: active
+                      ? (activeInk ?? colors.onPrimaryContainer)
+                      : context.muted,
+                ),
+              ),
+              if (onClear != null) ...[
+                const SizedBox(width: 3),
+                InkWell(
+                  borderRadius: BorderRadius.circular(99),
+                  onTap: _busy ? null : onClear,
+                  child: Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: Icon(
+                      Icons.close_rounded,
+                      size: 13,
+                      color: active
+                          ? (activeInk ?? colors.onPrimaryContainer)
+                          : context.muted,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1757,6 +2052,7 @@ class _WorkspacePageState extends State<WorkspacePage>
         TextField(
           key: const Key('quick-title'),
           controller: _quickTitle,
+          focusNode: _quickFocus,
           enabled: !_busy && !completedProject,
           maxLength: 200,
           decoration: InputDecoration(
@@ -1764,21 +2060,218 @@ class _WorkspacePageState extends State<WorkspacePage>
             prefixIcon: Icon(
               Icons.add_rounded,
               size: 21,
-              color: context.palette.primary,
+              color: colors.primary,
             ),
-            hintText: _newTaskDay != null ? '记下一件事，按 Enter 添加' : '记一件事，稍后安排',
+            hintText: _newTaskDay != null
+                ? '记下一件事，按 Enter 添加（支持输入“明天 …”或末尾加 !）'
+                : '记一件事，稍后安排（支持输入“今天 / 明天 …”直接排期）',
             suffixIcon: IconButton(
               key: const Key('quick-add'),
-              tooltip: _view == 'today' && _dayOn == _today
+              tooltip: effectiveDay == _today
                   ? '加入今天'
-                  : _newTaskDay != null
-                  ? '加入所选日期'
+                  : effectiveDay != null
+                  ? '加入 $dayLabel'
                   : '收进待安排',
               onPressed: _busy || completedProject ? null : _quickAdd,
               icon: const Icon(Icons.keyboard_return_rounded, size: 18),
             ),
           ),
           onSubmitted: (_) => _quickAdd(),
+        ),
+        JournalCollapsible(
+          expanded: showQuickBar,
+          reduceMotion: _controller.state.settings.reduceMotion,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 8, left: 4, right: 4),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Builder(
+                  builder: (btnCtx) => quickChip(
+                    key: const Key('quick-pill-day'),
+                    icon: Icon(
+                      effectiveDay == null
+                          ? Icons.inbox_outlined
+                          : effectiveDay == _today
+                          ? Icons.wb_sunny_outlined
+                          : Icons.event_outlined,
+                      size: 13.5,
+                      color: hasDayAccent
+                          ? colors.onPrimaryContainer
+                          : context.muted,
+                    ),
+                    label: parsed.detectedDayToken != null &&
+                            _quickDayOverride == null
+                        ? '已识别：$dayLabel'
+                        : dayLabel,
+                    active: hasDayAccent,
+                    onClear: hasDayAccent
+                        ? () => setState(() {
+                            if (_quickDayOverride != null) {
+                              _quickDayOverride = null;
+                            } else {
+                              _quickIgnoreDateShorthand = true;
+                            }
+                          })
+                        : null,
+                    onTap: () async {
+                      final box = btnCtx.findRenderObject() as RenderBox?;
+                      final overlay =
+                          Navigator.of(btnCtx).overlay?.context.findRenderObject()
+                              as RenderBox?;
+                      if (box == null || overlay == null) return;
+                      final topLeft = box.localToGlobal(
+                        Offset.zero,
+                        ancestor: overlay,
+                      );
+                      final picked = await showJournalMenu<String>(
+                        context: btnCtx,
+                        anchorRect: topLeft & box.size,
+                        width: 176,
+                        entries: [
+                          JournalMenuEntry.item(
+                            value: _today,
+                            icon: Icons.wb_sunny_outlined,
+                            label: '今天',
+                            selected: effectiveDay == _today,
+                          ),
+                          JournalMenuEntry.item(
+                            value: tomorrow,
+                            icon: Icons.event_outlined,
+                            label: '明天',
+                            selected: effectiveDay == tomorrow,
+                          ),
+                          JournalMenuEntry.item(
+                            value: '__inbox__',
+                            icon: Icons.inbox_outlined,
+                            label: '放入待安排',
+                            selected: effectiveDay == null,
+                          ),
+                          const JournalMenuEntry.divider(),
+                          const JournalMenuEntry.item(
+                            value: '__pick__',
+                            icon: Icons.calendar_month_outlined,
+                            label: '选择具体日期…',
+                          ),
+                        ],
+                      );
+                      if (!mounted || picked == null) return;
+                      if (picked == '__pick__') {
+                        final initial =
+                            DateTime.tryParse(effectiveDay ?? _today) ??
+                            DateTime.now();
+                        final chosen = await showJournalDatePicker(
+                          context: context,
+                          initialDate: initial,
+                          firstDate: DateTime(2000),
+                          lastDate: DateTime(2100, 12, 31),
+                          helpText: '选择安排日期',
+                        );
+                        if (chosen != null && mounted) {
+                          setState(() => _quickDayOverride = localDay(chosen));
+                        }
+                      } else {
+                        setState(() => _quickDayOverride = picked);
+                      }
+                    },
+                  ),
+                ),
+                quickChip(
+                  key: const Key('quick-pill-important'),
+                  icon: Icon(
+                    effectiveImportant
+                        ? Icons.star_rounded
+                        : Icons.star_border_rounded,
+                    size: 14.5,
+                    color: effectiveImportant
+                        ? const Color(0xFFB57B14)
+                        : context.muted,
+                  ),
+                  label: '重要',
+                  active: effectiveImportant,
+                  activeFill: colors.secondaryContainer,
+                  activeInk: colors.onSecondaryContainer,
+                  onTap: () => setState(() {
+                    if (parsed.detectedImportant && !_quickImportant) {
+                      _quickIgnoreImportantShorthand = true;
+                    } else {
+                      _quickImportant = !_quickImportant;
+                    }
+                  }),
+                ),
+                if (_view != 'project' && selectableProjects.isNotEmpty)
+                  Builder(
+                    builder: (btnCtx) => quickChip(
+                      key: const Key('quick-pill-project'),
+                      icon: pickedProject != null
+                          ? Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: Color(
+                                  projectColorHex(pickedProject.color),
+                                ),
+                                shape: BoxShape.circle,
+                              ),
+                            )
+                          : Icon(
+                              Icons.folder_outlined,
+                              size: 13.5,
+                              color: context.muted,
+                            ),
+                      label: pickedProject?.title ?? '归属项目',
+                      active: pickedProject != null,
+                      onClear: pickedProject != null
+                          ? () => setState(() => _quickProjectOverride = null)
+                          : null,
+                      onTap: () async {
+                        final box = btnCtx.findRenderObject() as RenderBox?;
+                        final overlay =
+                            Navigator.of(btnCtx)
+                                    .overlay
+                                    ?.context
+                                    .findRenderObject()
+                                as RenderBox?;
+                        if (box == null || overlay == null) return;
+                        final topLeft = box.localToGlobal(
+                          Offset.zero,
+                          ancestor: overlay,
+                        );
+                        final picked = await showJournalMenu<String>(
+                          context: btnCtx,
+                          anchorRect: topLeft & box.size,
+                          width: 196,
+                          entries: [
+                            JournalMenuEntry.item(
+                              value: '__none__',
+                              icon: Icons.person_outline_rounded,
+                              label: '个人待办',
+                              selected: pickedProject == null,
+                            ),
+                            const JournalMenuEntry.divider(),
+                            for (final p in selectableProjects)
+                              JournalMenuEntry.item(
+                                value: p.id,
+                                icon: Icons.circle,
+                                label: p.title,
+                                selected: pickedProject?.id == p.id,
+                              ),
+                          ],
+                        );
+                        if (!mounted || picked == null) return;
+                        setState(() {
+                          _quickProjectOverride = picked == '__none__'
+                              ? null
+                              : picked;
+                        });
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
       ],
     );
@@ -2009,14 +2502,48 @@ class _WorkspacePageState extends State<WorkspacePage>
     return _controller.state.project(filter) != null ? filter : null;
   }
 
+  ({String from, String through})? _allRangeWindow() {
+    if (_allRange == 'all') return null;
+    final base = DateTime.parse('${_today}T12:00:00');
+    if (_allRange == 'three-days') {
+      return (from: _today, through: shiftDay(_today, 2));
+    }
+    if (_allRange == 'week') {
+      final monday = base.subtract(Duration(days: base.weekday - 1));
+      final sunday = monday.add(const Duration(days: 6));
+      return (from: localDay(monday), through: localDay(sunday));
+    }
+    if (_allRange == 'month') {
+      final first = DateTime(base.year, base.month, 1);
+      final last = DateTime(base.year, base.month + 1, 0);
+      return (from: localDay(first), through: localDay(last));
+    }
+    return null;
+  }
+
   List<TodoTask> _allScopedTasks() {
     final all = WorkspaceRules.select(_controller.state, 'all', _today);
     final filter = _effectiveAllProjectFilter;
-    if (filter == null) return all;
-    if (filter == '__none__') {
-      return all.where((t) => t.projectId == null).toList();
+    final byProject = filter == null
+        ? all
+        : filter == '__none__'
+        ? all.where((t) => t.projectId == null).toList()
+        : all.where((t) => t.projectId == filter).toList();
+    final window = _allRangeWindow();
+    if (window == null) return byProject;
+    bool overlaps(TodoTask t) {
+      final period = WorkspaceRules.schedulePeriod(t);
+      return period != null &&
+          period.from.compareTo(window.through) <= 0 &&
+          period.through.compareTo(window.from) >= 0;
     }
-    return all.where((t) => t.projectId == filter).toList();
+    final matchingChildParents = {
+      for (final t in byProject)
+        if (t.parentId != null && overlaps(t)) t.parentId!,
+    };
+    return byProject
+        .where((t) => overlaps(t) || matchingChildParents.contains(t.id))
+        .toList();
   }
 
   Widget _allFilterBar() {
@@ -2046,7 +2573,8 @@ class _WorkspacePageState extends State<WorkspacePage>
         : projectFilter == '__none__'
         ? '个人待办'
         : activeProject?.title ?? '全部项目';
-    final hasCustomFilter = _allStatus != 'pending' || projectFilter != null;
+    final hasCustomFilter =
+        _allStatus != 'pending' || projectFilter != null || _allRange != 'all';
 
     Widget statChip({
       required String label,
@@ -2193,12 +2721,64 @@ class _WorkspacePageState extends State<WorkspacePage>
                       color: colors.outlineVariant.withValues(alpha: .7),
                     ),
                   ),
-                  child: Row(
+                    child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       statusPill('pending', '未完成'),
                       statusPill('all', '全部'),
                       statusPill('done', '已完成'),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: colors.outlineVariant.withValues(alpha: .7),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final (val, text) in const [
+                        ('all', '全部时间'),
+                        ('three-days', '三日内'),
+                        ('week', '本周'),
+                        ('month', '本月'),
+                      ])
+                        Material(
+                          key: Key('all-range-$val'),
+                          color: _allRange == val
+                              ? colors.primaryContainer
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(999),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(999),
+                            onTap: _busy
+                                ? null
+                                : () => setState(() => _allRange = val),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 5,
+                              ),
+                              child: Text(
+                                text,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: _allRange == val
+                                      ? FontWeight.w600
+                                      : FontWeight.normal,
+                                  color: _allRange == val
+                                      ? colors.onPrimaryContainer
+                                      : context.muted,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -2334,6 +2914,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                         ? null
                         : () => setState(() {
                             _allStatus = 'pending';
+                            _allRange = 'all';
                             _allProjectFilter = null;
                           }),
                     style: TextButton.styleFrom(
@@ -2958,18 +3539,42 @@ class _WorkspacePageState extends State<WorkspacePage>
     return [...inbox, ...extra].take(3).toList();
   }
 
-  Future<void> _scheduleTaskToSelectedDay(TodoTask task) async {
+  Future<void> _rescheduleOverdueBatch(
+    List<TodoTask> overdue, {
+    required bool toInbox,
+  }) async {
+    if (_busy || overdue.isEmpty) return;
+    final ids = {for (final t in overdue) t.id};
+    await _controller.mutate((state) {
+      var next = state;
+      final now = DateTime.now();
+      for (final id in ids) {
+        final current = next.task(id);
+        if (current == null || current.status == 'done') continue;
+        final updated = toInbox
+            ? current.copyWith(scheduledOn: null, startOn: null, dueOn: null)
+            : current.copyWith(scheduledOn: _dayOn);
+        next = WorkspaceRules.upsertTask(next, updated, now);
+      }
+      return next;
+    });
+  }
+
+  Future<void> _scheduleTaskToDay(TodoTask task, String day) async {
     if (_busy) return;
     await _controller.mutate((state) {
       final current = state.task(task.id);
       if (current == null || current.status == 'done') return state;
       return WorkspaceRules.upsertTask(
         state,
-        current.copyWith(scheduledOn: _dayOn),
+        current.copyWith(scheduledOn: day),
         DateTime.now(),
       );
     });
   }
+
+  Future<void> _scheduleTaskToSelectedDay(TodoTask task) =>
+      _scheduleTaskToDay(task, _dayOn);
 
   Widget _dailyList(List<TodoTask> tasks, List<TodoTask> overdue) {
     final today = _dayOn == _today;
@@ -3168,6 +3773,52 @@ class _WorkspacePageState extends State<WorkspacePage>
                       '${items.length}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
+                    if (id == 'overdue') ...[
+                      const Spacer(),
+                      TextButton.icon(
+                        key: const Key('overdue-move-all-today'),
+                        onPressed: _busy
+                            ? null
+                            : () => unawaited(
+                                _rescheduleOverdueBatch(items, toInbox: false),
+                              ),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        icon: const Icon(Icons.wb_sunny_outlined, size: 14),
+                        label: Text(
+                          today ? '全部顺延到今天' : '全部移到当天',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      TextButton(
+                        key: const Key('overdue-move-all-inbox'),
+                        onPressed: _busy
+                            ? null
+                            : () => unawaited(
+                                _rescheduleOverdueBatch(items, toInbox: true),
+                              ),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          foregroundColor: context.muted,
+                        ),
+                        child: const Text(
+                          '放回待安排',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -3305,8 +3956,12 @@ class _WorkspacePageState extends State<WorkspacePage>
     final state = _controller.state;
     final progress = WorkspaceRules.progress(state, task.id);
     final daily = _view == 'today' && _layout != 'quadrants';
+    final isInbox = _view == 'inbox' && _layout != 'quadrants';
     final actionable = daily && task.status != 'done' && progress.total == 0;
+    final inboxActionable =
+        isInbox && task.status != 'done' && progress.total == 0;
     final project = state.project(task.projectId);
+    final showProjectBadge = project != null && _view != 'project';
     final badges = <String>[
       if (task.kind == 'stage')
         progress.total == 0
@@ -3326,166 +3981,301 @@ class _WorkspacePageState extends State<WorkspacePage>
       if (task.dueOn != null) '截止 ${task.dueOn}',
       if (task.reminderAt != null && task.status != 'done')
         '提醒 ${reminderLabel(task.reminderAt!)}',
-      if (project != null && _view != 'project') project.title,
     ];
     final colors = context.palette;
     final done = task.status == 'done';
     final doing = task.status == 'doing';
-    return GestureDetector(
-      onSecondaryTapDown: _busy
-          ? null
-          : (details) => _taskMenu(task, details.globalPosition),
-      behavior: HitTestBehavior.opaque,
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: task.parentId == null ? 0 : 14,
-          top: 6,
-          bottom: 6,
-        ),
-        child: Material(
-          color: daily && doing
-              ? colors.primaryContainer.withValues(alpha: .5)
-              : Colors.transparent,
-          borderRadius: Journal.corners,
-          child: Row(
-            children: [
-              Checkbox(
-                key: Key('complete-${task.id}'),
-                value: done,
-                onChanged: _busy || progress.total > 0
-                    ? null
-                    : (_) => _toggle(task),
+    final tomorrow = shiftDay(_today, 1);
+
+    return _TaskRowHoverScope(
+      key: ValueKey('row-hover-${task.id}'),
+      builder: (context, hovered) {
+        Widget hoverReveal({required Widget child, bool keepVisible = false}) =>
+            AnimatedOpacity(
+              opacity: (hovered || keepVisible) ? 1.0 : 0.0,
+              duration: _controller.state.settings.reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 140),
+              child: child,
+            );
+
+        return GestureDetector(
+          onSecondaryTapDown: _busy
+              ? null
+              : (details) => _taskMenu(task, details.globalPosition),
+          behavior: HitTestBehavior.opaque,
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: task.parentId == null ? 0 : 14,
+              top: 5,
+              bottom: 5,
+            ),
+            child: AnimatedContainer(
+              duration: _controller.state.settings.reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 150),
+              decoration: BoxDecoration(
+                color: daily && doing
+                    ? colors.primaryContainer.withValues(alpha: .5)
+                    : hovered
+                    ? colors.surfaceContainerLow.withValues(alpha: .72)
+                    : Colors.transparent,
+                borderRadius: Journal.corners,
               ),
-              Expanded(
-                child: InkWell(
-                  onTap: _busy ? null : () => _openTask(task: task),
-                  borderRadius: Journal.corners,
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          task.title,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: done
-                                ? FontWeight.normal
-                                : FontWeight.w500,
-                            color: done ? context.muted : colors.onSurface,
-                            decoration: done
-                                ? TextDecoration.lineThrough
-                                : null,
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: Journal.corners,
+                child: Row(
+                  children: [
+                    AnimatedScale(
+                      scale: done ? 1.06 : 1.0,
+                      duration: _controller.state.settings.reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 180),
+                      curve: Curves.easeOutBack,
+                      child: Checkbox(
+                        key: Key('complete-${task.id}'),
+                        value: done,
+                        onChanged: _busy || progress.total > 0
+                            ? null
+                            : (_) => _toggle(task),
+                      ),
+                    ),
+                    Expanded(
+                      child: InkWell(
+                        onTap: _busy ? null : () => _openTask(task: task),
+                        borderRadius: Journal.corners,
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                task.title,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: done
+                                      ? FontWeight.normal
+                                      : FontWeight.w500,
+                                  color: done ? context.muted : colors.onSurface,
+                                  decoration: done
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                ),
+                              ),
+                              if (task.nextStep.isNotEmpty && !done)
+                                Text(
+                                  '↳ ${task.nextStep}',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: colors.primary,
+                                  ),
+                                ),
+                              const SizedBox(height: 5),
+                              Wrap(
+                                spacing: 7,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  if (task.important && !actionable)
+                                    _badge(
+                                      '★ 重要',
+                                      colors.secondaryContainer,
+                                      colors.onSecondaryContainer,
+                                    ),
+                                  if (task.urgent)
+                                    _badge(
+                                      '⚡ 紧急',
+                                      colors.errorContainer,
+                                      colors.onErrorContainer,
+                                    ),
+                                  if (doing &&
+                                      (!daily || task.scheduledOn != _dayOn))
+                                    _badge(
+                                      '进行中',
+                                      colors.primaryContainer,
+                                      colors.onPrimaryContainer,
+                                    ),
+                                  if (showProjectBadge)
+                                    _projectBadge(project),
+                                  for (final badge in badges)
+                                    Text(
+                                      badge,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.bodySmall,
+                                    ),
+                                ],
+                              ),
+                              if (progress.total > 0)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: JournalProgress(
+                                    value: progress.completed / progress.total,
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
-                        if (task.nextStep.isNotEmpty && !done)
-                          Text(
-                            '↳ ${task.nextStep}',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: colors.primary,
-                            ),
-                          ),
-                        const SizedBox(height: 4),
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 4,
+                      ),
+                    ),
+                    if (inboxActionable)
+                      hoverReveal(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (task.important && !actionable)
-                              _badge(
-                                '重要',
-                                colors.secondaryContainer,
-                                colors.onSecondaryContainer,
-                              ),
-                            if (task.urgent)
-                              _badge(
-                                '紧急',
-                                colors.errorContainer,
-                                colors.onErrorContainer,
-                              ),
-                            if (doing && (!daily || task.scheduledOn != _dayOn))
-                              _badge(
-                                '进行中',
-                                colors.primaryContainer,
-                                colors.onPrimaryContainer,
-                              ),
-                            for (final badge in badges)
-                              Text(
-                                badge,
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
+                            _miniSchedulePill(
+                              key: Key('inbox-today-${task.id}'),
+                              label: '今天',
+                              icon: Icons.wb_sunny_outlined,
+                              primary: true,
+                              onTap: () =>
+                                  unawaited(_scheduleTaskToDay(task, _today)),
+                            ),
+                            const SizedBox(width: 4),
+                            _miniSchedulePill(
+                              key: Key('inbox-tomorrow-${task.id}'),
+                              label: '明天',
+                              icon: Icons.event_outlined,
+                              primary: false,
+                              onTap: () =>
+                                  unawaited(_scheduleTaskToDay(task, tomorrow)),
+                            ),
+                            const SizedBox(width: 2),
                           ],
                         ),
-                        if (progress.total > 0)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: JournalProgress(
-                              value: progress.completed / progress.total,
-                            ),
+                      ),
+                    if (actionable) ...[
+                      hoverReveal(
+                        keepVisible: doing,
+                        child: IconButton(
+                          key: Key('activity-${task.id}'),
+                          tooltip: doing ? '回到待办' : '开始',
+                          onPressed: _busy ? null : () => _changeDailyTask(task),
+                          icon: Icon(
+                            doing
+                                ? Icons.pause_circle_outline_rounded
+                                : Icons.play_circle_outline_rounded,
+                            color: colors.primary,
+                            size: 20,
                           ),
-                      ],
+                        ),
+                      ),
+                      hoverReveal(
+                        child: IconButton(
+                          key: Key('focus-${task.id}'),
+                          tooltip:
+                              _controller.focus.state.active ? '查看计时' : '专注',
+                          onPressed: _busy ? null : () => _openFocus(task),
+                          icon: const Icon(Icons.timer_outlined, size: 19),
+                        ),
+                      ),
+                      hoverReveal(
+                        keepVisible: task.important,
+                        child: IconButton(
+                          key: Key('priority-${task.id}'),
+                          tooltip: task.important ? '取消重要' : '标记重要',
+                          onPressed: _busy
+                              ? null
+                              : () => _changeDailyTask(task, priority: true),
+                          icon: Icon(
+                            task.important
+                                ? Icons.star_rounded
+                                : Icons.star_border_rounded,
+                            color: task.important
+                                ? const Color(0xffd49c2c)
+                                : context.muted,
+                            size: 21,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (task.kind == 'stage' && task.parentId == null)
+                      hoverReveal(
+                        keepVisible: progress.total == 0,
+                        child: IconButton(
+                          key: Key('add-child-${task.id}'),
+                          tooltip: '添加子任务',
+                          onPressed: _busy
+                              ? null
+                              : () => _openTask(parent: task),
+                          icon: const Icon(Icons.add, size: 19),
+                        ),
+                      ),
+                    hoverReveal(
+                      child: Builder(
+                        builder: (button) => IconButton(
+                          tooltip: '更多操作',
+                          onPressed: _busy
+                              ? null
+                              : () {
+                                  final box =
+                                      button.findRenderObject() as RenderBox;
+                                  _taskMenu(
+                                    task,
+                                    box.localToGlobal(
+                                      Offset(0, box.size.height),
+                                    ),
+                                  );
+                                },
+                          icon: const Icon(Icons.more_horiz, size: 19),
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
-              if (actionable) ...[
-                IconButton(
-                  key: Key('activity-${task.id}'),
-                  tooltip: doing ? '回到待办' : '开始',
-                  onPressed: _busy ? null : () => _changeDailyTask(task),
-                  icon: Icon(
-                    doing
-                        ? Icons.pause_circle_outline_rounded
-                        : Icons.play_circle_outline_rounded,
-                    color: colors.primary,
-                    size: 20,
-                  ),
-                ),
-                IconButton(
-                  key: Key('focus-${task.id}'),
-                  tooltip: _controller.focus.state.active ? '查看计时' : '专注',
-                  onPressed: _busy ? null : () => _openFocus(task),
-                  icon: const Icon(Icons.timer_outlined, size: 19),
-                ),
-                IconButton(
-                  key: Key('priority-${task.id}'),
-                  tooltip: task.important ? '取消重要' : '标记重要',
-                  onPressed: _busy
-                      ? null
-                      : () => _changeDailyTask(task, priority: true),
-                  icon: Icon(
-                    task.important
-                        ? Icons.star_rounded
-                        : Icons.star_border_rounded,
-                    color: task.important
-                        ? const Color(0xffd49c2c)
-                        : context.muted,
-                    size: 21,
-                  ),
-                ),
-              ],
-              if (task.kind == 'stage' && task.parentId == null)
-                IconButton(
-                  key: Key('add-child-${task.id}'),
-                  tooltip: '添加子任务',
-                  onPressed: _busy ? null : () => _openTask(parent: task),
-                  icon: const Icon(Icons.add, size: 19),
-                ),
-              Builder(
-                builder: (button) => IconButton(
-                  tooltip: '更多操作',
-                  onPressed: _busy
-                      ? null
-                      : () {
-                          final box = button.findRenderObject() as RenderBox;
-                          _taskMenu(
-                            task,
-                            box.localToGlobal(Offset(0, box.size.height)),
-                          );
-                        },
-                  icon: const Icon(Icons.more_horiz, size: 19),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _miniSchedulePill({
+    Key? key,
+    required String label,
+    required IconData icon,
+    required bool primary,
+    required VoidCallback onTap,
+  }) {
+    final colors = context.palette;
+    return Material(
+      key: key,
+      color: primary
+          ? colors.primaryContainer.withValues(alpha: .72)
+          : colors.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: _busy ? null : onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: primary
+                  ? colors.primary.withValues(alpha: .35)
+                  : colors.outlineVariant.withValues(alpha: .65),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 12.5,
+                color: primary ? colors.onPrimaryContainer : context.muted,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: primary ? colors.onPrimaryContainer : colors.onSurface,
                 ),
               ),
             ],
@@ -3495,13 +4285,47 @@ class _WorkspacePageState extends State<WorkspacePage>
     );
   }
 
+  Widget _projectBadge(TodoProject project) {
+    final accent = Color(projectColorHex(project.color));
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: .13),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: accent.withValues(alpha: .28)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            project.title,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: accent,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _badge(String label, Color background, Color color) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 5),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
     decoration: BoxDecoration(
       color: background,
-      borderRadius: BorderRadius.circular(3),
+      borderRadius: BorderRadius.circular(999),
     ),
-    child: Text(label, style: TextStyle(fontSize: 11, color: color)),
+    child: Text(
+      label,
+      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color),
+    ),
   );
 
   Widget _projectList(double sideInset) {
@@ -3900,6 +4724,73 @@ class _ScrollableSheet extends StatelessWidget {
           ? SingleChildScrollView(child: SizedBox(height: 680, child: content))
           : content;
     },
+  );
+}
+
+class _JournalPostmarkPainter extends CustomPainter {
+  final Color color;
+  const _JournalPostmarkPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.25
+      ..strokeCap = StrokeCap.round
+      ..color = color;
+    final stampCenter = Offset(size.width - 22, size.height * .52);
+    canvas.drawCircle(stampCenter, 15, p);
+    canvas.drawCircle(stampCenter, 11.5, p);
+    // Wavy cancellation lines + tiny leaf sprout
+    for (var i = 0; i < 3; i++) {
+      final y = size.height * .34 + i * 7.0;
+      final wave = Path()
+        ..moveTo(4, y)
+        ..quadraticBezierTo(16, y - 3, 28, y)
+        ..quadraticBezierTo(40, y + 3, 50, y);
+      canvas.drawPath(wave, p);
+    }
+    final leaf = Path()
+      ..moveTo(stampCenter.dx, stampCenter.dy + 5)
+      ..lineTo(stampCenter.dx, stampCenter.dy - 4)
+      ..moveTo(stampCenter.dx, stampCenter.dy - 1)
+      ..quadraticBezierTo(
+        stampCenter.dx - 6,
+        stampCenter.dy - 6,
+        stampCenter.dx - 2,
+        stampCenter.dy - 7,
+      )
+      ..moveTo(stampCenter.dx, stampCenter.dy - 2)
+      ..quadraticBezierTo(
+        stampCenter.dx + 6,
+        stampCenter.dy - 6,
+        stampCenter.dx + 2,
+        stampCenter.dy - 7,
+      );
+    canvas.drawPath(leaf, p);
+  }
+
+  @override
+  bool shouldRepaint(covariant _JournalPostmarkPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+class _TaskRowHoverScope extends StatefulWidget {
+  final Widget Function(BuildContext context, bool hovered) builder;
+  const _TaskRowHoverScope({super.key, required this.builder});
+
+  @override
+  State<_TaskRowHoverScope> createState() => _TaskRowHoverScopeState();
+}
+
+class _TaskRowHoverScopeState extends State<_TaskRowHoverScope> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => setState(() => _hovered = true),
+    onExit: (_) => setState(() => _hovered = false),
+    child: widget.builder(context, _hovered),
   );
 }
 
