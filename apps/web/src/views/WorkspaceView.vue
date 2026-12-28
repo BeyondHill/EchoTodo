@@ -18,7 +18,8 @@ import { featuredProjectReward } from '../domain/rewards.ts';
 import { projectColorHex, projectHealthSummary } from '../domain/projects.ts';
 import { exportEchoCardPng } from '../domain/echoCard.ts';
 import { scheduleTask, setTaskActivity, moveTaskToQuadrant } from '../domain/taskActions.ts';
-import { calendarWeek, quickDate, resolveSelectedDay } from '../domain/dates.ts';
+import { calendarFestival, calendarWeek, lunarDateLabel, quickDate, resolveSelectedDay } from '../domain/dates.ts';
+import { shiftDay } from '../domain/planner.ts';
 import TaskForm from '../components/TaskForm.vue';
 import TaskList from '../components/TaskList.vue';
 import ProjectKanban from '../components/ProjectKanban.vue';
@@ -32,6 +33,8 @@ import ProjectPanel from '../components/ProjectPanel.vue';
 import InviteCollaborateDialog from '../components/InviteCollaborateDialog.vue';
 import { useTeams } from '../state/useTeams.ts';
 import { useHabitHall } from '../state/useHabitHall.ts';
+import { useJournal } from '../state/useJournal.ts';
+import { useAccount } from '../state/useAccount.ts';
 import { usePomodoro } from '../state/usePomodoro.ts';
 import type { MyTeamTaskItem } from '../domain/teams.ts';
 import type { PublicHabitSummary } from '../domain/hall.ts';
@@ -50,6 +53,8 @@ const router = useRouter();
 const store = useWorkspace();
 const teamsStore = useTeams();
 const hallStore = useHabitHall();
+const journalStore = useJournal();
+const accountStore = useAccount();
 const focusStore = usePomodoro();
 const {mode,choose,temporary,scene,chooseScene,previewing,resolved:resolvedTheme}=useTheme();
 const modeOptions=[{value:'system',label:'跟随系统'},{value:'light',label:'浅色'},{value:'dark',label:'深色'}] as const;
@@ -110,6 +115,36 @@ watch(selectedOn,()=>{collapsedDaily.value={done:true};});
 const isToday = computed(()=>selectedOn.value===today.value);
 const dayDate = computed(()=>view.value==='today' ? new Date(`${selectedOn.value}T12:00:00`) : now.value);
 const dayLabel = computed(()=>dayDate.value.toLocaleDateString('zh-CN',{month:'long',day:'numeric'}));
+const dayLunarLabel = computed(()=>{
+  const lunar = lunarDateLabel(selectedOn.value);
+  const festival = calendarFestival(selectedOn.value);
+  return [lunar ? `农历${lunar.full}` : '', festival ?? ''].filter(Boolean).join(' · ');
+});
+const yesterdayEcho = computed(()=>{
+  const prev = shiftDay(selectedOn.value, -1);
+  const cloud = journalStore.cloudReviewNotes[prev];
+  if (accountStore.user && typeof cloud === 'string' && cloud.trim()) return cloud.trim();
+  try {
+    const key = JSON.stringify(['echotodo-review-v1', import.meta.env.VITE_API_BASE_URL || '/api/v1', accountStore.user?.id ?? null, prev]);
+    return (localStorage.getItem(key) ?? '').trim();
+  } catch { return ''; }
+});
+const todaySuggestions = computed(()=>{
+  if (view.value !== 'today' || tasks.value.length > 0) return [];
+  const inbox = selectTasks(store.state.tasks, 'inbox', today.value);
+  if (inbox.length >= 3) return inbox.slice(0, 3);
+  const seen = new Set(inbox.map(t => t.id));
+  const parents = new Set(store.state.tasks.map(t => t.parentId).filter(Boolean));
+  const activeIds = new Set(activeProjects.value.map(p => p.id));
+  const extra = store.state.tasks.filter(t => t.status !== 'done' && !parents.has(t.id) && !seen.has(t.id) && t.scheduledOn !== selectedOn.value && !!t.projectId && activeIds.has(t.projectId));
+  return [...inbox, ...extra].slice(0, 3);
+});
+async function scheduleToSelectedDay(task:Task) {
+  try {
+    await store.mutate(s => scheduleTask(s, task.id, selectedOn.value));
+    store.notice = isToday.value ? '已安排到今天' : `已安排到 ${selectedOn.value}`;
+  } catch { /* store keeps visible error */ }
+}
 function selectDay(date:string) {void router.replace({path:'/today',query:{...(date===today.value?{}:{date}),...(isQuadrants.value?{layout:'quadrants'}:{})}});}
 function selectCalendarDay(date:string) {void router.replace({path:'/future',query:{layout:'month',date}});}
 function changeTaskLayout(value:unknown) {
@@ -326,7 +361,7 @@ const viewScenePosition = computed(() => {
     <header class="page-heading">
       <div>
         <h1><span v-if="view==='today'" class="journal-title">{{title}}</span><template v-else>{{isMonth?'月历':title}}</template>
-          <span v-if="view==='today'" class="day-label">{{isToday ? dayLabel + ' ' : ''}}{{dayDate.toLocaleDateString('zh-CN',{weekday:'long'})}}</span>
+          <span v-if="view==='today'" class="day-label">{{isToday ? dayLabel + ' ' : ''}}{{dayDate.toLocaleDateString('zh-CN',{weekday:'long'})}}<template v-if="dayLunarLabel"> · {{dayLunarLabel}}</template></span>
           <svg v-if="view==='today' && isToday" aria-hidden="true" class="sun-doodle" viewBox="0 0 82 50" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9" fill="none">
             <path fill="#ffcf60" stroke="none" d="M25 31C18 9 51 2 54 22c4 20-25 25-29 9Z"/>
             <path d="M36 11c-17 2-18 25-3 29 21 6 28-25 7-29l-6 1M20 15l-5-4m14-4-1-5m12 4 1-5m10 9 4-5m2 13 7-3M17 25l-9-1m12 11-6 3m14 4-2 5"/>
@@ -345,6 +380,9 @@ const viewScenePosition = computed(() => {
         <button v-if="view!=='settings'" class="button create-task" aria-label="添加任务" :disabled="store.saving || (view==='project' && !project) || !!projectIssue" @click="openTask()">
           <UiIcon name="plus"/><span>添加任务</span>
         </button>
+        <RouterLink v-if="view==='today' && yesterdayEcho" to="/review" class="coast-echo-pill" :title="`昨日回响：${yesterdayEcho}`">
+          <span>✦ 昨日回响：{{yesterdayEcho}}</span>
+        </RouterLink>
       </div>
     </header>
   <template v-if="view==='settings'">
@@ -487,7 +525,20 @@ const viewScenePosition = computed(() => {
             <PaperLetter v-if="scene==='coast'"/>
             <QuietLandscape v-else/>
             <h2>{{isToday?'今天还没有安排':'这天还没有安排'}}</h2>
-            <p>记下一件想做的事，或从<RouterLink to="/inbox" class="text-button">待安排</RouterLink>中挑选。</p>
+            <p v-if="!todaySuggestions.length">记下一件想做的事，或从<RouterLink to="/inbox" class="text-button">待安排</RouterLink>中挑选。</p>
+            <template v-else>
+              <p>可以直接挑一件加入{{isToday?'今天':'当天'}}，或在上方快速记下新事。</p>
+              <ul class="today-suggestions" aria-label="建议加入今天的事项">
+                <li v-for="item in todaySuggestions" :key="item.id">
+                  <div class="today-suggestion-copy">
+                    <strong>{{item.title}}</strong>
+                    <small v-if="item.projectId && store.state.projects.find(p=>p.id===item.projectId)">{{store.state.projects.find(p=>p.id===item.projectId)?.title}}</small>
+                  </div>
+                  <button type="button" class="button secondary today-pick-btn" :disabled="store.saving" @click="scheduleToSelectedDay(item)">{{isToday?'加入今天':'加入当天'}}</button>
+                </li>
+              </ul>
+              <RouterLink to="/inbox" class="text-button mt-2">查看全部待安排 →</RouterLink>
+            </template>
           </div>
           <section v-for="group in dailyGroups" :key="group.id" :class="['day-group','day-'+group.id,{'is-open':!collapsedDaily[group.id]}]">
             <button type="button" class="group-collapse-trigger" :aria-expanded="!collapsedDaily[group.id]" @click="toggleDailyGroup(group.id)">
@@ -631,4 +682,14 @@ const viewScenePosition = computed(() => {
 @media (prefers-reduced-motion: reduce){
   .group-collapse-trigger .collapse-chevron,.collapse-panel{transition:none}
 }
+.coast-echo-pill{display:inline-flex;align-items:center;max-width:340px;padding:6px 12px;border-radius:999px;background:rgba(18,38,60,.45);border:1px solid rgba(255,255,255,.32);color:#fff;font-size:12.5px;text-decoration:none;backdrop-filter:blur(6px)}
+.coast-echo-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.coast-echo-pill:hover{background:rgba(18,38,60,.62)}
+.today-suggestions{list-style:none;margin:12px auto 4px;padding:0;width:min(100%,460px);border:1px solid var(--line);border-radius:12px;background:var(--page);text-align:left}
+.today-suggestions li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-bottom:1px dashed var(--line)}
+.today-suggestions li:last-child{border-bottom:none}
+.today-suggestion-copy{min-width:0;display:grid;gap:2px}
+.today-suggestion-copy strong{font-size:13.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.today-suggestion-copy small{font-size:11.5px;color:var(--muted)}
+.today-pick-btn{flex:none;min-height:28px;padding:3px 10px;font-size:12px}
 </style>

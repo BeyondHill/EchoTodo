@@ -7,6 +7,7 @@ import '../domain/models.dart';
 import '../domain/cloud_sync.dart';
 import '../domain/focus.dart';
 import '../domain/habits.dart';
+import '../domain/lunar.dart';
 import '../domain/projects.dart';
 import '../domain/rewards.dart';
 import '../domain/workspace_rules.dart';
@@ -14,6 +15,7 @@ import '../domain/planning.dart';
 import '../domain/planner.dart';
 import 'account_dialog.dart';
 import 'echo_inbox_dialog.dart';
+import 'floating_mini_view.dart';
 import 'habits_page.dart';
 import 'note_dialog.dart';
 import 'project_views.dart';
@@ -529,6 +531,31 @@ class _WorkspacePageState extends State<WorkspacePage>
     if (saved && mounted) _quickTitle.clear();
   }
 
+  Future<bool> _quickAddForToday(String title) async {
+    final trimmed = title.trim();
+    if (_busy || trimmed.isEmpty) return false;
+    return _controller.mutate(
+      (state) => WorkspaceRules.upsertTask(
+        state,
+        TodoTask(id: newId(), title: trimmed, scheduledOn: _today),
+        DateTime.now(),
+      ),
+    );
+  }
+
+  void _openTaskFromMini(TodoTask task) {
+    unawaited(
+      NativeWindowBridge.setMiniMode(false).then((_) {
+        if (!mounted) return;
+        setState(() {
+          _view = 'today';
+          _dayOn = _today;
+        });
+        unawaited(_openTask(task: task));
+      }),
+    );
+  }
+
   Future<void> _toggle(TodoTask task) => _controller
       .mutate(
         (state) => WorkspaceRules.complete(
@@ -665,9 +692,32 @@ class _WorkspacePageState extends State<WorkspacePage>
       child: Focus(
         autofocus: true,
         child: ListenableBuilder(
-          listenable: Listenable.merge([_controller, _controller.focus]),
-          builder: (context, _) => LayoutBuilder(
-            builder: (context, constraints) {
+          listenable: Listenable.merge([
+            _controller,
+            _controller.focus,
+            _controller.hall,
+          ]),
+          builder: (context, _) => ValueListenableBuilder<bool>(
+            valueListenable: NativeWindowBridge.miniMode,
+            builder: (context, miniMode, _) {
+              if (miniMode) {
+                return Scaffold(
+                  key: const ValueKey('mini-shell'),
+                  body: WindowChromeOverlay(
+                    child: FloatingMiniView(
+                      controller: _controller,
+                      today: _today,
+                      busy: _busy,
+                      onCheckInHabit: _checkInHabitToday,
+                      onToggleTask: _toggle,
+                      onQuickAddToday: _quickAddForToday,
+                      onOpenTaskInFull: _openTaskFromMini,
+                    ),
+                  ),
+                );
+              }
+              return LayoutBuilder(
+                builder: (context, constraints) {
               final compact = constraints.maxWidth < 760;
               final coast = _controller.ready && _view == 'today';
               final sideInset = compact
@@ -952,6 +1002,8 @@ class _WorkspacePageState extends State<WorkspacePage>
                 ),
               );
             },
+          );
+            },
           ),
         ),
       ),
@@ -961,9 +1013,25 @@ class _WorkspacePageState extends State<WorkspacePage>
   Widget _todayPage(Size window) {
     final rail = window.width >= 1060 && _layout != 'quadrants';
     final tasks = WorkspaceRules.select(_controller.state, 'today', _dayOn);
+    final lunar = lunarDateLabel(_dayOn);
+    final festival = calendarFestival(_dayOn);
+    final lunarText = [
+      if (lunar != null) '农历${lunar.full}',
+      if (festival != null) festival,
+    ].join(' · ');
+    final prevDay = shiftDay(_dayOn, -1);
+    final yesterdayEcho = _controller.state.reviewNotes[prevDay]?.trim();
     return CoastDay(
       window: window,
       date: DateTime.parse(_dayOn),
+      lunarLabel: lunarText.isEmpty ? null : lunarText,
+      echoQuote: (yesterdayEcho != null && yesterdayEcho.isNotEmpty)
+          ? yesterdayEcho
+          : null,
+      onOpenReview: () => setState(() {
+        _view = 'review';
+        _projectId = null;
+      }),
       onToday: _dayOn == _today
           ? null
           : () => setState(() => _selectDay(_today)),
@@ -2866,8 +2934,47 @@ class _WorkspacePageState extends State<WorkspacePage>
     );
   }
 
+  List<TodoTask> _todayEmptySuggestions() {
+    final inbox = WorkspaceRules.select(_controller.state, 'inbox', _today);
+    if (inbox.length >= 3) return inbox.take(3).toList();
+    final seen = {for (final t in inbox) t.id};
+    final parents = _controller.state.tasks
+        .map((t) => t.parentId)
+        .whereType<String>()
+        .toSet();
+    final activeProjectIds = {
+      for (final p in _controller.state.projects)
+        if (p.status == 'active') p.id,
+    };
+    final extra = _controller.state.tasks.where(
+      (t) =>
+          t.status != 'done' &&
+          !parents.contains(t.id) &&
+          !seen.contains(t.id) &&
+          t.scheduledOn != _dayOn &&
+          t.projectId != null &&
+          activeProjectIds.contains(t.projectId),
+    );
+    return [...inbox, ...extra].take(3).toList();
+  }
+
+  Future<void> _scheduleTaskToSelectedDay(TodoTask task) async {
+    if (_busy) return;
+    await _controller.mutate((state) {
+      final current = state.task(task.id);
+      if (current == null || current.status == 'done') return state;
+      return WorkspaceRules.upsertTask(
+        state,
+        current.copyWith(scheduledOn: _dayOn),
+        DateTime.now(),
+      );
+    });
+  }
+
   Widget _dailyList(List<TodoTask> tasks, List<TodoTask> overdue) {
     final today = _dayOn == _today;
+    final suggestions = tasks.isEmpty ? _todayEmptySuggestions() : const <TodoTask>[];
+    final colors = context.palette;
     final groups = [
       (
         'doing',
@@ -2900,23 +3007,109 @@ class _WorkspacePageState extends State<WorkspacePage>
       children: [
         if (tasks.isEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.only(top: 10),
             child: Paper(
               shadow: false,
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
               child: Column(
                 children: [
-                  const SizedBox(height: 12),
-                  const SketchArt(kind: 'letter', width: 154),
-                  const SizedBox(height: 8),
+                  const SketchArt(kind: 'letter', width: 124),
+                  const SizedBox(height: 6),
                   Text(
                     today ? '今天还没有安排' : '这天还没有安排',
                     style: Journal.heading(18),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   Text(
-                    '在上方记下一件事，或从待安排中挑选。',
+                    suggestions.isEmpty
+                        ? '在上方记下一件事，或从待安排中挑选。'
+                        : '可以从下面直接挑一件加入${today ? '今天' : '当天'}，或在上方快速记下新事。',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
+                  if (suggestions.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerLow,
+                        borderRadius: Journal.corners,
+                        border: Border.all(
+                          color: colors.outlineVariant.withValues(alpha: .65),
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < suggestions.length; i++) ...[
+                            if (i > 0) const JournalRule(),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          suggestions[i].title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                        if (_controller.state.project(
+                                              suggestions[i].projectId,
+                                            )
+                                            case final proj?)
+                                          Text(
+                                            proj.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              color: context.muted,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  OutlinedButton(
+                                    key: Key('pick-today-${suggestions[i].id}'),
+                                    onPressed: _busy
+                                        ? null
+                                        : () => unawaited(
+                                            _scheduleTaskToSelectedDay(
+                                              suggestions[i],
+                                            ),
+                                          ),
+                                    style: OutlinedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      minimumSize: const Size(0, 28),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    child: Text(
+                                      today ? '加入今天' : '加入当天',
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
                   TextButton(
                     onPressed: () => setState(() => _view = 'inbox'),
                     child: const Text('查看待安排 →'),

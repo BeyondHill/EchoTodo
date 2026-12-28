@@ -8,7 +8,9 @@ class CoastDay extends StatelessWidget {
   final Size window;
   final DateTime date;
   final int? pending;
-  final VoidCallback? onToday, onAdd;
+  final String? lunarLabel;
+  final String? echoQuote;
+  final VoidCallback? onToday, onAdd, onOpenReview;
   final Widget child;
 
   const CoastDay({
@@ -19,6 +21,9 @@ class CoastDay extends StatelessWidget {
     required this.onToday,
     required this.onAdd,
     required this.child,
+    this.lunarLabel,
+    this.echoQuote,
+    this.onOpenReview,
   });
 
   static double gutter(double width) => width < 760
@@ -33,11 +38,11 @@ class CoastDay extends StatelessWidget {
       // The small-window scrolling sheet can be taller than the actual window.
       final visibleHeight = math.min(window.height, box.maxHeight);
       final height = math.min(
-        (box.maxWidth * .254).clamp(215.0, 365.0),
-        math.max(142.0, visibleHeight * .33),
+        (box.maxWidth * .208).clamp(180.0, 286.0),
+        math.max(134.0, visibleHeight * .265),
       );
       final inset = gutter(window.width);
-      final short = height < 195;
+      final short = height < 185;
       final narrow = box.maxWidth < 850;
       final overlap = short ? 16.0 : 23.0;
       final dark = context.palette.brightness == Brightness.dark;
@@ -91,9 +96,9 @@ class CoastDay extends StatelessWidget {
                   Padding(
                     padding: EdgeInsets.fromLTRB(
                       inset,
-                      short ? 14 : height * .14,
+                      short ? 10 : height * .11,
                       inset,
-                      overlap + 7,
+                      overlap + 6,
                     ),
                     child: Align(
                       alignment: Alignment.topLeft,
@@ -122,20 +127,24 @@ class CoastDay extends StatelessWidget {
   Widget _heading(double height, bool short) {
     final weekday = '一二三四五六日'[date.weekday - 1];
     final label = '${date.month}月${date.day}日';
-    final fontSize = short ? 32.0 : (height * .18).clamp(37.0, 58.0);
+    final fontSize = short ? 30.0 : (height * .195).clamp(34.0, 50.0);
     final button = FilledButton.styleFrom(
       backgroundColor: const Color(0xfffffdf2),
       foregroundColor: const Color(0xff254766),
-      minimumSize: const Size(0, 37),
-      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 7),
+      minimumSize: const Size(0, 34),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       shape: const StadiumBorder(),
       elevation: 2,
       shadowColor: const Color(0x50143859),
     );
-    final subtitle = onToday == null
+    final baseDate = onToday == null
         ? '$label  星期$weekday'
         : '${date.year}年 · 星期$weekday';
+    final subtitle = (lunarLabel != null && lunarLabel!.isNotEmpty)
+        ? '$baseDate  ·  $lunarLabel'
+        : baseDate;
+    final quote = echoQuote?.trim() ?? '';
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -144,7 +153,7 @@ class CoastDay extends StatelessWidget {
           onToday == null ? '今天' : label,
           style: Journal.brand.copyWith(
             color: Colors.white,
-            height: 1.15,
+            height: 1.12,
             fontSize: fontSize,
             letterSpacing: fontSize * .055,
             fontWeight: FontWeight.w500,
@@ -162,17 +171,17 @@ class CoastDay extends StatelessWidget {
             ],
           ),
         ),
-        SizedBox(height: short ? 3 : 8),
+        SizedBox(height: short ? 2 : 5),
         Text(
           pending == null
               ? subtitle
               : '$subtitle  ·  ${pending == 0 ? '已全部完成' : '$pending 件待完成'}',
           style: TextStyle(
             color: Colors.white,
-            fontSize: short ? 13 : 15,
-            height: 1.5,
+            fontSize: short ? 12.5 : 14.5,
+            height: 1.45,
             fontWeight: FontWeight.w500,
-            letterSpacing: .65,
+            letterSpacing: .5,
             shadows: const [
               Shadow(
                 color: Color(0xe0143f6e),
@@ -182,24 +191,67 @@ class CoastDay extends StatelessWidget {
             ],
           ),
         ),
-        SizedBox(height: short ? 8 : 18),
-        Row(
-          mainAxisSize: MainAxisSize.min,
+        SizedBox(height: short ? 7 : 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            if (onToday != null) ...[
+            if (onToday != null)
               FilledButton(
                 style: button,
                 onPressed: onToday,
                 child: const Text('回到今天'),
               ),
-              const SizedBox(width: 8),
-            ],
             FilledButton.icon(
               style: button,
               onPressed: onAdd,
-              icon: const Icon(Icons.add, size: 17),
+              icon: const Icon(Icons.add, size: 16),
               label: const Text('添加任务'),
             ),
+            if (quote.isNotEmpty)
+              Material(
+                color: const Color(0x5212263C),
+                shape: const StadiumBorder(
+                  side: BorderSide(color: Color(0x4DFFFFFF)),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: onOpenReview,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 360),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.auto_awesome_rounded,
+                            size: 13,
+                            color: Color(0xFFFFE08A),
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              '昨日回响：$quote',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12.5,
+                                height: 1.3,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ],

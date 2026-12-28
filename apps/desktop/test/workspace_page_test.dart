@@ -13,6 +13,7 @@ import 'package:echotodo_desktop/storage/workspace_repository.dart';
 import 'package:echotodo_desktop/ui/workspace_page.dart';
 import 'package:echotodo_desktop/ui/focus_page.dart';
 import 'package:echotodo_desktop/ui/journal_theme.dart';
+import 'package:echotodo_desktop/ui/window_chrome.dart';
 
 void main() {
   late Directory directory;
@@ -710,6 +711,57 @@ void main() {
     );
     await settleSave(tester);
     expect(controller.state.project('p1')!.status, 'completed');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('floating mini mode shows today tasks, quick add, and done fold', (
+    tester,
+  ) async {
+    addTearDown(() {
+      NativeWindowBridge.miniMode.value = false;
+      NativeWindowBridge.alwaysOnTop.value = false;
+      NativeWindowBridge.opacity.value = 1.0;
+    });
+    final today = localDay(DateTime.now());
+    await tester.runAsync(
+      () => controller.mutate(
+        (s) => WorkspaceRules.upsertTask(
+          s,
+          TodoTask(id: 'mini-t1', title: '悬浮便签待办', scheduledOn: today),
+          DateTime.now(),
+        ),
+      ),
+    );
+    await mount(tester);
+    tester.view.physicalSize = const Size(330, 470);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    NativeWindowBridge.miniMode.value = true;
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('floating-mini-view')), findsOneWidget);
+    expect(find.text('悬浮便签待办'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('mini-quick-title')),
+      '便签新增任务',
+    );
+    await tester.runAsync(() => tester.testTextInput.receiveAction(TextInputAction.done));
+    await settleSave(tester);
+    expect(find.text('便签新增任务'), findsOneWidget);
+
+    await tester.runAsync(
+      () => tester.tap(find.byKey(const Key('mini-toggle-mini-t1'))),
+    );
+    await settleSave(tester);
+    expect(find.text('已完成（1）'), findsOneWidget);
+    expect(find.text('悬浮便签待办'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('mini-done-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('悬浮便签待办'), findsOneWidget);
+
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

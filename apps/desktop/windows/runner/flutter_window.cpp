@@ -2,6 +2,8 @@
 
 #include <flutter/standard_method_codec.h>
 
+#include <algorithm>
+#include <cmath>
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -11,9 +13,14 @@ namespace {
 constexpr UINT kTrayCallbackMessage = WM_APP + 1;
 constexpr UINT kTrayIconId = 1001;
 constexpr int kQuickCaptureHotKeyId = 1002;
+constexpr UINT_PTR kTransitionTimerId = 1003;
+constexpr double kFadeOutMs = 75.0;
+constexpr double kSettleMs = 35.0;
+constexpr double kFadeInMs = 155.0;
 constexpr UINT_PTR kMenuOpenId = 2001;
 constexpr UINT_PTR kMenuQuickCaptureId = 2002;
 constexpr UINT_PTR kMenuExitId = 2003;
+constexpr UINT_PTR kMenuMiniModeId = 2004;
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -48,10 +55,246 @@ void FlutterWindow::RestoreFromTray(HWND hwnd) {
   SetForegroundWindow(hwnd);
 }
 
+void FlutterWindow::ApplyAlpha(HWND hwnd, double alpha) {
+  if (!hwnd) return;
+  const double clamped = std::clamp(alpha, 0.0, 1.0);
+  LONG_PTR ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+  if (clamped >= 0.995 && transition_phase_ == 0) {
+    if (ex_style & WS_EX_LAYERED) {
+      SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
+      SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style & ~WS_EX_LAYERED);
+    }
+  } else {
+    if (!(ex_style & WS_EX_LAYERED)) {
+      SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style | WS_EX_LAYERED);
+    }
+    const BYTE byte_alpha = static_cast<BYTE>(std::lround(clamped * 255.0));
+    SetLayeredWindowAttributes(hwnd, 0, byte_alpha, LWA_ALPHA);
+  }
+}
+
+void FlutterWindow::SetWindowOpacity(HWND hwnd, double opacity) {
+  if (!hwnd) return;
+  mini_opacity_ = std::clamp(opacity, 0.55, 1.0);
+  ApplyAlpha(hwnd, mini_opacity_);
+}
+
+void FlutterWindow::SetAlwaysOnTop(HWND hwnd, bool enabled) {
+  if (!hwnd) return;
+  always_on_top_ = enabled;
+  SetWindowPos(hwnd, enabled ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+               SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+  if (window_channel_) {
+    window_channel_->InvokeMethod(
+        "alwaysOnTopChanged",
+        std::make_unique<flutter::EncodableValue>(always_on_top_));
+  }
+}
+
+void FlutterWindow::StartResize(HWND hwnd, const std::string& edge) {
+  if (!hwnd || IsZoomed(hwnd)) return;
+  WPARAM hit = 0;
+  if (edge == "left") {
+    hit = HTLEFT;
+  } else if (edge == "right") {
+    hit = HTRIGHT;
+  } else if (edge == "top") {
+    hit = HTTOP;
+  } else if (edge == "bottom") {
+    hit = HTBOTTOM;
+  } else if (edge == "topLeft") {
+    hit = HTTOPLEFT;
+  } else if (edge == "topRight") {
+    hit = HTTOPRIGHT;
+  } else if (edge == "bottomLeft") {
+    hit = HTBOTTOMLEFT;
+  } else if (edge == "bottomRight") {
+    hit = HTBOTTOMRIGHT;
+  }
+  if (hit == 0) return;
+  ReleaseCapture();
+  SendMessage(hwnd, WM_NCLBUTTONDOWN, hit, 0);
+}
+
+void FlutterWindow::StopTransition(HWND hwnd) {
+  if (transition_phase_ == 0) return;
+  transition_phase_ = 0;
+  if (hwnd) {
+    KillTimer(hwnd, kTransitionTimerId);
+  }
+}
+
+void FlutterWindow::StartTransition(HWND hwnd, const RECT& target, bool to_mini,
+                                    bool maximize_after) {
+  if (!hwnd) return;
+  StopTransition(hwnd);
+  const double scale = FlutterDesktopGetDpiForMonitor(
+                           MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)) /
+                       96.0;
+  transition_target_ = target;
+  transition_to_mini_ = to_mini;
+  transition_maximize_after_ = maximize_after;
+  transition_start_alpha_ = to_mini ? 1.0 : mini_opacity_;
+  transition_target_alpha_ = to_mini ? mini_opacity_ : 1.0;
+  transition_slide_px_ = static_cast<int>(std::lround(12.0 * scale));
+  transition_phase_ = 1;
+  transition_start_ms_ = GetTickCount64();
+  SetTimer(hwnd, kTransitionTimerId, 14, nullptr);
+  TickTransition(hwnd);
+}
+
+void FlutterWindow::TickTransition(HWND hwnd) {
+  if (!hwnd || transition_phase_ == 0) return;
+  const ULONGLONG now = GetTickCount64();
+  const double elapsed = static_cast<double>(now - transition_start_ms_);
+
+  if (transition_phase_ == 1) {
+    // Phase 1: fast GPU-composited fade out (no HWND resize!)
+    const double t = std::clamp(elapsed / kFadeOutMs, 0.0, 1.0);
+    ApplyAlpha(hwnd, transition_start_alpha_ * (1.0 - t));
+    if (t >= 1.0) {
+      // Perform the single resize & Flutter UI switch while invisible (alpha=0)
+      mini_mode_ = transition_to_mini_;
+      always_on_top_ = transition_to_mini_;
+      if (transition_to_mini_ && IsZoomed(hwnd)) {
+        ShowWindow(hwnd, SW_RESTORE);
+      }
+      if (window_channel_) {
+        window_channel_->InvokeMethod(
+            "miniModeChanged",
+            std::make_unique<flutter::EncodableValue>(mini_mode_));
+        window_channel_->InvokeMethod(
+            "alwaysOnTopChanged",
+            std::make_unique<flutter::EncodableValue>(always_on_top_));
+      }
+      if (!transition_to_mini_ && transition_maximize_after_) {
+        SetWindowPos(hwnd, HWND_NOTOPMOST, transition_target_.left,
+                     transition_target_.top,
+                     transition_target_.right - transition_target_.left,
+                     transition_target_.bottom - transition_target_.top,
+                     SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        ShowWindow(hwnd, SW_MAXIMIZE);
+      } else {
+        const int start_y =
+            transition_target_.top +
+            (transition_to_mini_ ? -transition_slide_px_ : transition_slide_px_);
+        SetWindowPos(hwnd,
+                     transition_to_mini_ ? HWND_TOPMOST : HWND_NOTOPMOST,
+                     transition_target_.left, start_y,
+                     transition_target_.right - transition_target_.left,
+                     transition_target_.bottom - transition_target_.top,
+                     SWP_NOACTIVATE | SWP_SHOWWINDOW);
+      }
+      transition_phase_ = 2;
+      transition_start_ms_ = now;
+    }
+    return;
+  }
+
+  if (transition_phase_ == 2) {
+    // Phase 2: brief 2-frame invisible settle so Flutter finishes painting at final size
+    if (elapsed >= kSettleMs) {
+      transition_phase_ = 3;
+      transition_start_ms_ = now;
+    }
+    return;
+  }
+
+  if (transition_phase_ == 3) {
+    // Phase 3: silky GPU-composited fade-in + gentle slide (SWP_NOSIZE, zero relayout!)
+    const double t = std::clamp(elapsed / kFadeInMs, 0.0, 1.0);
+    const double inv = 1.0 - t;
+    const double ease = 1.0 - inv * inv * inv;  // easeOutCubic
+
+    if (!(!transition_to_mini_ && transition_maximize_after_)) {
+      const int offset = static_cast<int>(
+          std::lround(transition_slide_px_ * (1.0 - ease)));
+      const int y =
+          transition_target_.top + (transition_to_mini_ ? -offset : offset);
+      SetWindowPos(hwnd,
+                   transition_to_mini_ ? HWND_TOPMOST : HWND_NOTOPMOST,
+                   transition_target_.left, y, 0, 0,
+                   SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    }
+    ApplyAlpha(hwnd, transition_target_alpha_ * ease);
+
+    if (t >= 1.0) {
+      const double final_alpha = transition_target_alpha_;
+      StopTransition(hwnd);
+      ApplyAlpha(hwnd, final_alpha);
+    }
+  }
+}
+
+void FlutterWindow::SetMiniMode(HWND hwnd, bool enabled) {
+  if (!hwnd) return;
+  if (transition_phase_ == 0 && mini_mode_ == enabled) return;
+  if (transition_phase_ != 0 && transition_to_mini_ == enabled) return;
+  StopTransition(hwnd);
+
+  HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+  const double scale = FlutterDesktopGetDpiForMonitor(monitor) / 96.0;
+
+  MONITORINFO mi{};
+  mi.cbSize = sizeof(MONITORINFO);
+  RECT work{0, 0, 1280, 800};
+  if (GetMonitorInfoW(monitor, &mi)) {
+    work = mi.rcWork;
+  }
+
+  if (enabled) {
+    saved_maximized_ = IsZoomed(hwnd) != FALSE;
+    WINDOWPLACEMENT wp{};
+    wp.length = sizeof(WINDOWPLACEMENT);
+    if (GetWindowPlacement(hwnd, &wp)) {
+      saved_rect_ = wp.rcNormalPosition;
+      has_saved_rect_ = true;
+    } else if (GetWindowRect(hwnd, &saved_rect_)) {
+      has_saved_rect_ = true;
+    }
+
+    const int width = static_cast<int>(std::lround(mini_width_ * scale));
+    const int height = static_cast<int>(std::lround(mini_height_ * scale));
+    const int margin = static_cast<int>(std::lround(16.0 * scale));
+    RECT target{};
+    target.left = work.right - width - margin;
+    target.top = work.top + margin;
+    target.right = target.left + width;
+    target.bottom = target.top + height;
+
+    StartTransition(hwnd, target, true, false);
+  } else {
+    RECT cur{};
+    if (GetWindowRect(hwnd, &cur) && scale > 0.0) {
+      mini_width_ =
+          std::clamp((cur.right - cur.left) / scale, 260.0, 720.0);
+      mini_height_ =
+          std::clamp((cur.bottom - cur.top) / scale, 300.0, 960.0);
+    }
+
+    RECT target{};
+    if (has_saved_rect_) {
+      target = saved_rect_;
+    } else {
+      const int w = static_cast<int>(std::lround(1220.0 * scale));
+      const int h = static_cast<int>(std::lround(760.0 * scale));
+      target.left = work.left + ((work.right - work.left) - w) / 2;
+      target.top = work.top + ((work.bottom - work.top) - h) / 2;
+      target.right = target.left + w;
+      target.bottom = target.top + h;
+    }
+
+    StartTransition(hwnd, target, false, saved_maximized_);
+  }
+}
+
 void FlutterWindow::ShowTrayMenu(HWND hwnd) {
   HMENU menu = CreatePopupMenu();
   if (!menu) return;
   AppendMenuW(menu, MF_STRING, kMenuOpenId, L"\u6253\u5f00\u56de\u54cd");
+  AppendMenuW(menu, MF_STRING, kMenuMiniModeId,
+              mini_mode_ ? L"\u6062\u590d\u5b8c\u6574\u7a97\u53e3"
+                         : L"\u53f3\u4e0a\u89d2\u60ac\u6d6e\u4fbf\u7b7e");
   AppendMenuW(menu, MF_STRING, kMenuQuickCaptureId,
               L"\u5feb\u901f\u8bb0\u5f55 (Alt+Shift+E)");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -67,6 +310,9 @@ void FlutterWindow::ShowTrayMenu(HWND hwnd) {
 
   if (cmd == kMenuOpenId) {
     RestoreFromTray(hwnd);
+  } else if (cmd == kMenuMiniModeId) {
+    RestoreFromTray(hwnd);
+    SetMiniMode(hwnd, !mini_mode_);
   } else if (cmd == kMenuQuickCaptureId) {
     RestoreFromTray(hwnd);
     if (window_channel_) {
@@ -121,6 +367,11 @@ bool FlutterWindow::OnCreate() {
           ReleaseCapture();
           SendMessage(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
           result->Success();
+        } else if (method == "startResize") {
+          if (const auto* edge = std::get_if<std::string>(call.arguments())) {
+            StartResize(hwnd, *edge);
+          }
+          result->Success();
         } else if (method == "minimize") {
           ShowWindow(hwnd, SW_MINIMIZE);
           result->Success();
@@ -136,6 +387,21 @@ bool FlutterWindow::OnCreate() {
             minimize_to_tray_ = *enabled;
           }
           result->Success(flutter::EncodableValue(minimize_to_tray_));
+        } else if (method == "setMiniMode") {
+          if (const auto* enabled = std::get_if<bool>(call.arguments())) {
+            SetMiniMode(hwnd, *enabled);
+          }
+          result->Success(flutter::EncodableValue(mini_mode_));
+        } else if (method == "setAlwaysOnTop") {
+          if (const auto* enabled = std::get_if<bool>(call.arguments())) {
+            SetAlwaysOnTop(hwnd, *enabled);
+          }
+          result->Success(flutter::EncodableValue(always_on_top_));
+        } else if (method == "setOpacity") {
+          if (const auto* value = std::get_if<double>(call.arguments())) {
+            SetWindowOpacity(hwnd, *value);
+          }
+          result->Success(flutter::EncodableValue(mini_opacity_));
         } else if (method == "exitApp") {
           allow_real_close_ = true;
           PostMessage(hwnd, WM_CLOSE, 0, 0);
@@ -162,6 +428,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   if (HWND hwnd = GetHandle()) {
+    StopTransition(hwnd);
     UnregisterHotKey(hwnd, kQuickCaptureHotKeyId);
   }
   RemoveTrayIcon();
@@ -192,6 +459,18 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     if (window_channel_) {
       window_channel_->InvokeMethod("quickCapture", nullptr);
     }
+    return 0;
+  } else if (message == WM_TIMER && wparam == kTransitionTimerId) {
+    TickTransition(hwnd);
+    return 0;
+  } else if (message == WM_GETMINMAXINFO &&
+             (mini_mode_ || (transition_phase_ != 0 && transition_to_mini_))) {
+    auto info = reinterpret_cast<MINMAXINFO*>(lparam);
+    const double scale = FlutterDesktopGetDpiForMonitor(
+                             MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)) /
+                         96.0;
+    info->ptMinTrackSize.x = static_cast<LONG>(std::lround(260.0 * scale));
+    info->ptMinTrackSize.y = static_cast<LONG>(std::lround(300.0 * scale));
     return 0;
   } else if (message == WM_CLOSE && minimize_to_tray_ && !allow_real_close_ &&
              tray_added_) {
