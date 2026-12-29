@@ -102,8 +102,16 @@ const redeemedRewards = computed(() =>
 );
 const unlockedCount = computed(() => unlockedRewardsCount(store.state));
 
-const summary = computed(() => dailyHabitSummary(store.state, today.value));
-const totalCheckins = computed(() => allHabits.value.reduce((sum, h) => sum + h.checkins.length, 0));
+const summary = computed(() => {
+  const local = dailyHabitSummary(store.state, today.value);
+  const hallChecked = hall.myItems.filter((h) => h.checkedInToday).length;
+  return { checked: local.checked + hallChecked, total: local.total + hall.myItems.length };
+});
+const totalCheckins = computed(
+  () =>
+    allHabits.value.reduce((sum, h) => sum + h.checkins.length, 0) +
+    hall.myItems.reduce((sum, h) => sum + h.myTotalDays, 0),
+);
 const monthCheckins = computed(() =>
   allHabits.value.reduce((sum, h) => sum + habitMonthCount(h, today.value), 0),
 );
@@ -336,12 +344,9 @@ async function removeHabit(habit: Habit) {
     <HabitHallPanel v-if="activeTab === 'hall'" :day="today" @publish="openEditor(undefined, true)" />
 
     <template v-else-if="activeTab === 'habits'">
-    <section v-if="hall.myItems.length" class="surface joined-hall-box">
+    <section v-if="hall.myItems.length" class="joined-hall-section">
       <header class="joined-hall-head">
-        <div>
-          <h3>我加入的大厅打卡（{{ hall.myItems.length }}）</h3>
-          <small class="muted">每天一起点亮，点开可查看今日伙伴并送出回响</small>
-        </div>
+        <h3>我加入的大厅打卡（{{ hall.myItems.length }}）</h3>
         <button type="button" class="text-button" @click="selectTab('hall')">去大厅逛逛 →</button>
       </header>
       <div class="joined-hall-list">
@@ -352,13 +357,15 @@ async function removeHabit(habit: Habit) {
           :style="{ '--habit-accent': HABIT_COLOR_HEX[item.color] ?? '#285e89' }"
         >
           <div class="joined-hall-info">
-            <span class="habit-dot" aria-hidden="true"></span>
-            <strong>{{ item.title }}</strong>
-            <span class="habit-tag">{{ HALL_CATEGORY_LABELS[item.category] ?? '其他' }}</span>
-            <small class="muted">今日 {{ item.checkedInTodayCount }} / {{ item.memberCount }} 人点亮 · 我已坚持 {{ item.myTotalDays }} 天</small>
+            <div class="joined-hall-title">
+              <span class="habit-dot" aria-hidden="true"></span>
+              <strong>{{ item.title }}</strong>
+              <span class="habit-tag">{{ HALL_CATEGORY_LABELS[item.category] ?? '其他' }}</span>
+            </div>
+            <small class="muted">今日 {{ item.checkedInTodayCount }} / {{ item.memberCount }} 人点亮 · 坚持 {{ item.myTotalDays }} 天</small>
           </div>
           <div class="joined-hall-actions">
-            <span v-if="item.checkedInToday" class="checkin-btn checked readonly">✓ 今日已打卡</span>
+            <span v-if="item.checkedInToday" class="checkin-btn checked readonly">✓ 已打卡</span>
             <button
               v-else
               type="button"
@@ -838,50 +845,60 @@ async function removeHabit(habit: Habit) {
   border: 1px solid var(--line);
   margin: 18px 0 4px;
 }
-.joined-hall-box {
-  margin: 14px 0 10px;
-  padding: 14px 16px;
+.joined-hall-section {
+  margin: 12px 0 12px;
 }
 .joined-hall-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
+  gap: 10px;
+  margin-bottom: 8px;
 }
 .joined-hall-head h3 {
-  margin: 0 0 2px;
-  font-size: 14px;
+  margin: 0;
+  font-size: 13px;
   font-weight: 600;
+  color: var(--muted);
 }
 .joined-hall-list {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 .joined-hall-row {
-  display: flex;
-  flex-wrap: wrap;
+  display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--page);
+  gap: 14px;
+  max-width: 380px;
+  padding: 9px 13px;
+  border-radius: 12px;
+  background: var(--surface);
   border: 1px solid var(--line);
+  box-shadow: var(--shadow);
 }
 .joined-hall-info {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
   font-size: 13px;
+}
+.joined-hall-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.joined-hall-title strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .joined-hall-actions {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  flex: none;
 }
 .habits-main-tabs button {
   display: inline-flex;

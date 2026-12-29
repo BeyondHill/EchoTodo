@@ -229,13 +229,13 @@ struct EchoesView: View {
                     NotebookHeading(title: "回响纪念册（\(milestones.count)）")
                 }
             }
-            .listStyle(.insetGrouped)
+            .notebookGroupedList()
             .scrollContentBackground(.hidden)
             .background(NotebookTheme.page)
             .navigationTitle("回响")
             .toolbar {
                 if store.isLoggedIn {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    ToolbarItem(placement: PlatformToolbarPlacement.trailing) {
                         Button {
                             showingInbox = true
                         } label: {
@@ -353,7 +353,7 @@ struct EchoInboxSheet: View {
                 }
             }
             .navigationTitle("回响动态")
-            .navigationBarTitleDisplayMode(.inline)
+            .notebookInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }
@@ -363,5 +363,6 @@ struct EchoInboxSheet: View {
                 await store.refreshEchoInbox()
             }
         }
+        .notebookSheetFrame(minWidth: 460, idealWidth: 520, minHeight: 380, idealHeight: 500)
     }
 }

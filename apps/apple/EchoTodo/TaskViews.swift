@@ -77,7 +77,7 @@ struct TodayView: View {
                     editingTask = TodoTask(title: "", scheduledOn: day)
                 }
             }
-            .toolbar(.hidden, for: .navigationBar)
+            .notebookHideNavigationBar()
             .sheet(item: $editingTask) { TaskEditorView(task: $0) }
             .sheet(isPresented: $showingFeedbackSettings) { FeedbackSettingsView() }
         }
@@ -737,6 +737,10 @@ struct TaskRowView: View {
             } label: {
                 Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
             }
+            #if os(macOS)
+            .menuStyle(.borderlessButton)
+            .frame(width: 44)
+            #endif
             .accessibilityLabel("\(task.title)的操作")
         }
         .padding(.vertical, 8)
@@ -789,7 +793,7 @@ private struct ScheduleSheet: View {
                     .padding(.horizontal)
             }
             .navigationTitle("改期")
-            .navigationBarTitleDisplayMode(.inline)
+            .notebookInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -809,6 +813,7 @@ private struct ScheduleSheet: View {
             }
             .saveFailureAlert($error)
         }
+        .notebookSheetFrame(minWidth: 380, idealWidth: 420, minHeight: 420, idealHeight: 460)
         .presentationDetents([.height(454), .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(22)

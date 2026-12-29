@@ -227,7 +227,12 @@ function durationLabel(value:number) {
 </template>
 <style scoped>
 .focus-page .page-heading,.focus-page .focus-layout,.focus-page .focus-records{max-width:1040px;margin-inline:auto}
-.focus-preset-row{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:14px}
+.focus-page .page-heading{margin:12px auto 14px}
+.focus-page .focus-paper{padding:18px 22px 16px}
+.focus-page .focus-task-field{margin-top:12px;min-height:54px}
+.focus-page .focus-dial{width:clamp(210px,27vh,244px);margin:10px auto 12px}
+.focus-page .focus-records{margin-top:14px;padding:14px 18px;background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(4px)}
+.focus-preset-row{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:10px}
 .focus-preset-pill{padding:3px 11px;border-radius:999px;border:1px solid var(--line);background:var(--page);color:var(--muted);font-size:12px;font-weight:500;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
 .focus-preset-pill.active{background:color-mix(in srgb,var(--accent) 15%,var(--surface));border-color:color-mix(in srgb,var(--accent) 48%,var(--line));color:var(--accent);font-weight:600}
 .focus-after-card{margin-top:14px;padding:10px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--warm,#b87d1c) 35%,var(--line));background:color-mix(in srgb,var(--butter,#ffe59e) 26%,var(--surface));display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px}

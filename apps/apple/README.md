@@ -1,8 +1,10 @@
-# 回响 / EchoTodo iOS 客户端（首版代码，待 Mac 验证）
+# 回响 / EchoTodo Apple 客户端（iOS & macOS SwiftUI 双端工程）
 
-2026-10-30：应用显示「回响」，工程与 scheme 为 EchoTodo，核心模块为 EchoTodoCore。Bundle ID、存储路径与反馈偏好保持旧值以保留数据，见[品牌兼容说明](../../docs/branding.md)。
+2026-10-30：应用显示「回响」，工程与 scheme 为 EchoTodo，核心模块为 EchoTodoCore。Bundle ID、存储路径与反馈偏好见[品牌与运行标识](../../docs/branding.md)。
 
-推荐使用 Swift + SwiftUI，最低 iOS 17；首版提供任务、项目、总任务和一级子任务管理，在设备本地保存，不接云同步或第三方依赖。
+使用原生 Swift + SwiftUI 单 Target 双平台架构（Multiplatform），最低支持 **iOS 17** 与 **macOS 14（Sonoma）**，无第三方生产依赖：
+- **macOS 端**：原生 `NavigationSplitView` 侧边栏布局、菜单栏快捷键（`⌘N` 新建今日任务、`⇧⌘N` 新建待安排任务、`⌘1`～`⌘5` 切换栏目、`⌘R` 立即同步云端、`⌘,` 打开账号与设置窗口），完整支持明暗外观与多尺寸程序坞图标。
+- **iOS 端**：底部五栏 `TabView` 导航、手势与触觉反馈。
 
 - [技术栈与技术方案](../../docs/superpowers/specs/2026-10-10-ios-technical-design.md)
 - [首版实施计划](../../docs/superpowers/plans/2026-10-10-ios-local-mvp.md)
@@ -26,26 +28,36 @@
 
 首版暂不包含番茄钟、通知、四象限、月历、备份导入导出、账号或云同步。用户已移除小岛功能，本轮及后续迁移计划不开发小岛。
 
-## 在 Mac 打开运行
+## 在 Mac 打开运行（macOS 原生桌面 & iOS）
 
-1. 使用支持 iOS 17 / Swift 5.9 或更新版本的 Xcode；macOS 和真机系统须与所选 Xcode 兼容。
-2. 从仓库根目录执行 `open apps/apple/EchoTodo.xcodeproj`。
-3. 选择 **EchoTodo** scheme、iPhone 模拟器，按 **⌘R** 编译运行。
-4. 真机运行前在 target 的 **Signing & Capabilities** 选择自己的 **Team**，把 `com.example.echotodo` 改为自己的唯一 Bundle Identifier。模拟器不需要开发 Team。
+1. 使用支持 iOS 17 / macOS 14 / Swift 5.9 或更新版本的完整 Xcode（Xcode 15.3+ / Xcode 16+）。
+2. 从仓库根目录执行：
+   ```bash
+   open apps/apple/EchoTodo.xcodeproj
+   ```
+3. **运行 macOS 桌面端**：
+   - 在 Xcode 顶部栏选择 **EchoTodo** scheme，运行目标选择 **My Mac**，按 **⌘R** 直接编译运行（本地开发默认使用 Sign to Run Locally，无需付费开发者证书即可在本机运行与登录云端）。
+   - 如需正式打包 `.app` 分发：在 **Signing & Capabilities** 选择你的 **Team** 并修改唯一 Bundle Identifier（如 `com.yourteam.echotodo`），随后点击菜单 **Product → Archive → Distribute App**（自用可选 Copy App，对外分发选 Developer ID 签名与公证或 App Store Connect）。
+4. **运行 iOS 端**：
+   - 将顶部运行目标切换为 **iPhone 模拟器**，按 **⌘R** 编译运行；真机运行前同样在 **Signing & Capabilities** 选择自己的 **Team** 与唯一 Bundle Identifier。
 
-应用 target 编译 `EchoTodo/` 和 `Sources/EchoTodoCore/` 的源码。Swift Package 单独编译核心规则用于测试；Xcode 应用 scheme 中没有测试 target，⌘U 不会执行下面的核心测试。
+应用 target 同时支持 `macosx`、`iphoneos` 和 `iphonesimulator`，编译 `EchoTodo/` 和 `Sources/EchoTodoCore/` 的源码。Swift Package 单独编译核心规则用于测试；Xcode 应用 scheme 中没有测试 target，⌘U 不会执行下面的核心测试。
 
-## 核心测试
+## 核心测试与命令行编译检查
 
-在具备 Swift 5.9+ 的 Mac 上，从仓库根目录运行，覆盖本轮完成/撤回、日期、一级关系、视图、项目限制及本地文件保存边界：
+在具备完整 Xcode 的 Mac 上，从仓库根目录运行核心规则测试：
 
 ```bash
 swift test --package-path apps/apple
 ```
 
-该命令只测试 Foundation 核心规则和本地存储，不会编译 SwiftUI 应用。当前 Windows 环境没有 Swift/Xcode，不能执行这些测试。
+一键执行核心测试 + **macOS 原生 Debug 编译验证**（不签名、不改动本机用户数据）：
 
-也可以执行本轮的核心测试及一次模拟器 Debug 编译，不安装依赖、不签名、不启动 App：
+```bash
+bash apps/apple/scripts/check-macos.sh
+```
+
+一键执行核心测试 + **iOS 模拟器 Debug 编译验证**：
 
 ```bash
 bash apps/apple/scripts/check-ios.sh
@@ -74,6 +86,4 @@ python apps/apple/scripts/check_project.py
 
 震动和声音偏好通过 `UserDefaults` 保存，减少动画沿用工作区设置；未修改任务 JSON 格式。完成音效为项目生成的原创 0.24 秒双音提示，使用系统 `AVFoundation` 播放，无下载素材或第三方依赖。
 
-本地文件位于应用沙盒 `Application Support/EchoTodo/workspace.json`。当前没有导出入口；卸载 App 可能丢失数据，重要事项请另留副本。
-
-Web 的 IndexedDB 与 iOS 的本地文件相互独立，暂无跨端数据迁移或同步。macOS 客户端继续保留为后续规划。
+本地文件位于对应平台的应用支持目录（macOS 为 `~/Library/Application Support/EchoTodo/workspace.json`，iOS 为应用沙盒 `Application Support/EchoTodo/workspace.json`）。登录后与 Web、桌面端共享同一份云端工作区。

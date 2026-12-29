@@ -857,9 +857,23 @@ class _WorkspacePageState extends State<WorkspacePage>
                       ),
                       const JournalRule(vertical: true),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                        child: Stack(
+                          fit: StackFit.expand,
                           children: [
+                            if (!coast && _controller.ready)
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                bottom: 0,
+                                child: BottomHorizonScene(
+                                  scene: _viewScene(),
+                                  height: 205,
+                                  alignment: _viewSceneAlignment(),
+                                ),
+                              ),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
                             if (NativeWindowBridge.isWindows &&
                                 (!coast || hasTopBanner))
                               const WindowDragArea(
@@ -868,7 +882,10 @@ class _WorkspacePageState extends State<WorkspacePage>
                             Expanded(
                               child: _ScrollableSheet(
                                 key: ValueKey(_view),
-                                enabled: _view != 'review' && _view != 'habits',
+                                enabled:
+                                    _view != 'review' &&
+                                    _view != 'habits' &&
+                                    _view != 'focus',
                                 padding: EdgeInsets.zero,
                                 child: Column(
                                   crossAxisAlignment:
@@ -1047,6 +1064,19 @@ class _WorkspacePageState extends State<WorkspacePage>
                                     }),
                                   ),
                                 )
+                              else if (_view == 'focus')
+                                Expanded(
+                                  child: FocusPage(
+                                    controller: _controller,
+                                    initialTaskId: _focusTaskId,
+                                    sideInset: sideInset,
+                                    topInset: NativeWindowBridge.isWindows
+                                        ? 10
+                                        : 24,
+                                    onBack: () =>
+                                        setState(() => _view = 'today'),
+                                  ),
+                                )
                               else ...[
                                 Padding(
                                   padding: EdgeInsets.fromLTRB(
@@ -1055,16 +1085,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                                     sideInset,
                                     0,
                                   ),
-                                  child: _view == 'focus' || _view == 'review'
-                                      ? Center(
-                                          child: ConstrainedBox(
-                                            constraints: const BoxConstraints(
-                                              maxWidth: 1040,
-                                            ),
-                                            child: _heading(),
-                                          ),
-                                        )
-                                      : _heading(),
+                                  child: _heading(),
                                 ),
                                 const SizedBox(height: 20),
                                 Expanded(
@@ -1091,18 +1112,14 @@ class _WorkspacePageState extends State<WorkspacePage>
                                               _pendingTeamProjectId,
                                           onOpenAccount: _openAccount,
                                         )
-                                      : _view == 'focus'
-                                      ? FocusPage(
-                                          controller: _controller,
-                                          initialTaskId: _focusTaskId,
-                                          sideInset: sideInset,
-                                        )
                                       : _planningArea(sideInset: sideInset),
                                 ),
                               ],
                                   ],
                                 ),
                               ),
+                            ),
+                              ],
                             ),
                           ],
                         ),
@@ -1838,12 +1855,14 @@ class _WorkspacePageState extends State<WorkspacePage>
               ),
             ),
           ),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 14,
-            runSpacing: 8,
-            children: [
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 14,
+              runSpacing: 8,
+              children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1935,6 +1954,7 @@ class _WorkspacePageState extends State<WorkspacePage>
           ],
         ),
             ],
+          ),
           ),
         ],
       ),
@@ -2283,6 +2303,9 @@ class _WorkspacePageState extends State<WorkspacePage>
     'inbox' => 'inbox',
     'done' => 'done',
     'projects' || 'project' => 'projects',
+    'habits' || 'teams' => 'habits',
+    'focus' => 'focus',
+    'review' => 'review',
     _ => 'all',
   };
 
@@ -2291,13 +2314,15 @@ class _WorkspacePageState extends State<WorkspacePage>
     'inbox' => const Alignment(0, .38),
     'done' => const Alignment(0, .32),
     'projects' || 'project' => const Alignment(0, .34),
+    'focus' => const Alignment(0, .20),
+    'review' => const Alignment(0, .35),
     _ => const Alignment(0, .35),
   };
 
   Widget _taskContent({double sideInset = 0}) {
     final inset = sideInset > 0
-        ? EdgeInsets.symmetric(horizontal: sideInset)
-        : EdgeInsets.zero;
+        ? EdgeInsets.fromLTRB(sideInset, 0, sideInset, 28)
+        : const EdgeInsets.only(bottom: 28);
     if (_view == 'future' && _layout == 'calendar') {
       final tasks = WorkspaceRules.select(
         _controller.state,
@@ -2330,20 +2355,6 @@ class _WorkspacePageState extends State<WorkspacePage>
                   ),
                 ..._taskRows(tasks),
               ],
-            ),
-          ),
-          const SliverFillRemaining(
-            hasScrollBody: false,
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: Padding(
-                padding: EdgeInsets.only(top: 12),
-                child: BottomHorizonScene(
-                  scene: 'lists',
-                  height: 215,
-                  alignment: Alignment(0, .42),
-                ),
-              ),
             ),
           ),
         ],
@@ -2396,20 +2407,6 @@ class _WorkspacePageState extends State<WorkspacePage>
                   ),
                 ProjectNotesCard(controller: _controller, project: _project!),
               ],
-            ),
-          ),
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: BottomHorizonScene(
-                  scene: _viewScene(),
-                  height: 225,
-                  alignment: _viewSceneAlignment(),
-                ),
-              ),
             ),
           ),
         ],
@@ -2476,20 +2473,6 @@ class _WorkspacePageState extends State<WorkspacePage>
               if (_view == 'project' && _project != null)
                 ProjectNotesCard(controller: _controller, project: _project!),
             ],
-          ),
-        ),
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: BottomHorizonScene(
-                scene: _viewScene(),
-                height: 225,
-                alignment: _viewSceneAlignment(),
-              ),
-            ),
           ),
         ),
       ],
@@ -3240,22 +3223,8 @@ class _WorkspacePageState extends State<WorkspacePage>
     return CustomScrollView(
       slivers: [
         SliverPadding(
-          padding: inset,
+          padding: inset.add(const EdgeInsets.only(bottom: 28)),
           sliver: SliverList.list(children: children),
-        ),
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: BottomHorizonScene(
-                scene: _viewScene(),
-                height: 225,
-                alignment: _viewSceneAlignment(),
-              ),
-            ),
-          ),
         ),
       ],
     );
@@ -3494,22 +3463,8 @@ class _WorkspacePageState extends State<WorkspacePage>
     return CustomScrollView(
       slivers: [
         SliverPadding(
-          padding: inset,
+          padding: inset.add(const EdgeInsets.only(bottom: 28)),
           sliver: SliverList.list(children: children),
-        ),
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: BottomHorizonScene(
-                scene: _viewScene(),
-                height: 225,
-                alignment: _viewSceneAlignment(),
-              ),
-            ),
-          ),
         ),
       ],
     );
@@ -4485,20 +4440,6 @@ class _WorkspacePageState extends State<WorkspacePage>
                       ),
                   ],
                 ],
-              ),
-            ),
-            const SliverFillRemaining(
-              hasScrollBody: false,
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: Padding(
-                  padding: EdgeInsets.only(top: 12),
-                  child: BottomHorizonScene(
-                    scene: 'projects',
-                    height: 230,
-                    alignment: Alignment(0, .34),
-                  ),
-                ),
               ),
             ),
           ],

@@ -11,7 +11,6 @@ import '../domain/workspace_rules.dart';
 import '../state/workspace_controller.dart';
 import 'echo_card_dialog.dart';
 import 'journal_theme.dart';
-import 'journal_widgets.dart';
 import 'note_dialog.dart';
 
 class ReviewPage extends StatefulWidget {
@@ -249,8 +248,8 @@ class _ReviewPageState extends State<ReviewPage> {
           ),
           sliver: SliverToBoxAdapter(
             child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1040),
+              child: SizedBox(
+                width: 1040,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -343,23 +342,9 @@ class _ReviewPageState extends State<ReviewPage> {
           _trendSection(context, ready ? controller.focus.state.records : const []),
                 const SizedBox(height: 20),
                 _milestonesSection(context),
-                const SizedBox(height: 8),
+                const SizedBox(height: 24),
               ],
             ),
-              ),
-            ),
-          ),
-        ),
-        const SliverFillRemaining(
-          hasScrollBody: false,
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: EdgeInsets.only(top: 10),
-              child: BottomHorizonScene(
-                scene: 'review',
-                height: 215,
-                alignment: Alignment(0, .35),
               ),
             ),
           ),

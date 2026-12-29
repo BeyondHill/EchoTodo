@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 enum NotebookTheme {
     static let page = adaptive(0xFCFAF4, 0x171F2E)
@@ -16,7 +20,8 @@ enum NotebookTheme {
     static let softSeal = adaptive(0xFBE9DC, 0x493635)
 
     private static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
-        Color(uiColor: UIColor { traits in
+        #if canImport(UIKit)
+        return Color(uiColor: UIColor { traits in
             let hex = traits.userInterfaceStyle == .dark ? dark : light
             return UIColor(
                 red: CGFloat((hex >> 16) & 255) / 255,
@@ -24,6 +29,17 @@ enum NotebookTheme {
                 blue: CGFloat(hex & 255) / 255, alpha: 1
             )
         })
+        #elseif canImport(AppKit)
+        return Color(nsColor: NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            let hex = isDark ? dark : light
+            return NSColor(
+                srgbRed: CGFloat((hex >> 16) & 255) / 255,
+                green: CGFloat((hex >> 8) & 255) / 255,
+                blue: CGFloat(hex & 255) / 255, alpha: 1
+            )
+        })
+        #endif
     }
 }
 
@@ -96,11 +112,18 @@ private struct NotebookCard: ViewModifier {
 
 private struct NotebookList: ViewModifier {
     func body(content: Content) -> some View {
+        #if os(iOS)
         content
             .listStyle(.plain)
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background(NotebookTheme.page)
+        #else
+        content
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(NotebookTheme.page)
+        #endif
     }
 }
 

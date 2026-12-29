@@ -79,13 +79,15 @@ final class KeychainCloudSessionStorage: CloudSessionPersistence {
 
     private static func saveToKeychain(data: Data, service: String, account: String) throws {
         deleteFromKeychain(service: service, account: account)
-        let query: [String: Any] = [
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
-            kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            kSecValueData as String: data
         ]
+        #if os(iOS)
+        query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        #endif
         let status = SecItemAdd(query as CFDictionary, nil)
         guard status == errSecSuccess else {
             throw WorkspaceError.invalid("无法在系统钥匙串中保存登录状态，本地任务未改变。")

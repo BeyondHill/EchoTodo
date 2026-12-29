@@ -109,7 +109,7 @@ struct AccountSettingsSection: View {
                     .disabled(busy)
 
                     TextField("用户名（3–64 位字母数字）", text: $username)
-                        .textInputAutocapitalization(.never)
+                        .notebookAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .disabled(busy)
 

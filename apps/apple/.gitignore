@@ -1,6 +1,7 @@
 .build/
 .swiftpm/
 DerivedData/
+DerivedData-macOS/
 xcuserdata/
 *.xcuserstate
 .DS_Store

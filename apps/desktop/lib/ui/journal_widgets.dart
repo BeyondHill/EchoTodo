@@ -1614,7 +1614,7 @@ class BottomHorizonScene extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               Opacity(
-                opacity: dark ? .88 : .94,
+                opacity: dark ? .70 : .78,
                 child: AnimatedSwitcher(
                   duration: context.motion,
                   child: Image.asset(
@@ -1635,12 +1635,12 @@ class BottomHorizonScene extends StatelessWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    stops: const [0.0, 0.22, 0.52, 0.82, 1.0],
+                    stops: const [0.0, 0.26, 0.56, 0.84, 1.0],
                     colors: [
                       paper,
-                      paper.withValues(alpha: .88),
-                      paper.withValues(alpha: .36),
-                      paper.withValues(alpha: .04),
+                      paper.withValues(alpha: .90),
+                      paper.withValues(alpha: .42),
+                      paper.withValues(alpha: .08),
                       paper.withValues(alpha: 0),
                     ],
                   ),

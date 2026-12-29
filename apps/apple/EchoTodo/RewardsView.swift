@@ -346,8 +346,9 @@ struct RewardEditorView: View {
                     }
                 }
             }
+            .notebookFormStyle()
             .navigationTitle(reward == nil ? "设定心愿奖励" : "编辑心愿奖励")
-            .navigationBarTitleDisplayMode(.inline)
+            .notebookInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }
@@ -365,6 +366,7 @@ struct RewardEditorView: View {
             .onChange(of: targetKind) { _, _ in syncDefaultTarget() }
             .saveFailureAlert($errorMessage)
         }
+        .notebookSheetFrame(minWidth: 480, idealWidth: 540, minHeight: 420, idealHeight: 560)
     }
 
     private func syncDefaultTarget() {
@@ -451,8 +453,9 @@ struct RedeemRewardSheet: View {
                         .foregroundStyle(NotebookTheme.pencil)
                 }
             }
+            .notebookFormStyle()
             .navigationTitle("✨ 兑现心愿")
-            .navigationBarTitleDisplayMode(.inline)
+            .notebookInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("稍后再兑") { dismiss() }
@@ -473,5 +476,6 @@ struct RedeemRewardSheet: View {
             }
             .saveFailureAlert($errorMessage)
         }
+        .notebookSheetFrame(minWidth: 460, idealWidth: 500, minHeight: 360, idealHeight: 460)
     }
 }

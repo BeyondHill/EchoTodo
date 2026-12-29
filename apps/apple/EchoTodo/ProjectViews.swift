@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 private enum ProjectFilterOption: String, CaseIterable {
     case active = "进行中"
@@ -113,14 +112,14 @@ struct ProjectsView: View {
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: PlatformToolbarPlacement.leading) {
                     NavigationLink {
                         TeamsView()
                     } label: {
                         Label("小队", systemImage: "person.3")
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: PlatformToolbarPlacement.trailing) {
                     Button { editingProject = TodoProject(title: "") } label: { Image(systemName: "plus") }
                         .accessibilityLabel("新建项目")
                 }
@@ -285,7 +284,7 @@ struct ProjectDetailView: View {
                     if notesDraft.isEmpty { notesDraft = newValue }
                 }
                 .toolbar {
-                    ToolbarItemGroup(placement: .topBarTrailing) {
+                    ToolbarItemGroup(placement: PlatformToolbarPlacement.trailing) {
                         Menu {
                             Button("添加普通任务") { editingTask = TodoTask(title: "", projectId: projectID) }
                             Button("添加总任务（阶段）") { editingTask = TodoTask(title: "", kind: .stage, projectId: projectID) }
@@ -302,7 +301,7 @@ struct ProjectDetailView: View {
                 ContentUnavailableView("项目暂时找不到", systemImage: "folder.badge.questionmark")
             }
         }
-        .navigationBarTitleDisplayMode(.inline)
+        .notebookInlineTitle()
         .sheet(item: $editingTask) { TaskEditorView(task: $0) }
         .sheet(item: $editingProject) { ProjectEditorView(project: $0) }
         .sheet(isPresented: $showingInviteCollab) {
@@ -605,7 +604,7 @@ struct ProjectEditorView: View {
                         .kerning(5)
                         .foregroundStyle(NotebookTheme.accent)
                     Button("复制邀请码") {
-                        UIPasteboard.general.string = code
+                        PlatformClipboard.copy(code)
                     }
                     .buttonStyle(.borderedProminent)
                     Button("完成") { dismiss() }
@@ -691,10 +690,11 @@ struct ProjectEditorView: View {
                             .foregroundStyle(NotebookTheme.pencil)
                     }
                 }
+                .notebookFormStyle()
                 .scrollContentBackground(.hidden)
                 .background(NotebookTheme.page)
                 .navigationTitle(isNew ? "新建项目" : "项目设置")
-                .navigationBarTitleDisplayMode(.inline)
+                .notebookInlineTitle()
                 .task {
                     if isNew && store.isLoggedIn && store.teams.isEmpty {
                         await store.refreshTeams()
@@ -747,6 +747,7 @@ struct ProjectEditorView: View {
                 .interactiveDismissDisabled()
             }
         }
+        .notebookSheetFrame(minWidth: 500, idealWidth: 560, minHeight: 480, idealHeight: 620)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(22)
@@ -791,7 +792,7 @@ private struct InviteCollaborateSheet: View {
                         .kerning(5)
                         .foregroundStyle(NotebookTheme.accent)
                     Button("复制邀请码") {
-                        UIPasteboard.general.string = code
+                        PlatformClipboard.copy(code)
                     }
                     .buttonStyle(.borderedProminent)
                     Button("完成") { dismiss() }.buttonStyle(.bordered)
@@ -812,8 +813,9 @@ private struct InviteCollaborateSheet: View {
                         Toggle("转为协作后归档当前个人副本", isOn: $archiveLocal)
                     }
                 }
+                .notebookFormStyle()
                 .navigationTitle("邀请别人一起做")
-                .navigationBarTitleDisplayMode(.inline)
+                .notebookInlineTitle()
                 .task {
                     if store.teams.isEmpty { await store.refreshTeams() }
                 }
@@ -863,5 +865,6 @@ private struct InviteCollaborateSheet: View {
                 .saveFailureAlert($error)
             }
         }
+        .notebookSheetFrame(minWidth: 460, idealWidth: 520, minHeight: 340, idealHeight: 420)
     }
 }

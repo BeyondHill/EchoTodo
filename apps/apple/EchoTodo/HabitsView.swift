@@ -308,14 +308,14 @@ struct HabitsView: View {
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: PlatformToolbarPlacement.leading) {
                     NavigationLink {
                         TeamsView()
                     } label: {
                         Label("小队", systemImage: "person.3")
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: PlatformToolbarPlacement.trailing) {
                     Button {
                         switch tab {
                         case .habits:
@@ -1070,7 +1070,7 @@ struct HallHabitDetailSheet: View {
                 }
             }
             .navigationTitle("打卡墙")
-            .navigationBarTitleDisplayMode(.inline)
+            .notebookInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }
@@ -1088,6 +1088,7 @@ struct HallHabitDetailSheet: View {
                 Text("删除后所有成员将不再看到这条公开打卡。")
             }
         }
+        .notebookSheetFrame(minWidth: 500, idealWidth: 560, minHeight: 460, idealHeight: 620)
     }
 }
 
@@ -1201,8 +1202,9 @@ struct HabitEditorView: View {
                     }
                 }
             }
+            .notebookFormStyle()
             .navigationTitle(habit == nil ? (isPublicHall ? "发起公开打卡" : "新建习惯") : "编辑习惯")
-            .navigationBarTitleDisplayMode(.inline)
+            .notebookInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }
@@ -1214,6 +1216,7 @@ struct HabitEditorView: View {
             }
             .saveFailureAlert($errorMessage)
         }
+        .notebookSheetFrame(minWidth: 480, idealWidth: 540, minHeight: 420, idealHeight: 560)
     }
 
     private func save() {

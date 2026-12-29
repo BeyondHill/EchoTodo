@@ -13,11 +13,15 @@ class FocusPage extends StatefulWidget {
   final WorkspaceController controller;
   final String? initialTaskId;
   final double sideInset;
+  final double topInset;
+  final VoidCallback? onBack;
   const FocusPage({
     super.key,
     required this.controller,
     this.initialTaskId,
     this.sideInset = 0,
+    this.topInset = 10,
+    this.onBack,
   });
   @override
   State<FocusPage> createState() => _FocusPageState();
@@ -213,75 +217,87 @@ class _FocusPageState extends State<FocusPage> {
             : state.focusMinutes;
 
         final paper = Paper(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
           child: Column(
             children: [
-              ViewSwitch(
-                options: const {
-                  'focus': '倒计时',
-                  'countup': '正计时',
-                  'break': '短休息',
-                },
-                value: mode,
-                enabled: !busy && !active,
-                onChanged: (value) => setState(() => _mode = value),
-              ),
-              if (!active && mode != 'countup') ...[
-                const SizedBox(height: 14),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    for (final mins in presets)
-                      Material(
-                        key: Key('focus-preset-$mins'),
-                        color: currentPresetMinutes == mins
-                            ? dialAccent.withValues(alpha: .16)
-                            : context.palette.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(999),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(999),
-                          onTap: busy
-                              ? null
-                              : () => unawaited(
-                                  mode == 'break'
-                                      ? focus.settings(state.focusMinutes, mins)
-                                      : focus.settings(mins, state.breakMinutes),
-                                ),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 11,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  ViewSwitch(
+                    options: const {
+                      'focus': '倒计时',
+                      'countup': '正计时',
+                      'break': '短休息',
+                    },
+                    value: mode,
+                    enabled: !busy && !active,
+                    onChanged: (value) => setState(() => _mode = value),
+                  ),
+                  if (!active && mode != 'countup')
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final mins in presets)
+                          Material(
+                            key: Key('focus-preset-$mins'),
+                            color: currentPresetMinutes == mins
+                                ? dialAccent.withValues(alpha: .16)
+                                : context.palette.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(999),
+                            child: InkWell(
                               borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: currentPresetMinutes == mins
-                                    ? dialAccent.withValues(alpha: .5)
-                                    : context.palette.outlineVariant
-                                          .withValues(alpha: .7),
-                              ),
-                            ),
-                            child: Text(
-                              '$mins分',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: currentPresetMinutes == mins
-                                    ? FontWeight.w600
-                                    : FontWeight.w500,
-                                color: currentPresetMinutes == mins
-                                    ? dialAccent
-                                    : context.muted,
+                              onTap: busy
+                                  ? null
+                                  : () => unawaited(
+                                      mode == 'break'
+                                          ? focus.settings(
+                                              state.focusMinutes,
+                                              mins,
+                                            )
+                                          : focus.settings(
+                                              mins,
+                                              state.breakMinutes,
+                                            ),
+                                    ),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: currentPresetMinutes == mins
+                                        ? dialAccent.withValues(alpha: .5)
+                                        : context.palette.outlineVariant
+                                              .withValues(alpha: .7),
+                                  ),
+                                ),
+                                child: Text(
+                                  '$mins分',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: currentPresetMinutes == mins
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                    color: currentPresetMinutes == mins
+                                        ? dialAccent
+                                        : context.muted,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 20),
+                      ],
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
               if (!active && mode != 'break')
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 380),
@@ -307,21 +323,21 @@ class _FocusPageState extends State<FocusPage> {
                       mode == 'break' ? '留一点空白' : '正在做的事',
                       style: TextStyle(fontSize: 12, color: context.muted),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 4),
                     Text(
                       mode == 'break' ? '喝口水，活动一下' : session?.title ?? '独立专注',
                       style: const TextStyle(
-                        fontSize: 16,
+                        fontSize: 15.5,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],
                 ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 14),
               LayoutBuilder(
                 builder: (context, box) => SizedBox(
-                  width: math.min(276, box.maxWidth),
-                  height: math.min(276, box.maxWidth),
+                  width: math.min(224, box.maxWidth),
+                  height: math.min(224, box.maxWidth),
                   child: CustomPaint(
                     painter: _DialPainter(
                       progress: mode == 'countup' ? 0.0 : progress,
@@ -337,8 +353,8 @@ class _FocusPageState extends State<FocusPage> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           SizedBox(
-                            width: 52,
-                            height: 42,
+                            width: 46,
+                            height: 36,
                             child: CustomPaint(
                               painter: _FocusDoodlePainter(
                                 isBreak: mode == 'break',
@@ -347,19 +363,19 @@ class _FocusPageState extends State<FocusPage> {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 2),
                           Text(
                             _duration(display),
                             key: const Key('focus-time'),
                             style: const TextStyle(
-                              fontSize: 50,
+                              fontSize: 44,
                               fontFeatures: [FontFeature.tabularFigures()],
                               fontWeight: FontWeight.w600,
-                              letterSpacing: -2,
-                              height: 1.1,
+                              letterSpacing: -1.8,
+                              height: 1.08,
                             ),
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 4),
                           Text(
                             session?.status == 'paused'
                                 ? '已暂停'
@@ -370,7 +386,7 @@ class _FocusPageState extends State<FocusPage> {
                                 ? '只做眼前这一件事'
                                 : '准备好了，就开始吧。',
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 12,
                               fontWeight: active ? FontWeight.w600 : null,
                               color: active ? dialAccent : context.muted,
                             ),
@@ -381,7 +397,7 @@ class _FocusPageState extends State<FocusPage> {
                   ),
                 ),
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 14),
               Wrap(
                 alignment: WrapAlignment.center,
                 spacing: 12,
@@ -503,10 +519,10 @@ class _FocusPageState extends State<FocusPage> {
                   ),
                 ),
               ],
-              const SizedBox(height: 18),
+              const SizedBox(height: 12),
               Text(
                 '切换页面继续计时，重启可恢复。退出应用后没有系统提醒。',
-                style: TextStyle(fontSize: 12, color: context.muted),
+                style: TextStyle(fontSize: 11.5, color: context.muted),
                 textAlign: TextAlign.center,
               ),
             ],
@@ -526,15 +542,15 @@ class _FocusPageState extends State<FocusPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Paper(
-              color: context.palette.primaryContainer.withValues(alpha: .68),
+              color: context.palette.primaryContainer.withValues(alpha: .72),
               border: context.palette.outlineVariant,
               shadow: false,
-              padding: const EdgeInsets.all(22),
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('今天的计时', style: Journal.heading(18)),
-                  const SizedBox(height: 18),
+                  Text('今天的计时', style: Journal.heading(16)),
+                  const SizedBox(height: 12),
                   Row(
                     children: [
                       Expanded(
@@ -544,14 +560,14 @@ class _FocusPageState extends State<FocusPage> {
                             Text(
                               '${records.length}',
                               style: const TextStyle(
-                                fontSize: 32,
-                                fontWeight: FontWeight.w500,
+                                fontSize: 26,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                             Text(
                               '计时记录',
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 11.5,
                                 color: context.muted,
                               ),
                             ),
@@ -565,14 +581,14 @@ class _FocusPageState extends State<FocusPage> {
                             Text(
                               '$minutes',
                               style: const TextStyle(
-                                fontSize: 32,
-                                fontWeight: FontWeight.w500,
+                                fontSize: 26,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                             Text(
                               '累计分钟',
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 11.5,
                                 color: context.muted,
                               ),
                             ),
@@ -581,12 +597,12 @@ class _FocusPageState extends State<FocusPage> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 10),
                   Text(
                     key: const Key('entertainment-budget-summary'),
                     '今日娱乐：$entUsedMin / $budgetMinutes 分钟${ent.level == EntertainmentBudgetLevel.near ? '（已达 80%，剩余约 $entRemainMin 分钟）' : ent.level == EntertainmentBudgetLevel.reached ? '（已达今日预算）' : ''}',
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 11.5,
                       fontWeight: ent.level == EntertainmentBudgetLevel.normal
                           ? null
                           : FontWeight.w600,
@@ -642,54 +658,116 @@ class _FocusPageState extends State<FocusPage> {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 8),
                   Text(
                     '倒计时到时、正计时结束后计入记录；娱乐提前结束也记录实际时长。',
-                    style: TextStyle(fontSize: 12, color: context.muted),
+                    style: TextStyle(fontSize: 11.5, color: context.muted),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 14),
             Paper(
               color: context.palette.surface,
               border: context.palette.outlineVariant,
               shadow: false,
-              padding: const EdgeInsets.all(22),
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('自己的节奏', style: Journal.heading(18)),
-                  const SizedBox(height: 18),
-                  const Text('专注时长（分钟）', style: TextStyle(fontSize: 12)),
-                  const SizedBox(height: 8),
-                  Text(
-                    '${state.focusMinutes}',
-                    style: const TextStyle(fontSize: 22),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text('自己的节奏', style: Journal.heading(16)),
+                      ),
+                      OutlinedButton(
+                        onPressed: busy || active ? null : _settings,
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                        ),
+                        child: const Text(
+                          '调整时长',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 16),
-                  const Text('休息时长（分钟）', style: TextStyle(fontSize: 12)),
-                  const SizedBox(height: 8),
-                  Text(
-                    '${state.breakMinutes}',
-                    style: const TextStyle(fontSize: 22),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${state.focusMinutes}',
+                              style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              '专注（分）',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: context.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${state.breakMinutes}',
+                              style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              '休息（分）',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: context.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '$budgetMinutes',
+                              style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              '娱乐预算',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: context.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 16),
-                  const Text('每日娱乐预算（分钟）', style: TextStyle(fontSize: 12)),
-                  const SizedBox(height: 8),
-                  Text(
-                    '$budgetMinutes',
-                    style: const TextStyle(fontSize: 22),
-                  ),
-                  const SizedBox(height: 16),
-                  OutlinedButton(
-                    onPressed: busy || active ? null : _settings,
-                    child: const Text('调整时长'),
-                  ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 10),
                   Text(
                     active ? '本轮进行中，结束后可调整时长。' : '下一轮使用保存的时长，不会自动连开。',
-                    style: TextStyle(fontSize: 12, color: context.muted),
+                    style: TextStyle(fontSize: 11.5, color: context.muted),
                   ),
                 ],
               ),
@@ -701,17 +779,61 @@ class _FocusPageState extends State<FocusPage> {
             SliverPadding(
               padding: EdgeInsets.fromLTRB(
                 widget.sideInset,
-                0,
+                widget.topInset,
                 widget.sideInset,
                 20,
               ),
               sliver: SliverToBoxAdapter(
                 child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1040),
+                  child: SizedBox(
+                    width: 1040,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        Container(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          margin: const EdgeInsets.only(bottom: 14),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(
+                                color: context.palette.outlineVariant
+                                    .withValues(alpha: .55),
+                              ),
+                            ),
+                          ),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 14,
+                              runSpacing: 8,
+                              children: [
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const JournalTitle('番茄钟'),
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 5),
+                                      child: Text(
+                                        '只做眼前这一件事，时间会留下安静的刻度。',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: context.muted,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (widget.onBack != null)
+                                  TextButton(
+                                    onPressed: widget.onBack,
+                                    child: const Text('回到清单 →'),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
                         if (focus.error != null)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 20),
@@ -760,51 +882,53 @@ class _FocusPageState extends State<FocusPage> {
                                     ],
                                   ),
                           ),
-                          const SizedBox(height: 30),
-                          SectionHeading('今日记录', note: localDay(focus.now())),
-                          const SizedBox(height: 18),
-                          if (records.isEmpty)
-                            Text(
-                              '还没有完成的专注轮次，先从一件小事开始。',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: context.muted,
-                              ),
+                          const SizedBox(height: 14),
+                          Paper(
+                            color: context.palette.surface.withValues(
+                              alpha: .88,
                             ),
-                          for (final record in records.reversed)
-                            _recordRow(record),
-                          if (previous.isNotEmpty) ...[
-                            const SizedBox(height: 22),
-                            const SectionHeading('此前记录', note: '最近 30 条'),
-                            const SizedBox(height: 18),
-                            for (final record in previous)
-                              _recordRow(record, showDate: true),
-                          ],
-                          const SizedBox(height: 20),
-                          Text(
-                            '计时不代表持续投入，也不会自动勾选任务。正计时暂停期间不累计时长。',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: context.muted,
+                            border: context.palette.outlineVariant,
+                            shadow: false,
+                            padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                SectionHeading(
+                                  '今日记录',
+                                  note: localDay(focus.now()),
+                                ),
+                                const SizedBox(height: 8),
+                                if (records.isEmpty)
+                                  Text(
+                                    '还没有完成的专注轮次，先从一件小事开始。',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: context.muted,
+                                    ),
+                                  ),
+                                for (final record in records.reversed)
+                                  _recordRow(record),
+                                if (previous.isNotEmpty) ...[
+                                  const SizedBox(height: 14),
+                                  const SectionHeading('此前记录', note: '最近 30 条'),
+                                  const SizedBox(height: 8),
+                                  for (final record in previous)
+                                    _recordRow(record, showDate: true),
+                                ],
+                                const SizedBox(height: 8),
+                                Text(
+                                  '计时不代表持续投入，也不会自动勾选任务。正计时暂停期间不累计时长。',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: context.muted,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ],
                     ),
-                  ),
-                ),
-              ),
-            ),
-            const SliverFillRemaining(
-              hasScrollBody: false,
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: Padding(
-                  padding: EdgeInsets.only(top: 12),
-                  child: BottomHorizonScene(
-                    scene: 'focus',
-                    height: 210,
-                    alignment: Alignment(0, .18),
                   ),
                 ),
               ),

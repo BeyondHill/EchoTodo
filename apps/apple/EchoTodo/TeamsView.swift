@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 private let teamRewardAmber = Color(red: 0.71, green: 0.50, blue: 0.14)
 
@@ -118,10 +117,10 @@ struct TeamsView: View {
             }
         }
         .navigationTitle("小队")
-        .navigationBarTitleDisplayMode(.inline)
+        .notebookInlineTitle()
         .toolbar {
             if store.isLoggedIn {
-                ToolbarItemGroup(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: PlatformToolbarPlacement.trailing) {
                     Button { showingJoinTeam = true } label: {
                         Image(systemName: "key")
                     }
@@ -353,7 +352,7 @@ struct TeamsView: View {
                 }
 
                 Button {
-                    UIPasteboard.general.string = team.inviteCode
+                    PlatformClipboard.copy(team.inviteCode)
                     copiedCode = true
                 } label: {
                     HStack(spacing: 6) {
@@ -474,7 +473,7 @@ struct TeamsView: View {
                         .font(.caption.weight(.semibold))
                     Spacer()
                     Button("👥 邀请(\(detail.team.inviteCode))") {
-                        UIPasteboard.general.string = detail.team.inviteCode
+                        PlatformClipboard.copy(detail.team.inviteCode)
                         copiedCode = true
                     }
                     .font(.caption.weight(.semibold))
@@ -786,8 +785,9 @@ private struct TeamFormSheet: View {
                 TextField("小队名称（例如：早起小分队）", text: $name)
                 TextField("小队口号（可选）", text: $motto, axis: .vertical).lineLimit(2...4)
             }
+            .notebookFormStyle()
             .navigationTitle(editing == nil ? "新建小队" : "编辑小队")
-            .navigationBarTitleDisplayMode(.inline)
+            .notebookInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -805,6 +805,7 @@ private struct TeamFormSheet: View {
                 }
             }
         }
+        .notebookSheetFrame(minWidth: 440, idealWidth: 480, minHeight: 260, idealHeight: 340)
     }
 }
 
@@ -818,10 +819,11 @@ private struct JoinTeamSheet: View {
         NavigationStack {
             Form {
                 TextField("输入 6 位小队邀请码", text: $inviteCode)
-                    .textInputAutocapitalization(.characters)
+                    .notebookAutocapitalization(.characters)
             }
+            .notebookFormStyle()
             .navigationTitle("加入小队")
-            .navigationBarTitleDisplayMode(.inline)
+            .notebookInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -834,6 +836,7 @@ private struct JoinTeamSheet: View {
                 }
             }
         }
+        .notebookSheetFrame(minWidth: 420, idealWidth: 460, minHeight: 220, idealHeight: 280)
     }
 }
 
@@ -857,8 +860,9 @@ private struct TeamHabitFormSheet: View {
                     }
                 }
             }
+            .notebookFormStyle()
             .navigationTitle("新建组队习惯")
-            .navigationBarTitleDisplayMode(.inline)
+            .notebookInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -873,6 +877,7 @@ private struct TeamHabitFormSheet: View {
                 }
             }
         }
+        .notebookSheetFrame(minWidth: 440, idealWidth: 480, minHeight: 280, idealHeight: 360)
     }
 }
 
@@ -907,8 +912,9 @@ private struct TeamRewardFormSheet: View {
                 TextField("达成后一起兑现什么心愿？", text: $title)
                 TextField("备注（可选）", text: $note)
             }
+            .notebookFormStyle()
             .navigationTitle("设定小队心愿")
-            .navigationBarTitleDisplayMode(.inline)
+            .notebookInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -929,6 +935,7 @@ private struct TeamRewardFormSheet: View {
                 }
             }
         }
+        .notebookSheetFrame(minWidth: 460, idealWidth: 500, minHeight: 340, idealHeight: 440)
     }
 }
 
@@ -954,8 +961,9 @@ private struct TeamRewardRedeemSheet: View {
                     TextField("记录这份属于大家的回响", text: $note, axis: .vertical).lineLimit(3...6)
                 }
             }
+            .notebookFormStyle()
             .navigationTitle("✨ 兑现小队心愿")
-            .navigationBarTitleDisplayMode(.inline)
+            .notebookInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("稍后再兑") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -970,6 +978,7 @@ private struct TeamRewardRedeemSheet: View {
                 }
             }
         }
+        .notebookSheetFrame(minWidth: 440, idealWidth: 480, minHeight: 300, idealHeight: 380)
     }
 }
 
@@ -1029,8 +1038,9 @@ private struct TeamProjectFormSheet: View {
                     TextField("记录共同约定或复盘", text: $notes, axis: .vertical).lineLimit(2...5)
                 }
             }
+            .notebookFormStyle()
             .navigationTitle(editing == nil ? "新建协作项目" : "编辑协作项目")
-            .navigationBarTitleDisplayMode(.inline)
+            .notebookInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -1064,5 +1074,6 @@ private struct TeamProjectFormSheet: View {
                 }
             }
         }
+        .notebookSheetFrame(minWidth: 480, idealWidth: 520, minHeight: 400, idealHeight: 520)
     }
 }

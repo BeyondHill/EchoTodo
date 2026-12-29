@@ -444,10 +444,15 @@ class _HabitsPageState extends State<HabitsPage> {
     final inactive = state.habits.where((h) => h.status != 'active').toList();
     final visible = _filter == 'active' ? active : inactive;
     final summary = dailyHabitSummary(state, widget.today);
-    final totalCheckins = state.habits.fold<int>(
+    final hallItems = widget.controller.hall.myItems;
+    final hallCheckedToday = hallItems.where((h) => h.checkedInToday).length;
+    final hallTotalDays = hallItems.fold<int>(
       0,
-      (sum, h) => sum + h.checkins.length,
+      (sum, h) => sum + h.myTotalDays,
     );
+    final totalCheckins =
+        state.habits.fold<int>(0, (sum, h) => sum + h.checkins.length) +
+        hallTotalDays;
     final monthCheckins = state.habits.fold<int>(
       0,
       (sum, h) => sum + habitMonthCount(h, widget.today),
@@ -474,7 +479,7 @@ class _HabitsPageState extends State<HabitsPage> {
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 20,
-                    vertical: 16,
+                    vertical: 14,
                   ),
                   decoration: BoxDecoration(
                     color: colors.primaryContainer,
@@ -485,8 +490,8 @@ class _HabitsPageState extends State<HabitsPage> {
                       _stat(
                         context,
                         '今日已打卡',
-                        '${summary.checked}',
-                        '/ ${summary.total} 项',
+                        '${summary.checked + hallCheckedToday}',
+                        '/ ${summary.total + hallItems.length} 项',
                       ),
                       _stat(context, '本月回响', '$monthCheckins', '次'),
                       _stat(context, '累计打卡', '$totalCheckins', '天次'),
@@ -582,105 +587,186 @@ class _HabitsPageState extends State<HabitsPage> {
                       if (joined.isEmpty) return const SizedBox.shrink();
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 14),
-                        child: Paper(
-                          shadow: false,
-                          padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                children: [
-                                  Text(
-                                    '我加入的大厅打卡 (${joined.length})',
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  TextButton(
-                                    onPressed: () =>
-                                        setState(() => _section = 'hall'),
-                                    child: const Text('去大厅逛逛 →'),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              for (final item in joined)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        width: 8,
-                                        height: 8,
-                                        decoration: BoxDecoration(
-                                          color: habitAccentColor(
-                                            item.color,
-                                            colors.brightness,
-                                          ),
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          '${item.title} · 今日 ${item.checkedInTodayCount}/${item.memberCount} 人点亮 · 坚持 ${item.myTotalDays} 天',
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(fontSize: 13),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      if (item.checkedInToday)
-                                        Text(
-                                          '✓ 已打卡',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: habitAccentColor(
-                                              item.color,
-                                              colors.brightness,
-                                            ),
-                                          ),
-                                        )
-                                      else
-                                        OutlinedButton(
-                                          onPressed: widget.controller.hall.busy
-                                              ? null
-                                              : () => unawaited(
-                                                  widget.controller.hall
-                                                      .checkIn(
-                                                        item.id,
-                                                        widget.today,
-                                                      ),
-                                                ),
-                                          child: const Text('一键打卡'),
-                                        ),
-                                    ],
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '我加入的大厅打卡 (${joined.length})',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: context.muted,
                                   ),
                                 ),
-                            ],
-                          ),
+                                const SizedBox(width: 8),
+                                TextButton(
+                                  onPressed: () =>
+                                      setState(() => _section = 'hall'),
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  child: const Text(
+                                    '去大厅逛逛 →',
+                                    style: TextStyle(fontSize: 12),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 10,
+                              runSpacing: 10,
+                              children: [
+                                for (final item in joined)
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 340,
+                                    ),
+                                    child: Paper(
+                                      shadow: false,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 13,
+                                        vertical: 9,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Container(
+                                            width: 8,
+                                            height: 8,
+                                            decoration: BoxDecoration(
+                                              color: habitAccentColor(
+                                                item.color,
+                                                colors.brightness,
+                                              ),
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 9),
+                                          Flexible(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  item.title,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 13.5,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  '今日 ${item.checkedInTodayCount}/${item.memberCount} 人点亮 · 坚持 ${item.myTotalDays} 天',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    color: context.muted,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          if (item.checkedInToday)
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 9,
+                                                    vertical: 4,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: habitAccentColor(
+                                                  item.color,
+                                                  colors.brightness,
+                                                ).withValues(alpha: .14),
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                              ),
+                                              child: Text(
+                                                '✓ 已打卡',
+                                                style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: habitAccentColor(
+                                                    item.color,
+                                                    colors.brightness,
+                                                  ),
+                                                ),
+                                              ),
+                                            )
+                                          else
+                                            OutlinedButton(
+                                              onPressed:
+                                                  widget.controller.hall.busy
+                                                  ? null
+                                                  : () => unawaited(
+                                                      widget.controller.hall
+                                                          .checkIn(
+                                                            item.id,
+                                                            widget.today,
+                                                          ),
+                                                    ),
+                                              style: OutlinedButton.styleFrom(
+                                                visualDensity:
+                                                    VisualDensity.compact,
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 11,
+                                                      vertical: 4,
+                                                    ),
+                                              ),
+                                              child: const Text(
+                                                '一键打卡',
+                                                style: TextStyle(fontSize: 12),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
                         ),
                       );
                     },
                   ),
                   if (visible.isEmpty)
                     Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 34),
-                    child: Column(
-                      children: [
-                        AnimatedSproutLogo(
-                          size: 96,
-                          reduceMotion: state.settings.reduceMotion,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          _filter == 'active'
-                              ? '还没有进行中的习惯'
-                              : '还没有暂歇或归档的习惯',
-                          style: Journal.heading(18),
-                        ),
+                      padding: EdgeInsets.symmetric(
+                        vertical: hallItems.isNotEmpty ? 20 : 34,
+                      ),
+                      child: Column(
+                        children: [
+                          AnimatedSproutLogo(
+                            size: hallItems.isNotEmpty ? 76 : 96,
+                            reduceMotion: state.settings.reduceMotion,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            _filter == 'active'
+                                ? (hallItems.isNotEmpty
+                                      ? '还没有个人日常习惯'
+                                      : '还没有进行中的习惯')
+                                : '还没有暂歇或归档的习惯',
+                            style: Journal.heading(18),
+                          ),
                         const SizedBox(height: 6),
                         Text(
                           _filter == 'active'
@@ -731,20 +817,6 @@ class _HabitsPageState extends State<HabitsPage> {
                   ),
                 ],
               ],
-            ),
-          ),
-        ),
-        const SliverFillRemaining(
-          hasScrollBody: false,
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: EdgeInsets.only(top: 10),
-              child: BottomHorizonScene(
-                scene: 'habits',
-                height: 220,
-                alignment: Alignment(0, .35),
-              ),
             ),
           ),
         ),

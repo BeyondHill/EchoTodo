@@ -88,10 +88,11 @@ struct TaskEditorView: View {
                     }
                 }
             }
+            .notebookFormStyle()
             .scrollContentBackground(.hidden)
             .background(NotebookTheme.page)
             .navigationTitle(isNew ? "添加任务" : "任务详情")
-            .navigationBarTitleDisplayMode(.inline)
+            .notebookInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -103,6 +104,7 @@ struct TaskEditorView: View {
             .interactiveDismissDisabled()
             .sheet(item: $editingChild, onDismiss: refreshParent) { TaskEditorView(task: $0) }
         }
+        .notebookSheetFrame(minWidth: 500, idealWidth: 560, minHeight: 480, idealHeight: 620)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(22)

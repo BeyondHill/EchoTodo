@@ -73,15 +73,23 @@ const src = computed(() => {
 
 <style scoped>
 .horizon-scene {
-  position: relative;
-  margin-top: auto;
-  padding-top: 18px;
-  margin-inline: calc(-1 * var(--main-pad-x, 42px));
-  margin-bottom: calc(-1 * var(--main-pad-bottom, 48px));
-  height: calc(var(--horizon-height, 225px) + 18px);
+  position: fixed;
+  left: 224px;
+  right: 0;
+  bottom: 0;
+  z-index: 0;
+  height: var(--horizon-height, 205px);
   overflow: hidden;
   pointer-events: none;
   user-select: none;
+}
+
+@media (max-width: 700px) {
+  .horizon-scene {
+    left: 0;
+    bottom: calc(56px + env(safe-area-inset-bottom));
+    height: 160px;
+  }
 }
 
 .horizon-scene img {
@@ -90,12 +98,17 @@ const src = computed(() => {
   height: 100%;
   object-fit: cover;
   object-position: var(--horizon-pos, center 38%);
-  opacity: 0.94;
+  opacity: 0.78;
   transition: opacity 0.28s ease;
 }
 
 :global(html[data-theme='dark']) .horizon-scene img {
-  opacity: 0.88;
+  opacity: 0.70;
+}
+
+:global(.sketch-workspace > :not(.horizon-scene)) {
+  position: relative;
+  z-index: 1;
 }
 
 .horizon-fade {
