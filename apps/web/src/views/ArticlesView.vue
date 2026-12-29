@@ -20,12 +20,20 @@ const isDark = computed(() => resolved.value === 'dark');
 
 const categories = ['全部', '桌面效率', '手帐方法', '项目与协作', '专注与复盘'] as const;
 const activeCategory = ref<(typeof categories)[number]>('全部');
+const query = ref('');
 
-const filteredArticles = computed(() =>
-  activeCategory.value === '全部'
-    ? SEO_ARTICLES
-    : SEO_ARTICLES.filter((a) => a.category === activeCategory.value),
-);
+const filteredArticles = computed(() => {
+  const q = query.value.trim().toLowerCase();
+  return SEO_ARTICLES.filter((a) => {
+    if (activeCategory.value !== '全部' && a.category !== activeCategory.value) return false;
+    if (!q) return true;
+    return (
+      a.title.toLowerCase().includes(q) ||
+      a.summary.toLowerCase().includes(q) ||
+      a.keywords.some((k) => k.toLowerCase().includes(q))
+    );
+  });
+});
 
 function coverFor(sceneKey: SeoArticle['sceneKey']): string {
   const dark = isDark.value;
@@ -81,19 +89,29 @@ function toggleTheme() {
           探讨不制造焦虑的日常秩序：如何用桌面悬浮便签、四象限日程、手绘番茄钟与睡前一句话复盘，把想做的事一件件稳稳落地。
         </p>
 
-        <div class="category-bar" role="tablist" aria-label="文章分类">
-          <button
-            v-for="cat in categories"
-            :key="cat"
-            type="button"
-            role="tab"
-            :aria-selected="activeCategory === cat"
-            :class="{ active: activeCategory === cat }"
-            @click="activeCategory = cat"
-          >
-            {{ cat }}
-          </button>
+        <div class="column-controls">
+          <div class="category-bar" role="tablist" aria-label="文章分类">
+            <button
+              v-for="cat in categories"
+              :key="cat"
+              type="button"
+              role="tab"
+              :aria-selected="activeCategory === cat"
+              :class="{ active: activeCategory === cat }"
+              @click="activeCategory = cat"
+            >
+              {{ cat }}
+            </button>
+          </div>
+          <input
+            v-model="query"
+            type="search"
+            class="column-search"
+            placeholder="搜索文章或关键词（如：悬浮便签、四象限、考研、农历）…"
+            aria-label="搜索专栏文章"
+          />
         </div>
+        <small class="column-count">共收录 {{ filteredArticles.length }} 篇原创指南</small>
       </section>
 
       <section class="articles-grid" aria-label="专栏文章列表">
@@ -101,7 +119,7 @@ function toggleTheme() {
           v-for="(article, index) in filteredArticles"
           :key="article.slug"
           class="article-card"
-          :class="{ 'is-featured': index === 0 && activeCategory === '全部' }"
+          :class="{ 'is-featured': index === 0 && activeCategory === '全部' && !query.trim() }"
         >
           <RouterLink :to="`/articles/${article.slug}`" class="article-card-link">
             <div class="article-cover">
@@ -272,6 +290,34 @@ function toggleTheme() {
   margin: 0 0 22px;
   font-size: 15px;
   line-height: 1.75;
+  color: var(--muted);
+}
+
+.column-controls {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+
+.column-search {
+  width: min(420px, 100%);
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.column-search:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.column-count {
+  display: inline-block;
+  margin-top: 10px;
+  font-size: 12px;
   color: var(--muted);
 }
 

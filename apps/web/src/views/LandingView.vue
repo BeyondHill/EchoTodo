@@ -408,12 +408,12 @@ function scrollToSection(id: string) {
             <span class="section-kicker">ECHO JOURNAL</span>
             <h2>回响手帐专栏 · 效率与生活指南</h2>
           </div>
-          <RouterLink to="/articles" class="view-all-articles">阅读全部专栏文章 →</RouterLink>
+          <RouterLink to="/articles" class="view-all-articles">阅读全部 {{ SEO_ARTICLES.length }} 篇专栏文章 →</RouterLink>
         </div>
 
         <div class="landing-articles-grid">
           <RouterLink
-            v-for="art in SEO_ARTICLES"
+            v-for="art in SEO_ARTICLES.slice(0, 4)"
             :key="art.slug"
             :to="`/articles/${art.slug}`"
             class="landing-article-card"
