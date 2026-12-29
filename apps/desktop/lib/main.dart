@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:ui' show AppExitResponse;
+import 'dart:ui' show AppExitResponse, PlatformDispatcher;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'i18n/app_locale.dart';
@@ -56,7 +56,9 @@ class _EchoTodoAppState extends State<EchoTodoApp> {
       final langFuture = localePref.load();
       await controller.reload();
       _themeMode = await modeFuture;
-      appLangNotifier.value = await langFuture;
+      final loadedLocale = await langFuture;
+      appLangIsAutoNotifier.value = loadedLocale.isAuto;
+      appLangNotifier.value = loadedLocale.lang;
       if (!mounted) {
         controller.dispose();
         await controller.close();
@@ -86,9 +88,18 @@ class _EchoTodoAppState extends State<EchoTodoApp> {
     super.dispose();
   }
 
-  void _handleLanguageChanged(AppLang next) {
-    appLangNotifier.value = next;
-    _localePref?.save(next);
+  void _handleLanguageChanged(AppLang? next) {
+    if (next == null) {
+      appLangIsAutoNotifier.value = true;
+      appLangNotifier.value = resolveSystemAppLang(
+        PlatformDispatcher.instance.locale,
+      );
+      _localePref?.save(null);
+    } else {
+      appLangIsAutoNotifier.value = false;
+      appLangNotifier.value = next;
+      _localePref?.save(next);
+    }
   }
 
   @override

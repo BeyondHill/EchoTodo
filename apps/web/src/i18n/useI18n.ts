@@ -10,15 +10,37 @@ import {
 import type { AppLocale } from './core.ts';
 
 const LOCALE_STORAGE_KEY = 'echotodo-locale-v1';
+const SESSION_PUBLIC_LOCALE_KEY = 'echotodo-session-locale-v1';
 const LUNAR_STORAGE_KEY = 'echotodo-show-lunar-v1';
 
-function readStoredLocale(): AppLocale | null {
+function readExplicitLocale(): AppLocale | null {
   if (typeof window === 'undefined') return null;
   try {
     const raw = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+    if (!raw || raw === 'auto') return null;
     return isSupportedLocale(raw) ? raw : null;
   } catch {
     return null;
+  }
+}
+
+function readSessionPublicLocale(): AppLocale | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_PUBLIC_LOCALE_KEY);
+    return isSupportedLocale(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionPublicLocale(loc: AppLocale | null) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!loc) window.sessionStorage.removeItem(SESSION_PUBLIC_LOCALE_KEY);
+    else window.sessionStorage.setItem(SESSION_PUBLIC_LOCALE_KEY, loc);
+  } catch {
+    /* ignore session storage errors */
   }
 }
 
@@ -34,38 +56,39 @@ function readStoredLunarPref(): boolean | null {
   }
 }
 
-function detectInitialLocale(): AppLocale {
+export function getBrowserDetectedLocale(): AppLocale {
   if (typeof window === 'undefined') return 'zh-CN';
-  const pathLoc = publicLocaleFromPath(window.location.pathname);
-  const stored = readStoredLocale();
-  if (pathLoc && pathLoc !== 'zh-CN') {
-    return pathLoc;
-  }
-  if (pathLoc === 'zh-CN') {
-    // Public root `/` and `/articles` render deterministic Chinese for SEO crawlers & direct links
-    return 'zh-CN';
-  }
-  if (stored) return stored;
   return detectNavigatorLocale(window.navigator.languages, window.navigator.language);
 }
 
+function detectInitialLocale(): AppLocale {
+  if (typeof window === 'undefined') return 'zh-CN';
+  const pathLoc = publicLocaleFromPath(window.location.pathname);
+  if (pathLoc) {
+    return pathLoc;
+  }
+  return readExplicitLocale() ?? readSessionPublicLocale() ?? getBrowserDetectedLocale();
+}
+
+const explicitLocale = ref<AppLocale | null>(readExplicitLocale());
 const currentLocale = ref<AppLocale>(detectInitialLocale());
-const hasSavedLocale = ref<boolean>(readStoredLocale() !== null);
 const explicitLunarPref = ref<boolean | null>(readStoredLunarPref());
+
+export const isAutoLocale = computed(() => explicitLocale.value === null);
 
 export function syncHtmlLangAttribute(locale: AppLocale) {
   if (typeof document === 'undefined') return;
   document.documentElement.setAttribute('lang', LOCALE_MAP[locale].htmlLang);
 }
 
-// Initialize <html lang="..."> immediately on module load
 syncHtmlLangAttribute(currentLocale.value);
 
-export function setAppLocale(next: AppLocale, persist = true) {
+export function setAppLocale(next: AppLocale, persistManual = true) {
   currentLocale.value = next;
   syncHtmlLangAttribute(next);
-  if (persist && typeof window !== 'undefined') {
-    hasSavedLocale.value = true;
+  writeSessionPublicLocale(next);
+  if (persistManual && typeof window !== 'undefined') {
+    explicitLocale.value = next;
     try {
       window.localStorage.setItem(LOCALE_STORAGE_KEY, next);
     } catch {
@@ -74,25 +97,39 @@ export function setAppLocale(next: AppLocale, persist = true) {
   }
 }
 
+export function setAutoLocale(): AppLocale {
+  explicitLocale.value = null;
+  writeSessionPublicLocale(null);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(LOCALE_STORAGE_KEY);
+    } catch {
+      /* ignore storage errors */
+    }
+  }
+  const detected = getBrowserDetectedLocale();
+  currentLocale.value = detected;
+  syncHtmlLangAttribute(detected);
+  return detected;
+}
+
+export function getExplicitLocale(): AppLocale | null {
+  return explicitLocale.value;
+}
+
 export function syncLocaleWithRoute(pathname: string) {
   const pathLoc = publicLocaleFromPath(pathname);
   if (pathLoc) {
     currentLocale.value = pathLoc;
     syncHtmlLangAttribute(pathLoc);
-    // If visitor entered via `/en`, `/ja`, or `/ko` and hasn't explicitly saved a workspace locale yet,
-    // remember it so clicking "Open Web App (/today)" keeps their language seamlessly.
-    if (pathLoc !== 'zh-CN' && !hasSavedLocale.value) {
-      setAppLocale(pathLoc, true);
+    // Remember in sessionStorage (not localStorage!) so clicking "Open Web App (/today)"
+    // from `/en`, `/ja`, or `/ko` preserves that language in the tab without locking out Auto mode.
+    if (explicitLocale.value === null) {
+      writeSessionPublicLocale(pathLoc);
     }
     return;
   }
-  // Workspace route: restore user's saved locale or browser-detected locale
-  const stored = readStoredLocale();
-  const target =
-    stored ??
-    (typeof window !== 'undefined'
-      ? detectNavigatorLocale(window.navigator.languages, window.navigator.language)
-      : 'zh-CN');
+  const target = explicitLocale.value ?? readSessionPublicLocale() ?? getBrowserDetectedLocale();
   if (currentLocale.value !== target) {
     currentLocale.value = target;
     syncHtmlLangAttribute(target);
@@ -111,8 +148,8 @@ export function setLunarVisibilityPreference(value: boolean | null) {
 }
 
 export const browserSuggestedLocale = computed<AppLocale | null>(() => {
-  if (typeof window === 'undefined' || hasSavedLocale.value) return null;
-  const detected = detectNavigatorLocale(window.navigator.languages, window.navigator.language);
+  if (typeof window === 'undefined' || explicitLocale.value !== null) return null;
+  const detected = getBrowserDetectedLocale();
   return detected !== currentLocale.value ? detected : null;
 });
 
@@ -125,10 +162,13 @@ export function useLocaleState() {
     locale: currentLocale,
     locales: LOCALE_LIST,
     localeInfo: computed(() => LOCALE_MAP[currentLocale.value]),
+    isAutoLocale,
+    explicitLocale,
     showLunar,
     explicitLunarPref,
     browserSuggestedLocale,
     setLocale: setAppLocale,
+    setAutoLocale,
     setLunarPref: setLunarVisibilityPreference,
   };
 }

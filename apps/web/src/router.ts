@@ -17,11 +17,17 @@ import {
   LOCALE_LIST,
   publicLocaleFromPath,
   publicPathFor,
+  resolveRootAutoLocaleRedirect,
   stripPublicLocalePrefix,
 } from './i18n/core.ts';
 import type { AppLocale } from './i18n/core.ts';
 import { MARKETING_COPY } from './i18n/marketing.ts';
-import { syncLocaleWithRoute, useLocaleState } from './i18n/useI18n.ts';
+import {
+  getBrowserDetectedLocale,
+  getExplicitLocale,
+  syncLocaleWithRoute,
+  useLocaleState,
+} from './i18n/useI18n.ts';
 
 // Automatically upgrade legacy hash bookmarks (e.g. /#/today) to clean paths (/today)
 if (
@@ -61,7 +67,19 @@ export const router = createRouter({
   ],
 });
 
-router.beforeEach((to) => {
+router.beforeEach((to, from) => {
+  if (typeof window !== 'undefined') {
+    const redirectPath = resolveRootAutoLocaleRedirect({
+      pathname: to.path,
+      isInitialNavigation: from.matched.length === 0,
+      userAgent: window.navigator.userAgent,
+      explicitLocale: getExplicitLocale(),
+      browserLocale: getBrowserDetectedLocale(),
+    });
+    if (redirectPath && redirectPath !== to.path) {
+      return { path: redirectPath, query: to.query, hash: to.hash, replace: true };
+    }
+  }
   syncLocaleWithRoute(to.path);
 });
 

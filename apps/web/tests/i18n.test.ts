@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   detectNavigatorLocale,
+  isSearchCrawler,
   normalizeLocale,
   parseMultilingualQuickInput,
   publicLocaleFromPath,
   publicPathFor,
+  resolveRootAutoLocaleRedirect,
   shouldShowChineseLunar,
   SUPPORTED_LOCALES,
 } from '../src/i18n/core.ts';
@@ -83,4 +85,83 @@ test('provides complete marketing copy and flagship SEO articles for all 4 local
     assert.equal(hasArticleInLocale(loc, 'windows-floating-sticky-note-todo'), true);
     assert.equal(hasArticleInLocale(loc, 'non-punitive-todo-and-habit-tracker'), true);
   }
+});
+
+test('auto-routes human visitors on root / by browser language while never redirecting search crawlers', () => {
+  const chromeUa =
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  const googlebotUa =
+    'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
+  const naverYetiUa =
+    'Mozilla/5.0 (compatible; Yeti/1.1; +https://naver.me/spd)';
+
+  assert.equal(isSearchCrawler(chromeUa), false);
+  assert.equal(isSearchCrawler(googlebotUa), true);
+  assert.equal(isSearchCrawler(naverYetiUa), true);
+
+  // Googlebot with en-US browser locale visiting `/` stays on `/` (Chinese SEO preserved!)
+  assert.equal(
+    resolveRootAutoLocaleRedirect({
+      pathname: '/',
+      isInitialNavigation: true,
+      userAgent: googlebotUa,
+      explicitLocale: null,
+      browserLocale: 'en',
+    }),
+    null,
+  );
+
+  // Human visitors on first visit to `/` automatically route to `/en`, `/ja`, `/ko`, or stay on `/` for `zh-CN`
+  assert.equal(
+    resolveRootAutoLocaleRedirect({
+      pathname: '/',
+      isInitialNavigation: true,
+      userAgent: chromeUa,
+      explicitLocale: null,
+      browserLocale: 'ja',
+    }),
+    '/ja',
+  );
+  assert.equal(
+    resolveRootAutoLocaleRedirect({
+      pathname: '/articles',
+      isInitialNavigation: true,
+      userAgent: chromeUa,
+      explicitLocale: null,
+      browserLocale: 'ko',
+    }),
+    '/ko/articles',
+  );
+  assert.equal(
+    resolveRootAutoLocaleRedirect({
+      pathname: '/',
+      isInitialNavigation: true,
+      userAgent: chromeUa,
+      explicitLocale: null,
+      browserLocale: 'en',
+    }),
+    '/en',
+  );
+  assert.equal(
+    resolveRootAutoLocaleRedirect({
+      pathname: '/',
+      isInitialNavigation: true,
+      userAgent: chromeUa,
+      explicitLocale: null,
+      browserLocale: 'zh-CN',
+    }),
+    null,
+  );
+
+  // Explicit manual choice of Chinese (`zh-CN`) by an English browser user keeps `/` without bouncing back to `/en`
+  assert.equal(
+    resolveRootAutoLocaleRedirect({
+      pathname: '/',
+      isInitialNavigation: true,
+      userAgent: chromeUa,
+      explicitLocale: 'zh-CN',
+      browserLocale: 'en',
+    }),
+    null,
+  );
 });

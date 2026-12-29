@@ -89,6 +89,46 @@ export function detectNavigatorLocale(languages?: readonly string[] | null, sing
   return candidates.length ? 'en' : 'zh-CN';
 }
 
+const CRAWLER_UA_PATTERN =
+  /bot|crawl|spider|slurp|baidu|bingpreview|mediapartners|adsbot|yandex|naver|yeti|daum|duckduck|facebookexternalhit|twitterbot|linkedinbot|applebot|petalbot|bytespider|sogou|360spider|lighthouse|chrome-lighthouse|pagespeed/i;
+
+/**
+ * Returns true when the User-Agent belongs to a search engine crawler or link preview bot.
+ * Crawlers must never be client-redirected away from canonical URLs like `/`.
+ */
+export function isSearchCrawler(userAgent?: string | null): boolean {
+  if (!userAgent || typeof userAgent !== 'string') return false;
+  return CRAWLER_UA_PATTERN.test(userAgent);
+}
+
+/**
+ * Determines whether an incoming visit to root `/` (or `/articles`, `/privacy` on initial entry)
+ * should automatically redirect to a localized path (`/en`, `/ja`, `/ko`).
+ * Returns null if no redirect should happen.
+ */
+export function resolveRootAutoLocaleRedirect(opts: {
+  pathname: string;
+  isInitialNavigation: boolean;
+  userAgent?: string | null;
+  explicitLocale?: AppLocale | null;
+  browserLocale: AppLocale;
+}): string | null {
+  if (!opts.isInitialNavigation) return null;
+  const clean = opts.pathname.replace(/\/+$/, '') || '/';
+  // Only auto-route bare Chinese/default entry paths (`/`, `/articles`, `/privacy`)
+  if (clean !== '/' && clean !== '/articles' && clean !== '/privacy') {
+    return null;
+  }
+  if (isSearchCrawler(opts.userAgent)) {
+    return null;
+  }
+  const targetLocale = opts.explicitLocale ?? opts.browserLocale;
+  if (targetLocale === 'zh-CN') {
+    return null;
+  }
+  return publicPathFor(targetLocale, clean);
+}
+
 /**
  * Extracts explicit locale from public marketing/SEO pathname:
  * - `/en`, `/en/articles`, `/en/privacy` -> 'en'

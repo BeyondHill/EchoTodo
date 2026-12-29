@@ -61,6 +61,9 @@ const List<Locale> kSupportedAppLocales = [
   Locale('ko'),
 ];
 
+/// Whether the user pinned a specific language or chose automatic OS detection.
+final ValueNotifier<bool> appLangIsAutoNotifier = ValueNotifier<bool>(true);
+
 /// Global reactive language state. Defaults to `AppLang.zh` so existing unit
 /// and widget tests work out of the box without extra setup.
 final ValueNotifier<AppLang> appLangNotifier = ValueNotifier<AppLang>(
@@ -86,24 +89,34 @@ class LocalePreference {
   LocalePreference(Directory directory)
     : _file = File.fromUri(directory.uri.resolve('locale.txt'));
 
-  Future<AppLang> load() async {
+  Future<({AppLang lang, bool isAuto})> load() async {
     try {
       if (await _file.exists() && await _file.length() <= 24) {
-        final parsed = AppLang.fromCode(await _file.readAsString());
-        if (parsed != null) return parsed;
+        final raw = (await _file.readAsString()).trim().toLowerCase();
+        if (raw.isEmpty || raw == 'auto') {
+          return (
+            lang: resolveSystemAppLang(PlatformDispatcher.instance.locale),
+            isAuto: true,
+          );
+        }
+        final parsed = AppLang.fromCode(raw);
+        if (parsed != null) return (lang: parsed, isAuto: false);
       }
     } on IOException {
       // Fall back to system locale below.
     } on FormatException {
       // Fall back to system locale below.
     }
-    return resolveSystemAppLang(PlatformDispatcher.instance.locale);
+    return (
+      lang: resolveSystemAppLang(PlatformDispatcher.instance.locale),
+      isAuto: true,
+    );
   }
 
-  void save(AppLang lang) {
+  void save(AppLang? explicitLang) {
     _pending = _pending.then((_) async {
       try {
-        await _file.writeAsString(lang.code, flush: true);
+        await _file.writeAsString(explicitLang?.code ?? 'auto', flush: true);
       } on IOException {
         // Keep selected language for the current session even on read-only media.
       }

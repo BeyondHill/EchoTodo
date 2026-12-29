@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -41,7 +42,7 @@ class WorkspacePage extends StatefulWidget {
   final WorkspaceController controller;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode>? onThemeChanged;
-  final ValueChanged<AppLang>? onLanguageChanged;
+  final ValueChanged<AppLang?>? onLanguageChanged;
   const WorkspacePage({
     super.key,
     required this.controller,
@@ -1248,26 +1249,49 @@ class _WorkspacePageState extends State<WorkspacePage>
                   as RenderBox?;
           if (box == null || overlay == null) return;
           final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
-          final picked = await showJournalMenu<AppLang>(
+          final picked = await showJournalMenu<String>(
             context: buttonContext,
             anchorRect: topLeft & box.size,
-            width: 152,
+            width: 168,
             preferUp: true,
             entries: [
+              JournalMenuEntry.item(
+                value: 'auto',
+                icon: Icons.hdr_auto_outlined,
+                label: dtr('跟随系统', 'System (Auto)', 'システム連動', '시스템 언어'),
+                selected: appLangIsAutoNotifier.value,
+              ),
+              const JournalMenuEntry.divider(),
               for (final item in AppLang.values)
                 JournalMenuEntry.item(
-                  value: item,
+                  value: item.code,
                   icon: Icons.translate_rounded,
                   label: item.nativeName,
-                  selected: appLangNotifier.value == item,
+                  selected:
+                      !appLangIsAutoNotifier.value &&
+                      appLangNotifier.value == item,
                 ),
             ],
           );
-          if (picked != null && picked != appLangNotifier.value) {
+          if (picked == null) return;
+          if (picked == 'auto') {
             if (widget.onLanguageChanged != null) {
-              widget.onLanguageChanged!(picked);
+              widget.onLanguageChanged!(null);
             } else {
-              appLangNotifier.value = picked;
+              appLangIsAutoNotifier.value = true;
+              appLangNotifier.value = resolveSystemAppLang(
+                PlatformDispatcher.instance.locale,
+              );
+            }
+          } else {
+            final next = AppLang.fromCode(picked);
+            if (next != null) {
+              if (widget.onLanguageChanged != null) {
+                widget.onLanguageChanged!(next);
+              } else {
+                appLangIsAutoNotifier.value = false;
+                appLangNotifier.value = next;
+              }
             }
           }
         },
