@@ -37,7 +37,9 @@ function openTask(task:Task) {
   searching.value=false;
   editing.value=task;
 }
+const isLanding=computed(()=>Boolean(route.meta.standalone || route.meta.landing));
 function searchKey(e:KeyboardEvent) {
+  if(isLanding.value) return;
   if(e.isComposing || e.altKey || e.shiftKey || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase()!=='k') return;
   if(!store.ready || document.querySelector('[aria-modal="true"]')) return;
   e.preventDefault();
@@ -81,7 +83,8 @@ onUnmounted(() => {stopFocus?.();stopAccount?.();stopWorkspace?.();});
 </script>
 
 <template>
-  <div class="app-shell sketch-shell" :class="{'reduce-motion':store.state.settings.reduceMotion}">
+  <RouterView v-if="isLanding" />
+  <div v-else class="app-shell sketch-shell" :class="{'reduce-motion':store.state.settings.reduceMotion}">
     <aside class="desktop-nav">
       <RouterLink to="/today" class="wordmark" title="回响 · 凡有所行，皆有回响">
         <img src="./assets/sprout.svg" width="38" height="38" alt="">
@@ -118,6 +121,7 @@ onUnmounted(() => {stopFocus?.();stopAccount?.();stopWorkspace?.();});
           <span>回响动态</span>
           <span v-if="journal.unreadCount" class="echo-unread-dot" :title="`${journal.unreadCount} 条未读动态`">{{journal.unreadCount}}</span>
         </button>
+        <RouterLink to="/" class="side-item"><UiIcon name="next"/>官网与客户端下载</RouterLink>
         <div class="nav-foot-actions">
           <RouterLink to="/settings" class="side-item"><UiIcon name="settings"/>设置与账号</RouterLink>
           <button class="plain-icon" :title="resolved==='dark'?'切到浅色模式':'切到深色模式'" :aria-label="resolved==='dark'?'切到浅色模式':'切到深色模式'" @click="choose(resolved==='dark'?'light':'dark')"><UiIcon :name="resolved==='dark'?'sun':'moon'"/></button>
@@ -159,6 +163,7 @@ onUnmounted(() => {stopFocus?.();stopAccount?.();stopWorkspace?.();});
           <RouterLink to="/teams" class="side-item"><UiIcon name="team"/>小队</RouterLink>
           <RouterLink v-for="p in projects" :key="p.id" :to="'/projects/'+encodeURIComponent(p.id)" class="side-item sub-item"><i :style="{background:projectColorHex(p.color)}"></i><span class="truncate">{{p.title}}</span></RouterLink>
           <RouterLink to="/settings" class="side-item"><UiIcon name="settings"/>设置与账号</RouterLink>
+          <RouterLink to="/" class="side-item"><UiIcon name="next"/>官网与客户端下载</RouterLink>
         </nav>
       </aside>
     </div>

@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Allow: /articles
+Allow: /articles/
+Disallow: /api/
+
+Sitemap: https://echotodo.pdurl.cn/sitemap.xml
