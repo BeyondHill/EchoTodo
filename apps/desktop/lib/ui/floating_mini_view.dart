@@ -5,6 +5,7 @@ import '../domain/hall.dart';
 import '../domain/lunar.dart';
 import '../domain/models.dart';
 import '../domain/workspace_rules.dart';
+import '../i18n/app_locale.dart';
 import '../state/workspace_controller.dart';
 import 'journal_theme.dart';
 import 'journal_widgets.dart';
@@ -97,12 +98,14 @@ class _FloatingMiniViewState extends State<FloatingMiniView> {
         ? widget.controller.hall.myItems
         : const <PublicHabitSummary>[];
 
-    final lunar = lunarDateLabel(widget.today);
-    final festival = calendarFestival(widget.today);
-    final dateTag = [
-      if (lunar != null) lunar.full,
-      if (festival != null) festival,
-    ].join(' · ');
+    final lang = appLangNotifier.value;
+    final parsedToday = DateTime.tryParse(widget.today) ?? DateTime.now();
+    final dateTag = lang.showChineseLunar
+        ? [
+            if (lunarDateLabel(widget.today) case final lunar?) lunar.full,
+            if (calendarFestival(widget.today) case final festival?) festival,
+          ].join(' · ')
+        : '${formatDesktopMonthDay(parsedToday, lang)} · ${formatDesktopWeekdayLong(parsedToday, lang)}';
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final focusSession = widget.controller.focus.state.session;
@@ -186,7 +189,10 @@ class _FloatingMiniViewState extends State<FloatingMiniView> {
                             children: [
                               Row(
                                 children: [
-                                  Text('今天', style: Journal.heading(15)),
+                                  Text(
+                                    dtr('今天', 'Today', '今日', '오늘'),
+                                    style: Journal.heading(15),
+                                  ),
                                   const SizedBox(width: 6),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
@@ -231,7 +237,9 @@ class _FloatingMiniViewState extends State<FloatingMiniView> {
                   valueListenable: NativeWindowBridge.alwaysOnTop,
                   builder: (context, pinned, _) => _MiniIconButton(
                     key: const Key('mini-toggle-pin'),
-                    tooltip: pinned ? '取消置顶' : '窗口置顶',
+                    tooltip: pinned
+                        ? dtr('取消置顶', 'Unpin window', '最前面固定を解除', '항상 위 해제')
+                        : dtr('窗口置顶', 'Keep always on top', '常に最前面に固定', '항상 위에 고정'),
                     icon: pinned
                         ? Icons.push_pin_rounded
                         : Icons.push_pin_outlined,
@@ -244,7 +252,12 @@ class _FloatingMiniViewState extends State<FloatingMiniView> {
                   valueListenable: NativeWindowBridge.opacity,
                   builder: (context, alpha, _) => _MiniIconButton(
                     key: const Key('mini-cycle-opacity'),
-                    tooltip: '切换透明度（当前 ${(alpha * 100).round()}%）',
+                    tooltip: dtr(
+                      '切换透明度（当前 ${(alpha * 100).round()}%）',
+                      'Cycle opacity (${(alpha * 100).round()}%)',
+                      '透明度を切替（${(alpha * 100).round()}%）',
+                      '투명도 변경 (${(alpha * 100).round()}%)',
+                    ),
                     icon: Icons.opacity_rounded,
                     active: alpha < 0.99,
                     onTap: _cycleOpacity,
@@ -252,13 +265,13 @@ class _FloatingMiniViewState extends State<FloatingMiniView> {
                 ),
                 _MiniIconButton(
                   key: const Key('mini-restore-window'),
-                  tooltip: '恢复完整窗口',
+                  tooltip: dtr('恢复完整窗口', 'Expand full window', '通常ウィンドウに戻す', '전체 창으로 복원'),
                   icon: Icons.open_in_full_rounded,
                   onTap: () => unawaited(NativeWindowBridge.setMiniMode(false)),
                 ),
                 _MiniIconButton(
                   key: const Key('mini-close-window'),
-                  tooltip: '隐藏到托盘',
+                  tooltip: dtr('隐藏到托盘', 'Hide to tray', 'トレイに隠す', '시스템 트레이로 숨기기'),
                   icon: Icons.close_rounded,
                   danger: true,
                   onTap: () => unawaited(NativeWindowBridge.close()),
@@ -307,7 +320,9 @@ class _FloatingMiniViewState extends State<FloatingMiniView> {
                   Expanded(
                     child: Text(
                       focusSession.title.isEmpty
-                          ? (focusSession.mode == 'break' ? '短暂休息' : '专注计时中')
+                          ? (focusSession.mode == 'break'
+                                ? dtr('短暂休息', 'Short Break', '小休憩', '짧은 휴식')
+                                : dtr('专注计时中', 'Focusing', '集中中', '집중 중'))
                           : focusSession.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -315,7 +330,9 @@ class _FloatingMiniViewState extends State<FloatingMiniView> {
                     ),
                   ),
                   _MiniIconButton(
-                    tooltip: focusSession.status == 'running' ? '暂停计时' : '继续计时',
+                    tooltip: focusSession.status == 'running'
+                        ? dtr('暂停计时', 'Pause', '一時停止', '일시정지')
+                        : dtr('继续计时', 'Resume', '再開', '계속'),
                     icon: focusSession.status == 'running'
                         ? Icons.pause_rounded
                         : Icons.play_arrow_rounded,
@@ -351,7 +368,12 @@ class _FloatingMiniViewState extends State<FloatingMiniView> {
                   minWidth: 32,
                   minHeight: 32,
                 ),
-                hintText: '记一件事，回车加入今天',
+                hintText: dtr(
+                  '记一件事，回车加入今天',
+                  'Jot a task, Enter for Today',
+                  'タスクを入力、Enterで今日に追加',
+                  '할 일을 적고 Enter로 오늘에 추가',
+                ),
                 hintStyle: TextStyle(fontSize: 12.5, color: context.muted),
               ),
               textInputAction: TextInputAction.done,
@@ -381,7 +403,7 @@ class _FloatingMiniViewState extends State<FloatingMiniView> {
                     _MiniHabitPill(
                       title: hall.title,
                       checked: hall.checkedInToday,
-                      badge: '大厅',
+                      badge: dtr('大厅', 'Hall', 'ホール', '홀'),
                       onTap: widget.busy ||
                               widget.controller.hall.busy ||
                               hall.checkedInToday
@@ -407,7 +429,9 @@ class _FloatingMiniViewState extends State<FloatingMiniView> {
             child: !widget.controller.ready
                 ? Center(
                     child: Text(
-                      widget.controller.loading ? '正在读取今天的清单…' : '工作区未就绪',
+                      widget.controller.loading
+                          ? dtr('正在读取今天的清单…', 'Loading today’s tasks…', '今日のリストを読み込み中…', '오늘 목록을 불러오는 중…')
+                          : dtr('工作区未就绪', 'Workspace unavailable', '準備中', '워크스페이스 준비 안 됨'),
                       style: TextStyle(fontSize: 12.5, color: context.muted),
                     ),
                   )
@@ -426,8 +450,8 @@ class _FloatingMiniViewState extends State<FloatingMiniView> {
                               const SizedBox(height: 8),
                               Text(
                                 doneToday.isNotEmpty
-                                    ? '今天安排的都完成啦'
-                                    : '今天还没有待办',
+                                    ? dtr('今天安排的都完成啦', 'All done for today!', '今日の予定はすべて完了！', '오늘 할 일을 모두 마쳤어요!')
+                                    : dtr('今天还没有待办', 'Nothing scheduled yet', '今日のタスクはまだありません', '오늘 할 일이 아직 없습니다'),
                                 style: const TextStyle(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.w600,
@@ -436,8 +460,18 @@ class _FloatingMiniViewState extends State<FloatingMiniView> {
                               const SizedBox(height: 4),
                               Text(
                                 doneToday.isNotEmpty
-                                    ? '已完成 ${doneToday.length} 件事，凡有所行，皆有回响。'
-                                    : '在上方输入一句话，回车直接加入今天。',
+                                    ? dtr(
+                                        '已完成 ${doneToday.length} 件事，凡有所行，皆有回响。',
+                                        '${doneToday.length} tasks finished. Every action leaves an echo.',
+                                        '${doneToday.length} 件完了。日々の歩みに、やさしい響きを。',
+                                        '${doneToday.length}개 완료. 작은 실천마다 따뜻한 울림이 남습니다.',
+                                      )
+                                    : dtr(
+                                        '在上方输入一句话，回车直接加入今天。',
+                                        'Type a line above and press Enter to add to Today.',
+                                        '上の入力欄からEnterで今日に追加できます。',
+                                        '위 입력창에 적고 Enter를 누르면 오늘에 추가됩니다.',
+                                      ),
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 11.5,
@@ -485,7 +519,12 @@ class _FloatingMiniViewState extends State<FloatingMiniView> {
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  '已完成（${doneToday.length}）',
+                                  dtr(
+                                    '已完成（${doneToday.length}）',
+                                    'Completed (${doneToday.length})',
+                                    '完了済み（${doneToday.length}）',
+                                    '완료됨 (${doneToday.length})',
+                                  ),
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,

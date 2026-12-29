@@ -17,6 +17,7 @@ import RewardDialog from '../components/RewardDialog.vue';
 import RedeemRewardDialog from '../components/RedeemRewardDialog.vue';
 import BottomHorizonScene from '../components/BottomHorizonScene.vue';
 import AnimatedSprout from '../components/AnimatedSprout.vue';
+import { useWorkspaceI18n } from '../i18n/workspace.ts';
 
 const store = useWorkspace();
 const focus = usePomodoro();
@@ -24,6 +25,7 @@ const teams = useTeams();
 const account = useAccount();
 const route = useRoute();
 const router = useRouter();
+const { tx, projectStatusMap } = useWorkspaceI18n();
 
 const nowTick = ref(Date.now());
 let dayClock: ReturnType<typeof setInterval> | undefined;
@@ -37,20 +39,15 @@ const editingReward = ref<Reward | null>(null);
 const rewardProjectId = ref<string | null>(null);
 const redeemingReward = ref<Reward | null>(null);
 
-const names: Record<ProjectStatus, string> = {
-  active: '进行中',
-  paused: '暂歇',
-  completed: '已完成',
-  archived: '已归档',
-};
+const names = computed(() => projectStatusMap.value);
 
-const filterTabs: { id: 'all' | ProjectStatus; label: string }[] = [
-  { id: 'active', label: '进行中' },
-  { id: 'paused', label: '暂歇' },
-  { id: 'completed', label: '已完成' },
-  { id: 'archived', label: '已归档' },
-  { id: 'all', label: '全部' },
-];
+const filterTabs = computed<{ id: 'all' | ProjectStatus; label: string }[]>(() => [
+  { id: 'active', label: projectStatusMap.value.active },
+  { id: 'paused', label: projectStatusMap.value.paused },
+  { id: 'completed', label: projectStatusMap.value.completed },
+  { id: 'archived', label: projectStatusMap.value.archived },
+  { id: 'all', label: tx('全部', 'All', 'すべて', '전체') },
+]);
 
 const focusRecords = computed(() => (focus.ready && !focus.error ? focus.state.records : []));
 
@@ -99,9 +96,13 @@ onUnmounted(() => {
 
 function dueBadge(daysRemaining: number | null, status: ProjectStatus): { text: string; overdue: boolean } | null {
   if (daysRemaining === null || status === 'completed' || status === 'archived') return null;
-  if (daysRemaining < 0) return { text: `已逾期 ${Math.abs(daysRemaining)} 天`, overdue: true };
-  if (daysRemaining === 0) return { text: '今天截止', overdue: false };
-  return { text: `剩 ${daysRemaining} 天`, overdue: false };
+  if (daysRemaining < 0)
+    return {
+      text: tx(`已逾期 ${Math.abs(daysRemaining)} 天`, `${Math.abs(daysRemaining)}d overdue`, `${Math.abs(daysRemaining)}日超過`, `${Math.abs(daysRemaining)}일 지남`),
+      overdue: true,
+    };
+  if (daysRemaining === 0) return { text: tx('今天截止', 'Due today', '今日期限', '오늘 마감'), overdue: false };
+  return { text: tx(`剩 ${daysRemaining} 天`, `${daysRemaining}d left`, `残り${daysRemaining}日`, `${daysRemaining}일 남음`), overdue: false };
 }
 
 function open(project?: Project) {
@@ -136,11 +137,11 @@ function saved(id: string) {
   <div class="sketch-workspace projects-page">
     <header class="page-heading">
       <div>
-        <h1>我的项目</h1>
-        <p class="muted text-sm">个人目标与多人协作项目统一管理，支持看板、路线图与小队共创。</p>
+        <h1>{{ tx('我的项目', 'My Projects', 'マイプロジェクト', '내 프로젝트') }}</h1>
+        <p class="muted text-sm">{{ tx('个人目标与多人协作项目统一管理，支持看板、路线图与小队共创。', 'Organize personal goals and squad projects with checklist, Kanban, and roadmap views.', '個人目標もチーム制作もひとつに。リスト・カンバン・ロードマップで管理できます。', '개인 목표와 소대 협업 프로젝트를 리스트, 칸반, 로드맵으로 한곳에서 관리하세요.') }}</p>
       </div>
-      <button class="button create-task" aria-label="新建项目" @click="open()">
-        <UiIcon name="plus" /><span>新建项目</span>
+      <button class="button create-task" :aria-label="tx('新建项目', 'New Project', '新規プロジェクト', '새 프로젝트')" @click="open()">
+        <UiIcon name="plus" /><span>{{ tx('新建项目', 'New Project', '新規プロジェクト', '새 프로젝트') }}</span>
       </button>
     </header>
 
@@ -181,15 +182,15 @@ function saved(id: string) {
           <p v-if="project.description" class="project-desc">{{ project.description }}</p>
 
           <div class="project-metrics">
-            <span>{{ health.done }} / {{ health.total }} 件完成</span>
-            <span v-if="health.stagesTotal">{{ health.stagesDone }}/{{ health.stagesTotal }} 阶段</span>
-            <span v-if="health.focusMinutes">专注 {{ health.focusMinutes }} 分钟</span>
-            <span v-if="health.overdue" class="overdue-text">{{ health.overdue }} 逾期</span>
+            <span>{{ tx(`${health.done} / ${health.total} 件完成`, `${health.done} / ${health.total} done`, `${health.done} / ${health.total} 完了`, `${health.done} / ${health.total} 완료`) }}</span>
+            <span v-if="health.stagesTotal">{{ tx(`${health.stagesDone}/${health.stagesTotal} 阶段`, `${health.stagesDone}/${health.stagesTotal} stages`, `${health.stagesDone}/${health.stagesTotal} 段階`, `${health.stagesDone}/${health.stagesTotal} 단계`) }}</span>
+            <span v-if="health.focusMinutes">{{ tx(`专注 ${health.focusMinutes} 分钟`, `${health.focusMinutes}m focus`, `集中 ${health.focusMinutes}分`, `집중 ${health.focusMinutes}분`) }}</span>
+            <span v-if="health.overdue" class="overdue-text">{{ tx(`${health.overdue} 逾期`, `${health.overdue} overdue`, `${health.overdue} 超過`, `${health.overdue} 지연`) }}</span>
           </div>
-          <progress :max="health.total || 1" :value="health.done" :aria-label="project.title + '进度'"></progress>
+          <progress :max="health.total || 1" :value="health.done" :aria-label="project.title"></progress>
 
           <p v-if="health.nextStepTask" class="next-step-hint">
-            <small>下一步</small>
+            <small>{{ tx('下一步', 'Next', '次の一歩', '다음 단계') }}</small>
             <span>{{ health.nextStepTask.title }}</span>
           </p>
         </RouterLink>
@@ -213,7 +214,7 @@ function saved(id: string) {
             :disabled="store.saving"
             @click="openProjectReward(project)"
           >
-            🎁 设完工奖励
+            🎁 {{ tx('设完工奖励', 'Set Reward', '達成ご褒美を設定', '완료 보상 설정') }}
           </button>
           <button
             v-if="project.status !== 'archived'"
@@ -222,31 +223,31 @@ function saved(id: string) {
             :disabled="store.saving"
             @click="collabProject = project"
           >
-            👥 邀请协作
+            👥 {{ tx('邀请协作', 'Collaborate', 'メンバー招待', '협업 초대') }}
           </button>
         </div>
-        <button class="plain-icon card-edit-btn" :aria-label="'编辑项目 ' + project.title" @click="open(project)">
+        <button class="plain-icon card-edit-btn" :aria-label="project.title" @click="open(project)">
           <UiIcon name="edit" />
         </button>
       </article>
     </div>
 
     <div v-else-if="allItems.length" class="surface empty-filter-card muted">
-      当前「{{ filterTabs.find((t) => t.id === statusFilter)?.label }}」下还没有项目。
-      <button type="button" class="text-button" @click="statusFilter = 'all'">查看全部项目</button>
+      {{ tx('当前筛选下还没有项目。', 'No projects under this status filter.', 'この状態のプロジェクトはありません。', '해당 상태의 프로젝트가 없습니다.') }}
+      <button type="button" class="text-button" @click="statusFilter = 'all'">{{ tx('查看全部项目', 'View all projects', 'すべて表示', '전체 보기') }}</button>
     </div>
 
     <div v-else class="quiet-empty">
       <AnimatedSprout :size="96" />
-      <h2>还没有项目</h2>
-      <p>把同一个目标下的任务放在一起，可以从手帐模板开始。</p>
-      <button class="text-button" @click="open()">创建第一个项目</button>
+      <h2>{{ tx('还没有项目', 'No projects yet', 'まだプロジェクトがありません', '아직 프로젝트가 없습니다') }}</h2>
+      <p>{{ tx('把同一个目标下的任务放在一起，可以从手帐模板开始。', 'Group related tasks under one calm goal, starting from a template or blank page.', '同じ目標のタスクをまとめて管理しましょう。テンプレートからも始められます。', '같은 목표의 할 일을 한곳에 모아 템플릿으로 가볍게 시작해 보세요.') }}</p>
+      <button class="text-button" @click="open()">{{ tx('创建第一个项目', 'Create Your First Project', '最初のプロジェクトを作成', '첫 프로젝트 만들기') }}</button>
     </div>
 
     <section v-if="account.user && teams.myProjects.length" class="team-projects-summary">
       <div class="section-heading">
-        <h2>小队协作项目</h2>
-        <RouterLink to="/teams" class="text-button">前往小队</RouterLink>
+        <h2>{{ tx('小队协作项目', 'Squad Projects', '小隊の共同プロジェクト', '소대 협업 프로젝트') }}</h2>
+        <RouterLink to="/teams" class="text-button">{{ tx('前往小队', 'Open Squads', '小隊へ', '소대로 이동') }}</RouterLink>
       </div>
       <div class="team-projects-grid">
         <RouterLink

@@ -3,6 +3,9 @@ import { computed, reactive, ref } from 'vue';
 import type { Project, Task, Workspace } from '../domain/model.ts';
 import { diffDays, projectColorHex, projectRoadmap } from '../domain/projects.ts';
 import UiIcon from './UiIcon.vue';
+import { useWorkspaceI18n } from '../i18n/workspace.ts';
+
+const { tx } = useWorkspaceI18n();
 
 const props = defineProps<{
   project: Project;
@@ -56,13 +59,13 @@ function timelineStyle(startOn: string | null, dueOn: string | null): { left: st
 <template>
   <div class="roadmap-wrap" :style="{ '--proj-accent': accentHex }">
     <div v-if="roadmap.rangeStart && roadmap.rangeEnd" class="roadmap-axis muted">
-      <span>时间轴：{{ roadmap.rangeStart }}</span>
+      <span>{{ tx('时间轴', 'Timeline', 'タイムライン', '타임라인') }}：{{ roadmap.rangeStart }}</span>
       <span class="axis-line"></span>
       <span>{{ roadmap.rangeEnd }}</span>
     </div>
 
     <div v-if="!roadmap.stages.length && !roadmap.looseTasks.length" class="surface roadmap-empty muted">
-      还没有规划阶段。可以在下方新建第一个阶段，把大目标拆成清晰的小步骤。
+      {{ tx('还没有规划阶段。可以在下方新建第一个阶段，把大目标拆成清晰的小步骤。', 'No milestone stages yet. Add your first stage below to break big goals into calm steps.', 'まだフェーズがありません。下から最初のフェーズを追加しましょう。', '아직 등록된 단계가 없습니다. 아래에서 첫 단계를 추가해 큰 목표를 나누어 보세요.') }}
     </div>
 
     <section
@@ -73,18 +76,18 @@ function timelineStyle(startOn: string | null, dueOn: string | null): { left: st
     >
       <header class="stage-head">
         <div class="stage-title-wrap">
-          <span class="stage-index">阶段 {{ idx + 1 }}</span>
+          <span class="stage-index">{{ tx(`阶段 ${idx + 1}`, `Stage ${idx + 1}`, `フェーズ ${idx + 1}`, `단계 ${idx + 1}`) }}</span>
           <button type="button" class="stage-title-btn" @click="emit('edit', item.stage)">
             {{ item.stage.title }}
           </button>
-          <span v-if="item.overdue" class="stage-overdue-pill">已逾期</span>
+          <span v-if="item.overdue" class="stage-overdue-pill">{{ tx('已逾期', 'Overdue', '期限超過', '기한 지남') }}</span>
         </div>
         <div class="stage-meta muted">
           <span v-if="item.startOn || item.dueOn">
-            {{ item.startOn ?? '未定' }} → {{ item.dueOn ?? '未定' }}
+            {{ item.startOn ?? '—' }} → {{ item.dueOn ?? '—' }}
           </span>
           <strong>
-            {{ item.total ? `${item.completed} / ${item.total}` : (item.stage.status === 'done' ? '已完成' : '待拆解') }}
+            {{ item.total ? `${item.completed} / ${item.total}` : (item.stage.status === 'done' ? tx('已完成', 'Done', '完了', '완료') : tx('待拆解', 'Open', '未分割', '세분화 전')) }}
           </strong>
         </div>
       </header>

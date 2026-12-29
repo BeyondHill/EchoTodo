@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import type { Habit } from '../domain/model.ts';
 import type { PublicHabitSummary } from '../domain/hall.ts';
 import { HABIT_COLOR_HEX, isHabitCheckedOn } from '../domain/habits.ts';
+import { useWorkspaceI18n } from '../i18n/workspace.ts';
 
 const props = defineProps<{
   habits: Habit[];
@@ -16,6 +17,7 @@ const emit = defineEmits<{
   checkinHall: [habit: PublicHabitSummary];
 }>();
 
+const { tx } = useWorkspaceI18n();
 const activeHabits = computed(() => props.habits.filter((h) => h.status === 'active'));
 const joinedHallHabits = computed(() => props.hallHabits ?? []);
 const totalCount = computed(() => activeHabits.value.length + joinedHallHabits.value.length);
@@ -27,15 +29,15 @@ const checkedCount = computed(
 </script>
 
 <template>
-  <section v-if="totalCount" class="today-habits-strip" aria-label="今日打卡">
+  <section v-if="totalCount" class="today-habits-strip" :aria-label="tx('今日打卡', 'Daily Habits', '今日の習慣', '오늘의 습관')">
     <header class="today-habits-head">
       <div class="today-habits-title">
-        <strong>今日打卡</strong>
+        <strong>{{ tx('今日打卡', 'Daily Habits', '今日の習慣', '오늘의 습관') }}</strong>
         <small>{{ checkedCount }} / {{ totalCount }}</small>
       </div>
       <div class="today-habits-links">
-        <RouterLink to="/habits?tab=hall" class="text-button">打卡大厅</RouterLink>
-        <RouterLink to="/habits" class="text-button">管理打卡 →</RouterLink>
+        <RouterLink to="/habits?tab=hall" class="text-button">{{ tx('打卡大厅', 'Habit Hall', '公開ホール', '습관 홀') }}</RouterLink>
+        <RouterLink to="/habits" class="text-button">{{ tx('管理打卡 →', 'Manage →', '習慣を管理 →', '습관 관리 →') }}</RouterLink>
       </div>
     </header>
     <div class="today-habits-pills">
@@ -44,7 +46,7 @@ const checkedCount = computed(
           v-if="isHabitCheckedOn(habit, day)"
           class="today-habit-pill checked readonly"
           :style="{ '--habit-accent': HABIT_COLOR_HEX[habit.color] }"
-          title="今日已打卡"
+          :title="tx('今日已打卡', 'Checked in today', '今日達成済み', '오늘 인증 완료')"
         >
           <span class="pill-mark" aria-hidden="true">✓</span>
           <span class="pill-text">{{ habit.title }}</span>
@@ -55,7 +57,7 @@ const checkedCount = computed(
           class="today-habit-pill"
           :style="{ '--habit-accent': HABIT_COLOR_HEX[habit.color] }"
           :disabled="saving"
-          title="点击一键打卡"
+          :title="tx('点击一键打卡', 'Click to check in', 'クリックで達成', '클릭하여 인증')"
           @click="emit('checkin', habit)"
         >
           <span class="pill-mark" aria-hidden="true"></span>
@@ -67,11 +69,10 @@ const checkedCount = computed(
           v-if="item.checkedInToday"
           class="today-habit-pill checked readonly"
           :style="{ '--habit-accent': HABIT_COLOR_HEX[item.color] ?? '#285e89' }"
-          :title="`公开大厅 · 今日 ${item.checkedInTodayCount} 人点亮`"
         >
           <span class="pill-mark" aria-hidden="true">✓</span>
           <span class="pill-text">{{ item.title }}</span>
-          <span class="pill-hall-tag">大厅</span>
+          <span class="pill-hall-tag">{{ tx('大厅', 'Hall', 'ホール', '홀') }}</span>
         </span>
         <button
           v-else
@@ -79,12 +80,11 @@ const checkedCount = computed(
           class="today-habit-pill"
           :style="{ '--habit-accent': HABIT_COLOR_HEX[item.color] ?? '#285e89' }"
           :disabled="saving"
-          :title="`公开大厅 · 今日 ${item.checkedInTodayCount} 人点亮 · 点击一键打卡`"
           @click="emit('checkinHall', item)"
         >
           <span class="pill-mark" aria-hidden="true"></span>
           <span class="pill-text">{{ item.title }}</span>
-          <span class="pill-hall-tag">大厅</span>
+          <span class="pill-hall-tag">{{ tx('大厅', 'Hall', 'ホール', '홀') }}</span>
         </button>
       </template>
     </div>
@@ -119,14 +119,17 @@ const checkedCount = computed(
   color: var(--habit-accent);
 }
 .today-habits-title {
-  display: inline-flex;
+  display: flex;
   align-items: baseline;
   gap: 8px;
-  font-size: 13px;
+}
+.today-habits-title strong {
+  font-family: var(--font-journal);
+  font-size: 15px;
 }
 .today-habits-title small {
   color: var(--muted);
-  font-variant-numeric: tabular-nums;
+  font-size: 12px;
 }
 .today-habits-pills {
   display: flex;
@@ -137,24 +140,22 @@ const checkedCount = computed(
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
+  padding: 5px 11px;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--page);
   color: var(--ink);
-  font: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   cursor: pointer;
-  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+  transition: border-color 0.15s, background 0.15s;
 }
-.today-habit-pill:hover:not(:disabled) {
+.today-habit-pill:hover:not(:disabled):not(.readonly) {
   border-color: var(--habit-accent);
 }
 .today-habit-pill.checked {
-  background: color-mix(in srgb, var(--habit-accent) 14%, transparent);
-  border-color: color-mix(in srgb, var(--habit-accent) 55%, transparent);
-  color: var(--habit-accent);
-  font-weight: 600;
+  background: color-mix(in srgb, var(--habit-accent) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--habit-accent) 42%, var(--line));
+  color: var(--ink);
 }
 .today-habit-pill.readonly {
   cursor: default;
@@ -162,20 +163,20 @@ const checkedCount = computed(
 .pill-mark {
   width: 15px;
   height: 15px;
-  border-radius: 999px;
+  border-radius: 50%;
   border: 1.5px solid var(--habit-accent);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: inline-grid;
+  place-items: center;
   font-size: 10px;
-  line-height: 1;
+  font-weight: 700;
+  color: #fff;
+  flex: none;
 }
 .today-habit-pill.checked .pill-mark {
   background: var(--habit-accent);
-  color: #fff;
 }
 .pill-text {
-  max-width: 160px;
+  max-width: 190px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'i18n/app_locale.dart';
 import 'state/workspace_controller.dart';
 import 'storage/theme_preference.dart';
 import 'storage/workspace_repository.dart';
@@ -23,8 +24,10 @@ class _EchoTodoAppState extends State<EchoTodoApp> {
   WorkspaceController? _controller;
   String? _startupError;
   late final ThemePreference _appearance;
+  LocalePreference? _localePref;
   ThemeMode _themeMode = ThemeMode.system;
   late final AppLifecycleListener _lifecycle;
+
   @override
   void initState() {
     super.initState();
@@ -34,6 +37,7 @@ class _EchoTodoAppState extends State<EchoTodoApp> {
         final controller = _controller;
         if (controller == null) return AppExitResponse.exit;
         await _appearance.pending;
+        await (_localePref?.pending ?? Future.value());
         return await controller.requestClose()
             ? AppExitResponse.exit
             : AppExitResponse.cancel;
@@ -46,9 +50,13 @@ class _EchoTodoAppState extends State<EchoTodoApp> {
       final repository = await WorkspaceRepository.desktop();
       final controller = WorkspaceController(repository);
       _appearance = ThemePreference(repository.directory);
-      final mode = _appearance.load();
+      final localePref = LocalePreference(repository.directory);
+      _localePref = localePref;
+      final modeFuture = _appearance.load();
+      final langFuture = localePref.load();
       await controller.reload();
-      _themeMode = await mode;
+      _themeMode = await modeFuture;
+      appLangNotifier.value = await langFuture;
       if (!mounted) {
         controller.dispose();
         await controller.close();
@@ -56,7 +64,16 @@ class _EchoTodoAppState extends State<EchoTodoApp> {
       }
       setState(() => _controller = controller);
     } catch (_) {
-      if (mounted) setState(() => _startupError = '无法打开本地数据目录，请检查系统权限后重新启动回响。');
+      if (mounted) {
+        setState(
+          () => _startupError = dtr(
+            '无法打开本地数据目录，请检查系统权限后重新启动回响。',
+            'Unable to open local data folder. Please check OS permissions and restart EchoTodo.',
+            'ローカルデータフォルダを開けませんでした。権限を確認して再起動してください。',
+            '로컬 데이터 폴더를 열 수 없습니다. 시스템 권한을 확인한 뒤 다시 시작해 주세요.',
+          ),
+        );
+      }
     }
   }
 
@@ -69,37 +86,51 @@ class _EchoTodoAppState extends State<EchoTodoApp> {
     super.dispose();
   }
 
+  void _handleLanguageChanged(AppLang next) {
+    appLangNotifier.value = next;
+    _localePref?.save(next);
+  }
+
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: '回响',
-    debugShowCheckedModeBanner: false,
-    scrollBehavior: const MaterialScrollBehavior().copyWith(scrollbars: false),
-    locale: const Locale('zh', 'CN'),
-    supportedLocales: const [Locale('zh', 'CN')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: Journal.theme,
-    darkTheme: Journal.darkTheme,
-    themeMode: _themeMode,
-    home: _controller != null
-        ? WorkspacePage(
-            controller: _controller!,
-            themeMode: _themeMode,
-            onThemeChanged: (mode) {
-              setState(() => _themeMode = mode);
-              _appearance.save(mode);
-            },
-          )
-        : Scaffold(
-            body: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: _startupError == null
-                    ? const ExcludeSemantics(
-                        child: CircularProgressIndicator(),
+  Widget build(BuildContext context) => ValueListenableBuilder<AppLang>(
+    valueListenable: appLangNotifier,
+    builder: (context, lang, _) => MaterialApp(
+      title: lang == AppLang.zh ? '回响' : 'EchoTodo',
+      debugShowCheckedModeBanner: false,
+      scrollBehavior: const MaterialScrollBehavior().copyWith(
+        scrollbars: false,
+      ),
+      locale: lang.flutterLocale,
+      supportedLocales: kSupportedAppLocales,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: Journal.theme,
+      darkTheme: Journal.darkTheme,
+      themeMode: _themeMode,
+      home: _controller != null
+          ? WorkspacePage(
+              controller: _controller!,
+              themeMode: _themeMode,
+              onThemeChanged: (mode) {
+                setState(() => _themeMode = mode);
+                _appearance.save(mode);
+              },
+              onLanguageChanged: _handleLanguageChanged,
+            )
+          : Scaffold(
+              body: Center(
+                child: _startupError != null
+                    ? Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          _startupError!,
+                          textAlign: TextAlign.center,
+                        ),
                       )
-                    : Text(_startupError!, textAlign: TextAlign.center),
+                    : const ExcludeSemantics(
+                        child: CircularProgressIndicator(),
+                      ),
               ),
             ),
-          ),
+    ),
   );
 }

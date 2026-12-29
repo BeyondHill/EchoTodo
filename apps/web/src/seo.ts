@@ -1,4 +1,7 @@
 import { SITE_ORIGIN } from './content/articles.ts';
+import { LOCALE_LIST, LOCALE_MAP } from './i18n/core.ts';
+import type { AppLocale } from './i18n/core.ts';
+import { MARKETING_COPY } from './i18n/marketing.ts';
 
 export interface PageSeoMeta {
   title: string;
@@ -6,26 +9,15 @@ export interface PageSeoMeta {
   canonicalPath: string;
   keywords?: string[];
   ogType?: 'website' | 'article';
+  locale?: AppLocale;
+  alternates?: Partial<Record<AppLocale, string>>;
 }
 
 export const DEFAULT_HOME_SEO: PageSeoMeta = {
-  title: '回响 EchoTodo - 手帐式待办清单、桌面悬浮便签、番茄钟与习惯打卡工具',
-  description:
-    '回响（EchoTodo），凡有所行，皆有回响。一款不催促、不惩罚的温和手帐待办与项目管理工具，支持 Windows 桌面右上角置顶悬浮便签、四象限日程、手绘番茄钟、习惯打卡与多端云同步。',
+  ...MARKETING_COPY['zh-CN'].seo.home,
   canonicalPath: '/',
-  keywords: [
-    '回响',
-    'EchoTodo',
-    '待办清单',
-    'Todo软件',
-    'Windows桌面悬浮便签',
-    '手帐待办',
-    '四象限时间管理',
-    '番茄钟',
-    '习惯打卡',
-    '轻量项目管理',
-  ],
   ogType: 'website',
+  locale: 'zh-CN',
 };
 
 function upsertMeta(attrName: 'name' | 'property', attrValue: string, content: string) {
@@ -50,14 +42,40 @@ function upsertCanonical(url: string) {
   link.setAttribute('href', url);
 }
 
+function syncHreflangLinks(alternates?: Partial<Record<AppLocale, string>>) {
+  if (typeof document === 'undefined') return;
+  document.head.querySelectorAll('link[rel="alternate"][hreflang]').forEach((n) => n.remove());
+  if (!alternates) return;
+  for (const loc of LOCALE_LIST) {
+    const relPath = alternates[loc.code];
+    if (!relPath) continue;
+    const link = document.createElement('link');
+    link.setAttribute('rel', 'alternate');
+    link.setAttribute('hreflang', loc.hreflang);
+    link.setAttribute('href', `${SITE_ORIGIN}${relPath.startsWith('/') ? relPath : `/${relPath}`}`);
+    document.head.appendChild(link);
+  }
+  const xDefault = alternates.en || alternates['zh-CN'];
+  if (xDefault) {
+    const defLink = document.createElement('link');
+    defLink.setAttribute('rel', 'alternate');
+    defLink.setAttribute('hreflang', 'x-default');
+    defLink.setAttribute('href', `${SITE_ORIGIN}${xDefault.startsWith('/') ? xDefault : `/${xDefault}`}`);
+    document.head.appendChild(defLink);
+  }
+}
+
 export function applyPageSeo(meta: PageSeoMeta) {
   if (typeof document === 'undefined') return;
   const fullUrl = `${SITE_ORIGIN}${meta.canonicalPath.startsWith('/') ? meta.canonicalPath : `/${meta.canonicalPath}`}`;
+  const loc = meta.locale ?? 'zh-CN';
   document.title = meta.title;
+  document.documentElement.setAttribute('lang', LOCALE_MAP[loc].htmlLang);
   upsertMeta('name', 'description', meta.description);
   if (meta.keywords?.length) {
     upsertMeta('name', 'keywords', meta.keywords.join(','));
   }
+  upsertMeta('property', 'og:locale', LOCALE_MAP[loc].ogLocale);
   upsertMeta('property', 'og:title', meta.title);
   upsertMeta('property', 'og:description', meta.description);
   upsertMeta('property', 'og:url', fullUrl);
@@ -65,4 +83,5 @@ export function applyPageSeo(meta: PageSeoMeta) {
   upsertMeta('name', 'twitter:title', meta.title);
   upsertMeta('name', 'twitter:description', meta.description);
   upsertCanonical(fullUrl);
+  syncHreflangLinks(meta.alternates);
 }

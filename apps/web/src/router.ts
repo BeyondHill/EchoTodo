@@ -1,15 +1,27 @@
+import { watch } from 'vue';
 import { createRouter, createWebHistory } from 'vue-router';
+import type { RouteLocationNormalizedLoaded } from 'vue-router';
 import LandingView from './views/LandingView.vue';
 import ArticlesView from './views/ArticlesView.vue';
 import ArticleDetailView from './views/ArticleDetailView.vue';
+import PrivacyView from './views/PrivacyView.vue';
 import ProjectsView from './views/ProjectsView.vue';
 import WorkspaceView from './views/WorkspaceView.vue';
 import ReviewView from './views/ReviewView.vue';
 import FocusView from './views/FocusView.vue';
 import HabitsView from './views/HabitsView.vue';
 import TeamsView from './views/TeamsView.vue';
-import { findArticleBySlug } from './content/articles.ts';
-import { applyPageSeo, DEFAULT_HOME_SEO } from './seo.ts';
+import { findLocalizedArticle, hasArticleInLocale } from './content/articles-i18n.ts';
+import { applyPageSeo } from './seo.ts';
+import {
+  LOCALE_LIST,
+  publicLocaleFromPath,
+  publicPathFor,
+  stripPublicLocalePrefix,
+} from './i18n/core.ts';
+import type { AppLocale } from './i18n/core.ts';
+import { MARKETING_COPY } from './i18n/marketing.ts';
+import { syncLocaleWithRoute, useLocaleState } from './i18n/useI18n.ts';
 
 // Automatically upgrade legacy hash bookmarks (e.g. /#/today) to clean paths (/today)
 if (
@@ -29,9 +41,14 @@ export const router = createRouter({
   },
   routes: [
     { path: '/', component: LandingView, meta: { standalone: true } },
+    { path: '/:locale(en|ja|ko)', component: LandingView, meta: { standalone: true } },
     { path: '/welcome', redirect: '/' },
+    { path: '/privacy', component: PrivacyView, meta: { standalone: true } },
+    { path: '/:locale(en|ja|ko)/privacy', component: PrivacyView, meta: { standalone: true } },
     { path: '/articles', component: ArticlesView, meta: { standalone: true } },
+    { path: '/:locale(en|ja|ko)/articles', component: ArticlesView, meta: { standalone: true } },
     { path: '/articles/:slug', component: ArticleDetailView, meta: { standalone: true } },
+    { path: '/:locale(en|ja|ko)/articles/:slug', component: ArticleDetailView, meta: { standalone: true } },
     { path: '/habits', component: HabitsView },
     { path: '/teams', component: TeamsView },
     { path: '/focus', component: FocusView },
@@ -44,49 +61,145 @@ export const router = createRouter({
   ],
 });
 
-const WORKSPACE_TITLES: Record<string, string> = {
-  '/today': '今天 · 回响 EchoTodo',
-  '/all': '全部任务 · 回响 EchoTodo',
-  '/future': '未来安排 · 回响 EchoTodo',
-  '/inbox': '待安排 · 回响 EchoTodo',
-  '/habits': '习惯打卡与心愿 · 回响 EchoTodo',
-  '/teams': '小队协作 · 回响 EchoTodo',
-  '/focus': '番茄钟 · 回响 EchoTodo',
-  '/review': '每日回顾 · 回响 EchoTodo',
-  '/projects': '项目管理 · 回响 EchoTodo',
-  '/settings': '设置与账号 · 回响 EchoTodo',
+router.beforeEach((to) => {
+  syncLocaleWithRoute(to.path);
+});
+
+const WORKSPACE_TITLES: Record<AppLocale, Record<string, string>> = {
+  'zh-CN': {
+    '/today': '今天 · 回响 EchoTodo',
+    '/all': '全部任务 · 回响 EchoTodo',
+    '/future': '未来安排 · 回响 EchoTodo',
+    '/inbox': '待安排 · 回响 EchoTodo',
+    '/habits': '习惯打卡与心愿 · 回响 EchoTodo',
+    '/teams': '小队协作 · 回响 EchoTodo',
+    '/focus': '番茄钟 · 回响 EchoTodo',
+    '/review': '每日回顾 · 回响 EchoTodo',
+    '/projects': '项目管理 · 回响 EchoTodo',
+    '/settings': '设置与账号 · 回响 EchoTodo',
+    _default: '工作区 · 回响 EchoTodo',
+  },
+  en: {
+    '/today': 'Today · EchoTodo',
+    '/all': 'All Tasks · EchoTodo',
+    '/future': 'Upcoming · EchoTodo',
+    '/inbox': 'Inbox · EchoTodo',
+    '/habits': 'Habits & Rewards · EchoTodo',
+    '/teams': 'Squads · EchoTodo',
+    '/focus': 'Pomodoro · EchoTodo',
+    '/review': 'Daily Review · EchoTodo',
+    '/projects': 'Projects · EchoTodo',
+    '/settings': 'Settings & Account · EchoTodo',
+    _default: 'Workspace · EchoTodo',
+  },
+  ja: {
+    '/today': '今日 · EchoTodo',
+    '/all': 'すべてのタスク · EchoTodo',
+    '/future': '今後の予定 · EchoTodo',
+    '/inbox': '未定ボックス · EchoTodo',
+    '/habits': '習慣とご褒美 · EchoTodo',
+    '/teams': '小隊チーム · EchoTodo',
+    '/focus': 'ポモドーロ · EchoTodo',
+    '/review': '毎日の振り返り · EchoTodo',
+    '/projects': 'プロジェクト · EchoTodo',
+    '/settings': '設定とアカウント · EchoTodo',
+    _default: 'ワークスペース · EchoTodo',
+  },
+  ko: {
+    '/today': '오늘 · EchoTodo',
+    '/all': '전체 할 일 · EchoTodo',
+    '/future': '다가오는 일정 · EchoTodo',
+    '/inbox': '대기함 · EchoTodo',
+    '/habits': '습관 & 소원 보상 · EchoTodo',
+    '/teams': '소대 협업 · EchoTodo',
+    '/focus': '뽀모도로 · EchoTodo',
+    '/review': '일일 회고 · EchoTodo',
+    '/projects': '프로젝트 · EchoTodo',
+    '/settings': '설정 및 계정 · EchoTodo',
+    _default: '워크스페이스 · EchoTodo',
+  },
 };
 
-router.afterEach((to) => {
-  if (to.path === '/') {
-    applyPageSeo(DEFAULT_HOME_SEO);
-    return;
-  }
-  if (to.path === '/articles') {
-    applyPageSeo({
-      title: '回响手帐专栏 - 待办清单、桌面悬浮便签与温和效率指南 | 回响 EchoTodo',
-      description:
-        '回响（EchoTodo）手帐效率专栏：分享 Windows 桌面右上角悬浮便签、不惩罚习惯打卡、四象限与看板项目管理、番茄钟专注与睡前复盘方法。',
-      canonicalPath: '/articles',
-      keywords: ['待办清单指南', '桌面悬浮便签教程', '手帐式时间管理', '四象限工作法', '番茄工作法复盘'],
-    });
-    return;
-  }
-  if (to.path.startsWith('/articles/')) {
-    const found = findArticleBySlug(String(to.params.slug || ''));
-    if (found) {
+function buildAllLocaleAlternates(baseSubpath: string): Record<AppLocale, string> {
+  return {
+    'zh-CN': publicPathFor('zh-CN', baseSubpath),
+    en: publicPathFor('en', baseSubpath),
+    ja: publicPathFor('ja', baseSubpath),
+    ko: publicPathFor('ko', baseSubpath),
+  };
+}
+
+function updateSeoForRoute(to: RouteLocationNormalizedLoaded) {
+  const pubLoc = publicLocaleFromPath(to.path);
+  if (pubLoc) {
+    const base = stripPublicLocalePrefix(to.path);
+    const seoCopy = MARKETING_COPY[pubLoc].seo;
+
+    if (base === '/') {
       applyPageSeo({
-        title: found.seoTitle,
-        description: found.summary,
-        canonicalPath: `/articles/${found.slug}`,
-        keywords: found.keywords,
-        ogType: 'article',
+        ...seoCopy.home,
+        canonicalPath: publicPathFor(pubLoc, '/'),
+        locale: pubLoc,
+        alternates: buildAllLocaleAlternates('/'),
       });
+      return;
     }
-    return;
+
+    if (base === '/privacy') {
+      applyPageSeo({
+        ...seoCopy.privacy,
+        canonicalPath: publicPathFor(pubLoc, '/privacy'),
+        locale: pubLoc,
+        alternates: buildAllLocaleAlternates('/privacy'),
+      });
+      return;
+    }
+
+    if (base === '/articles') {
+      applyPageSeo({
+        ...seoCopy.articles,
+        canonicalPath: publicPathFor(pubLoc, '/articles'),
+        locale: pubLoc,
+        alternates: buildAllLocaleAlternates('/articles'),
+      });
+      return;
+    }
+
+    if (base.startsWith('/articles/')) {
+      const slug = String(to.params.slug || '');
+      const found = findLocalizedArticle(pubLoc, slug);
+      if (found) {
+        const alternates: Partial<Record<AppLocale, string>> = {};
+        for (const item of LOCALE_LIST) {
+          if (hasArticleInLocale(item.code, found.slug)) {
+            alternates[item.code] = publicPathFor(item.code, `/articles/${found.slug}`);
+          }
+        }
+        applyPageSeo({
+          title: found.seoTitle,
+          description: found.summary,
+          canonicalPath: publicPathFor(pubLoc, `/articles/${found.slug}`),
+          keywords: found.keywords,
+          ogType: 'article',
+          locale: pubLoc,
+          alternates,
+        });
+      }
+      return;
+    }
   }
-  const wsTitle = WORKSPACE_TITLES[to.path] || '工作区 · 回响 EchoTodo';
+
+  const { locale } = useLocaleState();
+  const map = WORKSPACE_TITLES[locale.value] ?? WORKSPACE_TITLES['zh-CN'];
   if (typeof document !== 'undefined') {
-    document.title = wsTitle;
+    document.title = map[to.path] || map._default;
   }
+}
+
+router.afterEach((to) => {
+  updateSeoForRoute(to);
+});
+
+watch(useLocaleState().locale, () => {
+  updateSeoForRoute(router.currentRoute.value);
 });

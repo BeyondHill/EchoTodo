@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { SEO_ARTICLES } from '../content/articles.ts';
+import { useRouter } from 'vue-router';
+import { getArticlesForLocale } from '../content/articles-i18n.ts';
+import { LOCALE_MAP, publicPathFor } from '../i18n/core.ts';
+import type { AppLocale } from '../i18n/core.ts';
+import { MARKETING_COPY } from '../i18n/marketing.ts';
+import { useLocaleState } from '../i18n/useI18n.ts';
 import { useTheme } from '../state/useTheme.ts';
 import { useAccount } from '../state/useAccount.ts';
+import LanguageSwitcher from '../components/LanguageSwitcher.vue';
 import sproutIcon from '../assets/sprout.svg';
 import coastDay from '../assets/coast-day.webp';
 import coastNight from '../assets/coast-night.webp';
@@ -24,9 +30,24 @@ interface DownloadManifest {
   portableSize?: string;
 }
 
+const router = useRouter();
+const { locale, browserSuggestedLocale, setLocale } = useLocaleState();
 const { resolved, choose } = useTheme();
 const account = useAccount();
 const isDark = computed(() => resolved.value === 'dark');
+
+const copy = computed(() => MARKETING_COPY[locale.value]);
+const homePath = computed(() => publicPathFor(locale.value, '/'));
+const articlesPath = computed(() => publicPathFor(locale.value, '/articles'));
+const privacyPath = computed(() => publicPathFor(locale.value, '/privacy'));
+const localizedArticles = computed(() => getArticlesForLocale(locale.value));
+const dismissSuggest = ref(false);
+
+async function acceptSuggestedLocale(target: AppLocale) {
+  setLocale(target, true);
+  const nextPath = publicPathFor(target, '/');
+  await router.push(nextPath);
+}
 
 const heroBg = computed(() => (isDark.value ? coastNight : coastDay));
 const sceneFocus = computed(() => (isDark.value ? focusNight : focusDay));
@@ -35,20 +56,29 @@ const sceneHabits = computed(() => (isDark.value ? habitsNight : habitsDay));
 const sceneReview = computed(() => (isDark.value ? reviewNight : reviewDay));
 
 // Interactive hero demo tasks so visitors can feel EchoTodo's micro-feedback right on the landing page
-const demoTasks = reactive([
-  { id: 'd1', title: '整理本周产品迭代手帐', tag: '产品上线', color: '#3b73a5', important: true, done: true },
-  { id: 'd2', title: '下午三点前确认桌面悬浮便签细节', tag: '产品上线', color: '#3b73a5', important: true, done: false },
-  { id: 'd3', title: '傍晚散步二十分钟，买一束鲜花', tag: '生活', color: '#588a69', important: false, done: false },
-]);
+const demoChecks = reactive<[boolean, boolean, boolean]>([true, false, false]);
+const demoColors = ['#3b73a5', '#3b73a5', '#588a69'] as const;
+const demoImportant = [true, true, false] as const;
+const demoTasks = computed(() =>
+  copy.value.demo.tasks.map((item, idx) => ({
+    id: `d${idx + 1}`,
+    idx: idx as 0 | 1 | 2,
+    title: item.title,
+    tag: item.tag,
+    color: demoColors[idx]!,
+    important: demoImportant[idx]!,
+    done: demoChecks[idx]!,
+  })),
+);
 const demoHabitChecked = ref(false);
-const demoDoneCount = computed(() => demoTasks.filter((t) => t.done).length);
+const demoDoneCount = computed(() => demoChecks.filter(Boolean).length);
 
 const manifest = ref<DownloadManifest>({
   version: 'v0.3.0',
   setupUrl: '/downloads/EchoTodo-Setup-latest.exe',
-  setupSize: '安装版 (.exe)',
+  setupSize: '',
   portableUrl: '/downloads/EchoTodo-Windows-x64-latest.zip',
-  portableSize: '便携版 (.zip)',
+  portableSize: '',
 });
 const manifestLoaded = ref(false);
 const downloadNotice = ref('');
@@ -66,9 +96,9 @@ onMounted(async () => {
             version: data.version,
             releasedAt: data.releasedAt,
             setupUrl: data.setupUrl || '/downloads/EchoTodo-Setup-latest.exe',
-            setupSize: data.setupSize || '安装版 (.exe)',
+            setupSize: data.setupSize || '',
             portableUrl: data.portableUrl || '/downloads/EchoTodo-Windows-x64-latest.zip',
-            portableSize: data.portableSize || '便携版 (.zip)',
+            portableSize: data.portableSize || '',
           };
           manifestLoaded.value = true;
         }
@@ -99,11 +129,9 @@ async function triggerDownload(kind: 'setup' | 'portable') {
       return;
     }
     downloadNotice.value =
-      kind === 'setup'
-        ? 'Windows 安装程序（Setup.exe）正在打包上传中，你也可以尝试绿色便携版，或直接打开免安装网页版体验全部功能。'
-        : 'Windows 绿色便携包（.zip）正在打包上传中，你可以先直接点击「打开网页版」免安装使用。';
+      kind === 'setup' ? copy.value.hero.setupPendingNotice : copy.value.hero.portablePendingNotice;
   } catch {
-    downloadNotice.value = '暂时无法连接下载节点，你可以先直接打开网页版免安装使用。';
+    downloadNotice.value = copy.value.hero.networkFallbackNotice;
   } finally {
     checkingDownload.value = null;
   }
@@ -120,36 +148,59 @@ function scrollToSection(id: string) {
 
 <template>
   <div class="landing-root">
+    <!-- Optional 1-click browser language banner when visiting `/` from an overseas browser -->
+    <div
+      v-if="browserSuggestedLocale && !dismissSuggest"
+      class="locale-suggest-bar"
+      role="region"
+      aria-label="Language suggestion"
+    >
+      <div class="landing-container locale-suggest-inner">
+        <span>🌐 {{ MARKETING_COPY[browserSuggestedLocale].suggestBanner(LOCALE_MAP[browserSuggestedLocale].nativeName) }}</span>
+        <div class="locale-suggest-btns">
+          <button type="button" class="suggest-go" @click="acceptSuggestedLocale(browserSuggestedLocale)">
+            {{ MARKETING_COPY[browserSuggestedLocale].suggestAction }}
+          </button>
+          <button type="button" class="suggest-close" aria-label="Dismiss" @click="dismissSuggest = true">×</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Top Glass Navigation -->
     <header class="landing-topbar">
       <div class="landing-topbar-inner">
-        <RouterLink to="/" class="landing-brand" aria-label="回响 EchoTodo 首页">
+        <RouterLink :to="homePath" class="landing-brand" :aria-label="copy.nav.homeAria">
           <img :src="sproutIcon" width="36" height="36" alt="" />
           <div class="landing-brand-text">
-            <strong>回响</strong>
-            <span>EchoTodo</span>
+            <strong>{{ copy.brandName }}</strong>
+            <span>{{ copy.brandSub }}</span>
           </div>
         </RouterLink>
 
-        <nav class="landing-nav-links" aria-label="官网导览">
-          <button type="button" @click="scrollToSection('features')">功能亮点</button>
-          <button type="button" @click="scrollToSection('desktop-mini')">桌面悬浮便签</button>
-          <RouterLink to="/articles" class="landing-nav-anchor">手帐专栏</RouterLink>
-          <button type="button" @click="scrollToSection('downloads')">客户端下载</button>
+        <nav class="landing-nav-links" :aria-label="copy.nav.guideAria">
+          <button type="button" @click="scrollToSection('features')">{{ copy.nav.features }}</button>
+          <button type="button" @click="scrollToSection('desktop-mini')">{{ copy.nav.desktopMini }}</button>
+          <RouterLink :to="articlesPath" class="landing-nav-anchor">{{ copy.nav.journal }}</RouterLink>
+          <button type="button" @click="scrollToSection('downloads')">{{ copy.nav.downloads }}</button>
         </nav>
 
         <div class="landing-nav-actions">
+          <LanguageSwitcher compact />
           <button
             type="button"
             class="landing-theme-btn"
-            :title="isDark ? '切换为晴日手帐（浅色）' : '切换为星夜海岸（深色）'"
-            :aria-label="isDark ? '切换浅色模式' : '切换深色模式'"
+            :title="isDark ? copy.nav.themeLightTitle : copy.nav.themeDarkTitle"
+            :aria-label="isDark ? copy.nav.themeLightTitle : copy.nav.themeDarkTitle"
             @click="toggleTheme"
           >
-            {{ isDark ? '☀ 晴日' : '☾ 星夜' }}
+            {{ isDark ? copy.nav.themeLight : copy.nav.themeDark }}
           </button>
           <RouterLink to="/today" class="landing-enter-pill">
-            {{ account.user ? `进入工作区 (@${account.user.nickname || account.user.username})` : '打开网页版 →' }}
+            {{
+              account.user
+                ? copy.nav.enterWorkspaceUser(account.user.nickname || account.user.username)
+                : copy.nav.openWebApp
+            }}
           </RouterLink>
         </div>
       </div>
@@ -166,17 +217,15 @@ function scrollToSection(id: string) {
         <div class="hero-copy">
           <div class="hero-eyebrow">
             <span class="eyebrow-dot"></span>
-            <span>手帐式待办 · 多端云同步 · 无惩罚温和陪伴</span>
+            <span>{{ copy.hero.eyebrow }}</span>
           </div>
 
           <h1 class="hero-title">
-            凡有所行，皆有回响
-            <span>把琐碎日常，过成一页页踏实手帐。</span>
+            {{ copy.hero.titleMain }}
+            <span>{{ copy.hero.titleSub }}</span>
           </h1>
 
-          <p class="hero-desc">
-            记下事情，逐件完成。在海风与吉卜力式的手绘风景里从容排期、专注计时、组队打卡；不催促、不扣分、不监控屏幕，让每一件小事的落地都留下温暖的回响。
-          </p>
+          <p class="hero-desc">{{ copy.hero.desc }}</p>
 
           <div class="hero-cta-group">
             <button
@@ -189,15 +238,15 @@ function scrollToSection(id: string) {
                 <path d="M2.5 4.3 9 3.4v6.1H2.5V4.3Zm7.5-1 8-1.1v7.3h-8V3.3ZM2.5 10.5H9v6.1l-6.5-.9v-5.2Zm7.5 0h8v7.3l-8-1.1v-6.2Z" />
               </svg>
               <div class="cta-btn-copy">
-                <strong>{{ checkingDownload === 'setup' ? '正在准备下载…' : '下载 Windows 客户端' }}</strong>
-                <small>{{ manifest.version }} · 安装版 Setup.exe（含桌面悬浮便签）</small>
+                <strong>{{ checkingDownload === 'setup' ? copy.hero.dlPreparing : copy.hero.dlWinTitle }}</strong>
+                <small>{{ copy.hero.dlWinSub(manifest.version) }}</small>
               </div>
             </button>
 
             <RouterLink to="/today" class="cta-btn cta-secondary">
               <div class="cta-btn-copy">
-                <strong>✨ 直接打开网页版</strong>
-                <small>免安装即开即用 · 支持本机离线与云端同步</small>
+                <strong>{{ copy.hero.openWebTitle }}</strong>
+                <small>{{ copy.hero.openWebSub }}</small>
               </div>
             </RouterLink>
           </div>
@@ -209,38 +258,38 @@ function scrollToSection(id: string) {
               :disabled="checkingDownload !== null"
               @click="triggerDownload('portable')"
             >
-              📦 下载 Windows 绿色免安装便携版 (.zip)
+              {{ copy.hero.dlPortable }}
             </button>
             <span class="sub-divider">·</span>
             <button type="button" class="sub-link-btn" @click="scrollToSection('downloads')">
-              查看 macOS / iOS 多端状态 ↓
+              {{ copy.hero.otherPlatforms }}
             </button>
           </div>
 
           <div v-if="downloadNotice" class="landing-download-notice" role="status">
             <span>{{ downloadNotice }}</span>
-            <RouterLink to="/today" class="notice-go-web">立即体验网页版 →</RouterLink>
+            <RouterLink to="/today" class="notice-go-web">{{ copy.hero.tryWebNow }}</RouterLink>
           </div>
         </div>
 
         <!-- Interactive Live Journal + Floating Sticky Note Mockup -->
-        <div class="hero-stage" aria-label="产品界面交互预览">
+        <div class="hero-stage" :aria-label="copy.demo.stageAria">
           <div class="mock-main-window">
             <div class="mock-coast-banner" :style="{ backgroundImage: `url(${heroBg})` }">
               <div class="mock-coast-overlay">
                 <div class="mock-coast-top">
                   <div>
-                    <strong>今天</strong>
-                    <span>12月29日 · 农历十一月十八</span>
+                    <strong>{{ copy.demo.todayTitle }}</strong>
+                    <span>{{ copy.demo.todayDateMeta }}</span>
                   </div>
-                  <span class="mock-echo-chip">✦ 昨日回响：先完成最重要的一件小事</span>
+                  <span class="mock-echo-chip">{{ copy.demo.echoChip }}</span>
                 </div>
               </div>
             </div>
 
             <div class="mock-body">
               <div class="mock-habit-bar">
-                <span class="mock-section-tag">今日打卡</span>
+                <span class="mock-section-tag">{{ copy.demo.habitTag }}</span>
                 <button
                   type="button"
                   class="mock-habit-pill"
@@ -248,14 +297,14 @@ function scrollToSection(id: string) {
                   @click="demoHabitChecked = !demoHabitChecked"
                 >
                   <span>{{ demoHabitChecked ? '✓' : '○' }}</span>
-                  晨间阅读 20 分钟
-                  <small>{{ demoHabitChecked ? '已点亮' : '点我试试' }}</small>
+                  {{ copy.demo.habitTitle }}
+                  <small>{{ demoHabitChecked ? copy.demo.habitDone : copy.demo.habitTry }}</small>
                 </button>
               </div>
 
               <div class="mock-list-head">
-                <span>今日清单（可点击勾选体验）</span>
-                <small>{{ demoDoneCount }} / {{ demoTasks.length }} 已完成</small>
+                <span>{{ copy.demo.listHead }}</span>
+                <small>{{ copy.demo.listProgress(demoDoneCount, demoTasks.length) }}</small>
               </div>
 
               <ul class="mock-task-list">
@@ -263,7 +312,7 @@ function scrollToSection(id: string) {
                   v-for="item in demoTasks"
                   :key="item.id"
                   :class="{ 'is-done': item.done }"
-                  @click="item.done = !item.done"
+                  @click="demoChecks[item.idx] = !demoChecks[item.idx]"
                 >
                   <span class="mock-check" :class="{ checked: item.done }">
                     <template v-if="item.done">✓</template>
@@ -274,7 +323,7 @@ function scrollToSection(id: string) {
                       <span class="mock-proj-pill" :style="{ '--p-color': item.color }">
                         <i></i>{{ item.tag }}
                       </span>
-                      <span v-if="item.important && !item.done" class="mock-star-pill">★ 重要</span>
+                      <span v-if="item.important && !item.done" class="mock-star-pill">{{ copy.demo.importantBadge }}</span>
                     </div>
                   </div>
                 </li>
@@ -287,13 +336,13 @@ function scrollToSection(id: string) {
             <div class="mock-note-accent"></div>
             <div class="mock-note-head">
               <img :src="sproutIcon" width="18" height="18" alt="" />
-              <strong>今天</strong>
+              <strong>{{ copy.demo.todayTitle }}</strong>
               <span class="mock-note-count">{{ demoDoneCount }}/{{ demoTasks.length }}</span>
               <span class="mock-note-pins">📌 88%</span>
             </div>
-            <div class="mock-note-focus">⏱ 21:45 · 专注推进中 ⏸</div>
-            <div class="mock-note-input">＋ 记一件事，回车加入今天</div>
-            <div class="mock-note-caption">Windows 桌面端独享 · 右上角置顶悬浮便签</div>
+            <div class="mock-note-focus">{{ copy.demo.miniFocus }}</div>
+            <div class="mock-note-input">{{ copy.demo.miniInput }}</div>
+            <div class="mock-note-caption">{{ copy.demo.miniCaption }}</div>
           </div>
         </div>
       </div>
@@ -303,22 +352,22 @@ function scrollToSection(id: string) {
     <section id="features" class="landing-section">
       <div class="landing-container">
         <div class="section-intro">
-          <span class="section-kicker">CORE EXPERIENCE</span>
-          <h2>不止是清单，更是一本懂分寸的日常手帐</h2>
-          <p>围绕「记录 → 安排 → 专注 → 完成 → 回顾」打磨每一个高频细节，既顺手好用，又赏心悦目。</p>
+          <span class="section-kicker">{{ copy.features.kicker }}</span>
+          <h2>{{ copy.features.heading }}</h2>
+          <p>{{ copy.features.subheading }}</p>
         </div>
 
         <div class="feature-bento">
           <!-- Feature 1 -->
           <article class="bento-card">
             <div class="bento-art">
-              <img :src="sceneReview" alt="随手快记与多维日程插画" loading="lazy" />
+              <img :src="sceneReview" :alt="copy.features.cards[0].alt" loading="lazy" />
             </div>
             <div class="bento-content">
-              <span class="bento-tag">01 · 记录与排期</span>
-              <h3>自然口令快记，清单、四象限与农历月历自由切换</h3>
+              <span class="bento-tag">{{ copy.features.cards[0].tag }}</span>
+              <h3>{{ copy.features.cards[0].title }}</h3>
               <p>
-                输入 <code>明天 准备周会材料 !</code> 自动识别排期与重要星标；支持跨天总任务与子步骤、四象限拖拽归类、带农历节日的迷你月历。前几天没顾上的逾期事项，一键即可温和顺延到今天。
+                {{ copy.features.cards[0].descPrefix }}<code>{{ copy.features.cards[0].codeSample }}</code>{{ copy.features.cards[0].descSuffix }}
               </p>
             </div>
           </article>
@@ -326,14 +375,14 @@ function scrollToSection(id: string) {
           <!-- Feature 2: Desktop Floating Note -->
           <article id="desktop-mini" class="bento-card is-highlighted">
             <div class="bento-art">
-              <img :src="heroBg" alt="Windows 桌面端右上角悬浮便签" loading="lazy" />
-              <span class="desktop-exclusive-badge">Windows 客户端专属</span>
+              <img :src="heroBg" :alt="copy.features.cards[1].alt" loading="lazy" />
+              <span class="desktop-exclusive-badge">{{ copy.features.desktopBadge }}</span>
             </div>
             <div class="bento-content">
-              <span class="bento-tag">02 · 桌面效率利器</span>
-              <h3>右上角置顶悬浮便签 + 全局快捷键快记</h3>
+              <span class="bento-tag">{{ copy.features.cards[1].tag }}</span>
+              <h3>{{ copy.features.cards[1].title }}</h3>
               <p>
-                写代码、看文档或开会时，一键把主窗口收进屏幕右上角化作半透明手帐便签：支持三档透明度切换、四边自由拉伸大小、<code>Alt + Shift + E</code> 全局随时唤出快记、关闭自动常驻系统托盘。
+                {{ copy.features.cards[1].descPrefix }}<code>{{ copy.features.cards[1].codeSample }}</code>{{ copy.features.cards[1].descSuffix }}
               </p>
             </div>
           </article>
@@ -341,28 +390,24 @@ function scrollToSection(id: string) {
           <!-- Feature 3: Projects & Teams -->
           <article class="bento-card">
             <div class="bento-art">
-              <img :src="sceneProjects" alt="轻手帐项目管理与小队协作" loading="lazy" />
+              <img :src="sceneProjects" :alt="copy.features.cards[2].alt" loading="lazy" />
             </div>
             <div class="bento-content">
-              <span class="bento-tag">03 · 项目管事 · 打卡管习惯 · 小队管人</span>
-              <h3>个人轻项目管理，也能一键邀好友共创共练</h3>
-              <p>
-                内置产品上线、学习冲刺等手帐模板，同一批任务支持清单、三列看板、阶段路线图查看；既有公开打卡大厅同行点亮，也能用 6 位邀请码组建好友小队，共享协作项目或设定完工心愿奖励。
-              </p>
+              <span class="bento-tag">{{ copy.features.cards[2].tag }}</span>
+              <h3>{{ copy.features.cards[2].title }}</h3>
+              <p>{{ copy.features.cards[2].desc }}</p>
             </div>
           </article>
 
           <!-- Feature 4: Pomodoro & Yesterday's Echo -->
           <article class="bento-card">
             <div class="bento-art">
-              <img :src="sceneFocus" alt="手绘番茄钟与昨日回响" loading="lazy" />
+              <img :src="sceneFocus" :alt="copy.features.cards[3].alt" loading="lazy" />
             </div>
             <div class="bento-content">
-              <span class="bento-tag">04 · 专注与回响闭环</span>
-              <h3>手绘番茄钟陪伴，睡前一句话化作次日「昨日回响」</h3>
-              <p>
-                倒计时、正计时与温和娱乐预算并行，侧栏实时显示剩余时间；夜晚在横格信笺写下留给明天的一句话，次日清晨自动浮现在今天页顶图，达成目标还能导出精美手帐纪念卡 PNG。
-              </p>
+              <span class="bento-tag">{{ copy.features.cards[3].tag }}</span>
+              <h3>{{ copy.features.cards[3].title }}</h3>
+              <p>{{ copy.features.cards[3].desc }}</p>
             </div>
           </article>
         </div>
@@ -373,28 +418,16 @@ function scrollToSection(id: string) {
     <section id="philosophy" class="landing-section philosophy-section">
       <div class="landing-container">
         <div class="section-intro">
-          <span class="section-kicker">OUR PROMISE</span>
-          <h2>克制而诚实的「三不原则」</h2>
-          <p>好的工具应该帮你卸下焦虑，而不是成为新的压力来源。</p>
+          <span class="section-kicker">{{ copy.promises.kicker }}</span>
+          <h2>{{ copy.promises.heading }}</h2>
+          <p>{{ copy.promises.subheading }}</p>
         </div>
 
         <div class="promise-grid">
-          <div class="promise-card">
-            <span class="promise-num">🌱 不惩罚中断</span>
-            <h3>延期不扣分，离开不衰败</h3>
-            <p>生活总有忙乱的时候。断签不会清零惩罚，任务改期也不会出现刺眼的红色警告，只安静记录你每一次真实的推进与点亮。</p>
-          </div>
-
-          <div class="promise-card">
-            <span class="promise-num">🔒 不监控隐私</span>
-            <h3>不读屏幕，数据去留自由</h3>
-            <p>娱乐预算仅做温和提醒，绝不监控进程或强制锁屏。未登录可纯本机离线使用并随时导入/导出 JSON 备份；登录后支持多端云同步。</p>
-          </div>
-
-          <div class="promise-card">
-            <span class="promise-num">🍃 不堆砌后台感</span>
-            <h3>保留纸笔手帐的呼吸感</h3>
-            <p>拒绝冗杂的绩效报表与审批流，把项目、习惯、番茄钟与复盘收进温暖的纸张肌理与日夜手绘风景中。</p>
+          <div v-for="(item, idx) in copy.promises.items" :key="idx" class="promise-card">
+            <span class="promise-num">{{ item.pill }}</span>
+            <h3>{{ item.title }}</h3>
+            <p>{{ item.desc }}</p>
           </div>
         </div>
       </div>
@@ -405,26 +438,28 @@ function scrollToSection(id: string) {
       <div class="landing-container">
         <div class="articles-preview-head">
           <div>
-            <span class="section-kicker">ECHO JOURNAL</span>
-            <h2>回响手帐专栏 · 效率与生活指南</h2>
+            <span class="section-kicker">{{ copy.articlesPreview.kicker }}</span>
+            <h2>{{ copy.articlesPreview.heading }}</h2>
           </div>
-          <RouterLink to="/articles" class="view-all-articles">阅读全部 {{ SEO_ARTICLES.length }} 篇专栏文章 →</RouterLink>
+          <RouterLink :to="articlesPath" class="view-all-articles">
+            {{ copy.articlesPreview.viewAll(localizedArticles.length) }}
+          </RouterLink>
         </div>
 
         <div class="landing-articles-grid">
           <RouterLink
-            v-for="art in SEO_ARTICLES.slice(0, 4)"
+            v-for="art in localizedArticles.slice(0, 4)"
             :key="art.slug"
-            :to="`/articles/${art.slug}`"
+            :to="publicPathFor(locale, `/articles/${art.slug}`)"
             class="landing-article-card"
           >
             <div class="la-meta">
               <span class="la-cat">{{ art.category }}</span>
-              <span>{{ art.readingMinutes }} 分钟阅读</span>
+              <span>{{ copy.articlesPreview.readingMins(art.readingMinutes) }}</span>
             </div>
             <h3>{{ art.title }}</h3>
             <p>{{ art.summary }}</p>
-            <span class="la-read">阅读文章 →</span>
+            <span class="la-read">{{ copy.articlesPreview.readArticle }}</span>
           </RouterLink>
         </div>
       </div>
@@ -439,9 +474,9 @@ function scrollToSection(id: string) {
 
       <div class="landing-container downloads-inner">
         <div class="section-intro">
-          <span class="section-kicker">GET ECHOTODO</span>
-          <h2>选择趁手的方式，开启你的回响手帐</h2>
-          <p>同一云端账号下，桌面客户端与网页版项目、任务、习惯与小队进度自动同步。</p>
+          <span class="section-kicker">{{ copy.downloads.kicker }}</span>
+          <h2>{{ copy.downloads.heading }}</h2>
+          <p>{{ copy.downloads.subheading }}</p>
         </div>
 
         <div class="platform-grid">
@@ -455,17 +490,15 @@ function scrollToSection(id: string) {
               </div>
               <div>
                 <div class="platform-title-row">
-                  <h3>Windows 桌面版</h3>
-                  <span class="recommend-pill">主力推荐 · {{ manifest.version }}</span>
+                  <h3>{{ copy.downloads.win.title }}</h3>
+                  <span class="recommend-pill">{{ copy.downloads.win.badge(manifest.version) }}</span>
                 </div>
-                <small>支持 Windows 10 / 11 (64 位)</small>
+                <small>{{ copy.downloads.win.osNote }}</small>
               </div>
             </div>
 
             <ul class="platform-perks">
-              <li>✓ 独享<strong>右上角置顶悬浮便签</strong>（三档透明度 · 八向自由拉伸）</li>
-              <li>✓ 全局快捷键 <code>Alt + Shift + E</code> 跨软件随时秒记</li>
-              <li>✓ 系统托盘安静常驻，本机高速存储 + 云端实时同步</li>
+              <li v-for="(perk, idx) in copy.downloads.win.perks" :key="idx">{{ perk }}</li>
             </ul>
 
             <div class="win-download-buttons">
@@ -475,8 +508,12 @@ function scrollToSection(id: string) {
                 :disabled="checkingDownload !== null"
                 @click="triggerDownload('setup')"
               >
-                <strong>⬇ 下载安装程序 (Setup.exe)</strong>
-                <small>自动创建桌面快捷方式与卸载入口 · {{ manifestLoaded ? manifest.setupSize : '推荐日常使用' }}</small>
+                <strong>{{ copy.downloads.win.setupBtn }}</strong>
+                <small>{{
+                  copy.downloads.win.setupSub(
+                    manifestLoaded && manifest.setupSize ? manifest.setupSize : copy.downloads.win.setupDefaultSize,
+                  )
+                }}</small>
               </button>
 
               <button
@@ -485,10 +522,17 @@ function scrollToSection(id: string) {
                 :disabled="checkingDownload !== null"
                 @click="triggerDownload('portable')"
               >
-                <strong>📦 下载绿色便携版 (.zip)</strong>
-                <small>免安装解压即用 · {{ manifestLoaded ? manifest.portableSize : '适合便携目录' }}</small>
+                <strong>{{ copy.downloads.win.portableBtn }}</strong>
+                <small>{{
+                  copy.downloads.win.portableSub(
+                    manifestLoaded && manifest.portableSize
+                      ? manifest.portableSize
+                      : copy.downloads.win.portableDefaultSize,
+                  )
+                }}</small>
               </button>
             </div>
+            <p class="win-trust-note">{{ copy.downloads.win.trustNote }}</p>
           </article>
 
           <!-- Web App Card -->
@@ -497,23 +541,21 @@ function scrollToSection(id: string) {
               <div class="platform-icon web">🌐</div>
               <div>
                 <div class="platform-title-row">
-                  <h3>Web 网页版</h3>
-                  <span class="ready-pill">即开即用</span>
+                  <h3>{{ copy.downloads.web.title }}</h3>
+                  <span class="ready-pill">{{ copy.downloads.web.badge }}</span>
                 </div>
-                <small>电脑与手机现代浏览器均可访问</small>
+                <small>{{ copy.downloads.web.osNote }}</small>
               </div>
             </div>
 
             <ul class="platform-perks">
-              <li>✓ 无需下载安装，打开浏览器即可使用完整清单与番茄钟</li>
-              <li>✓ 响应式布局，手机浏览器也能随时打勾与打卡</li>
-              <li>✓ 未登录保存在当前浏览器，登录后与桌面端无缝同步</li>
+              <li v-for="(perk, idx) in copy.downloads.web.perks" :key="idx">{{ perk }}</li>
             </ul>
 
             <div class="platform-bottom">
               <RouterLink to="/today" class="dl-btn dl-web">
-                <strong>✨ 立即进入网页版 →</strong>
-                <small>echotodo.pdurl.cn/today</small>
+                <strong>{{ copy.downloads.web.btn }}</strong>
+                <small>{{ copy.downloads.web.sub }}</small>
               </RouterLink>
             </div>
           </article>
@@ -524,15 +566,13 @@ function scrollToSection(id: string) {
               <div class="platform-icon apple">⌘</div>
               <div>
                 <div class="platform-title-row">
-                  <h3>macOS 桌面版</h3>
-                  <span class="soon-pill">敬请期待</span>
+                  <h3>{{ copy.downloads.mac.title }}</h3>
+                  <span class="soon-pill">{{ copy.downloads.mac.badge }}</span>
                 </div>
-                <small>Apple Silicon & Intel</small>
+                <small>{{ copy.downloads.mac.osNote }}</small>
               </div>
             </div>
-            <p class="upcoming-desc">
-              基于同源跨平台桌面架构适配中，将带来原生菜单栏常驻、快捷键快记与置顶悬浮便签体验。现阶段可直接使用 Web 网页版。
-            </p>
+            <p class="upcoming-desc">{{ copy.downloads.mac.desc }}</p>
           </article>
 
           <!-- iOS Card -->
@@ -541,21 +581,19 @@ function scrollToSection(id: string) {
               <div class="platform-icon ios">📱</div>
               <div>
                 <div class="platform-title-row">
-                  <h3>iOS 移动版</h3>
-                  <span class="soon-pill">敬请期待</span>
+                  <h3>{{ copy.downloads.ios.title }}</h3>
+                  <span class="soon-pill">{{ copy.downloads.ios.badge }}</span>
                 </div>
-                <small>iPhone & iPad · 原生 SwiftUI</small>
+                <small>{{ copy.downloads.ios.osNote }}</small>
               </div>
             </div>
-            <p class="upcoming-desc">
-              原生 SwiftUI 手帐客户端正在打磨签名与上架流程，掌上随时查看今日安排、一键习惯打卡与回响纪念册。
-            </p>
+            <p class="upcoming-desc">{{ copy.downloads.ios.desc }}</p>
           </article>
         </div>
 
         <div v-if="downloadNotice" class="landing-download-notice centered-notice" role="status">
           <span>{{ downloadNotice }}</span>
-          <RouterLink to="/today" class="notice-go-web">立即体验网页版 →</RouterLink>
+          <RouterLink to="/today" class="notice-go-web">{{ copy.hero.tryWebNow }}</RouterLink>
         </div>
       </div>
     </section>
@@ -565,15 +603,18 @@ function scrollToSection(id: string) {
       <div class="landing-container footer-inner">
         <div class="footer-brand">
           <img :src="sproutIcon" width="28" height="28" alt="" />
-          <strong>回响 EchoTodo</strong>
-          <span>· 念念不忘，必有回响</span>
+          <strong>{{ copy.footer.brandTitle }}</strong>
+          <span>{{ copy.footer.motto }}</span>
         </div>
         <div class="footer-links">
-          <RouterLink to="/today">进入网页工作区</RouterLink>
-          <RouterLink to="/articles">手帐专栏文章</RouterLink>
-          <button type="button" @click="scrollToSection('features')">功能介绍</button>
-          <button type="button" @click="scrollToSection('downloads')">客户端下载</button>
-          <button type="button" @click="toggleTheme">{{ isDark ? '浅色外观' : '深色外观' }}</button>
+          <RouterLink to="/today">{{ copy.footer.workspace }}</RouterLink>
+          <RouterLink :to="articlesPath">{{ copy.footer.articles }}</RouterLink>
+          <RouterLink :to="privacyPath">{{ copy.footer.privacy }}</RouterLink>
+          <button type="button" @click="scrollToSection('features')">{{ copy.footer.features }}</button>
+          <button type="button" @click="scrollToSection('downloads')">{{ copy.footer.downloads }}</button>
+          <button type="button" @click="toggleTheme">
+            {{ isDark ? copy.footer.lightTheme : copy.footer.darkTheme }}
+          </button>
         </div>
       </div>
     </footer>
@@ -606,12 +647,65 @@ function scrollToSection(id: string) {
 
 .landing-topbar-inner {
   width: min(1160px, calc(100% - 40px));
-  height: 64px;
+  min-height: 64px;
+  padding: 6px 0;
   margin-inline: auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
+}
+
+.locale-suggest-bar {
+  background: color-mix(in srgb, var(--accent-soft) 75%, var(--surface));
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line));
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.locale-suggest-inner {
+  min-height: 38px;
+  padding: 4px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.locale-suggest-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.suggest-go {
+  border: none;
+  background: var(--accent);
+  color: var(--on-accent, #fff);
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.suggest-close {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.win-trust-note {
+  margin: 12px 0 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--muted);
 }
 
 .landing-brand {

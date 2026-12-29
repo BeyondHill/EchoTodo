@@ -13,6 +13,7 @@ import '../domain/rewards.dart';
 import '../domain/workspace_rules.dart';
 import '../domain/planning.dart';
 import '../domain/planner.dart';
+import '../i18n/app_locale.dart';
 import 'account_dialog.dart';
 import 'echo_inbox_dialog.dart';
 import 'floating_mini_view.dart';
@@ -40,11 +41,13 @@ class WorkspacePage extends StatefulWidget {
   final WorkspaceController controller;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode>? onThemeChanged;
+  final ValueChanged<AppLang>? onLanguageChanged;
   const WorkspacePage({
     super.key,
     required this.controller,
     this.themeMode = ThemeMode.system,
     this.onThemeChanged,
+    this.onLanguageChanged,
   });
   @override
   State<WorkspacePage> createState() => _WorkspacePageState();
@@ -84,17 +87,17 @@ class _WorkspacePageState extends State<WorkspacePage>
       _controller.loading ||
       _controller.closing ||
       !_controller.ready;
-  static const _titles = {
-    'today': '今天',
-    'all': '全部任务',
-    'future': '未来安排',
-    'inbox': '待安排',
-    'done': '已完成',
-    'projects': '项目管理',
-    'habits': '打卡',
-    'teams': '小队',
-    'focus': '番茄钟',
-    'review': '每日回顾',
+  Map<String, String> get _titles => {
+    'today': dtr('今天', 'Today', '今日', '오늘'),
+    'all': dtr('全部任务', 'All Tasks', 'すべてのタスク', '전체 할 일'),
+    'future': dtr('未来安排', 'Upcoming', '今後の予定', '다가오는 일정'),
+    'inbox': dtr('待安排', 'Inbox', '未定ボックス', '대기함'),
+    'done': dtr('已完成', 'Completed', '完了済み', '완료됨'),
+    'projects': dtr('项目管理', 'Projects', 'プロジェクト', '프로젝트'),
+    'habits': dtr('打卡', 'Habits', '習慣チェック', '습관 인증'),
+    'teams': dtr('小队', 'Squads', '小隊チーム', '소대(팀)'),
+    'focus': dtr('番茄钟', 'Pomodoro', 'ポモドーロ', '뽀모도로'),
+    'review': dtr('每日回顾', 'Daily Review', '毎日の振り返り', '일일 회고'),
   };
 
   @override
@@ -181,54 +184,13 @@ class _WorkspacePageState extends State<WorkspacePage>
     String? detectedDayToken,
     bool detectedImportant,
   })
-  _parseQuickShorthand(String raw) {
-    var working = raw.trim();
-    String? detectedDay;
-    String? detectedDayToken;
-    var detectedImportant = false;
-
-    if (!_quickIgnoreImportantShorthand && !_quickImportant) {
-      for (final suffix in const ['!重要', '！重要', ' !', ' ！']) {
-        if (working.endsWith(suffix)) {
-          final rest = working.substring(0, working.length - suffix.length).trim();
-          if (rest.isNotEmpty) {
-            working = rest;
-            detectedImportant = true;
-          }
-          break;
-        }
-      }
-    }
-
-    if (!_quickIgnoreDateShorthand && _quickDayOverride == null) {
-      final rules = <(String, int)>[
-        ('今天', 0),
-        ('明天', 1),
-        ('后天', 2),
-      ];
-      for (final (word, offset) in rules) {
-        if (working.startsWith(word) && working.length > word.length) {
-          final sep = working[word.length];
-          if (sep == ' ' || sep == '：' || sep == ':' || sep == '、') {
-            final rest = working.substring(word.length + 1).trim();
-            if (rest.isNotEmpty) {
-              working = rest;
-              detectedDay = offset == 0 ? _today : shiftDay(_today, offset);
-              detectedDayToken = word;
-            }
-            break;
-          }
-        }
-      }
-    }
-
-    return (
-      cleanTitle: working,
-      detectedDay: detectedDay,
-      detectedDayToken: detectedDayToken,
-      detectedImportant: detectedImportant,
-    );
-  }
+  _parseQuickShorthand(String raw) => parseDesktopMultilingualShorthand(
+    raw,
+    _today,
+    shiftDay,
+    ignoreImportant: _quickIgnoreImportantShorthand || _quickImportant,
+    ignoreDate: _quickIgnoreDateShorthand || _quickDayOverride != null,
+  );
 
   Future<void> _openEchoInbox() async {
     if (_dialogOpen || !_controller.isLoggedIn) return;
@@ -718,16 +680,17 @@ class _WorkspacePageState extends State<WorkspacePage>
       children: [
         ViewSwitch(
           options: _view == 'project'
-              ? const {
-                  'list': '清单',
-                  'kanban': '看板',
-                  'roadmap': '路线图',
-                  'quadrants': '四象限',
+              ? {
+                  'list': dtr('清单', 'List', 'リスト', '리스트'),
+                  'kanban': dtr('看板', 'Kanban', 'カンバン', '칸반'),
+                  'roadmap': dtr('路线图', 'Roadmap', 'ロードマップ', '로드맵'),
+                  'quadrants': dtr('四象限', 'Matrix', '4象限', '4사분면'),
                 }
               : {
-                  'list': '清单',
-                  'quadrants': '四象限',
-                  if (_view == 'future') 'calendar': '月历',
+                  'list': dtr('清单', 'List', 'リスト', '리스트'),
+                  'quadrants': dtr('四象限', 'Matrix', '4象限', '4사분면'),
+                  if (_view == 'future')
+                    'calendar': dtr('月历', 'Month', 'カレンダー', '달력'),
                 },
           value: _view == 'project'
               ? ({'list', 'kanban', 'roadmap', 'quadrants'}.contains(_layout)
@@ -750,7 +713,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                     _selectedOn = _dayOn;
                   }),
             icon: const Icon(Icons.calendar_month_outlined, size: 17),
-            label: const Text('查看月历'),
+            label: Text(dtr('查看月历', 'Monthly Calendar', '月間カレンダー', '월간 달력')),
           )
         else
           Text(
@@ -797,6 +760,7 @@ class _WorkspacePageState extends State<WorkspacePage>
             _controller,
             _controller.focus,
             _controller.hall,
+            appLangNotifier,
           ]),
           builder: (context, _) => ValueListenableBuilder<bool>(
             valueListenable: NativeWindowBridge.miniMode,
@@ -1140,8 +1104,9 @@ class _WorkspacePageState extends State<WorkspacePage>
   Widget _todayPage(Size window) {
     final rail = window.width >= 1060 && _layout != 'quadrants';
     final tasks = WorkspaceRules.select(_controller.state, 'today', _dayOn);
-    final lunar = lunarDateLabel(_dayOn);
-    final festival = calendarFestival(_dayOn);
+    final showLunar = appLangNotifier.value.showChineseLunar;
+    final lunar = showLunar ? lunarDateLabel(_dayOn) : null;
+    final festival = showLunar ? calendarFestival(_dayOn) : null;
     final lunarText = [
       if (lunar != null) '农历${lunar.full}',
       if (festival != null) festival,
@@ -1272,10 +1237,47 @@ class _WorkspacePageState extends State<WorkspacePage>
     final shortcut = Theme.of(context).platform == TargetPlatform.macOS
         ? '⌘ K'
         : 'Ctrl K';
+    final languageButton = Builder(
+      builder: (buttonContext) => IconButton(
+        key: const Key('language-menu'),
+        tooltip: dtr('界面语言', 'Language', '表示言語', '언어 설정'),
+        onPressed: () async {
+          final box = buttonContext.findRenderObject() as RenderBox?;
+          final overlay =
+              Navigator.of(buttonContext).overlay?.context.findRenderObject()
+                  as RenderBox?;
+          if (box == null || overlay == null) return;
+          final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
+          final picked = await showJournalMenu<AppLang>(
+            context: buttonContext,
+            anchorRect: topLeft & box.size,
+            width: 152,
+            preferUp: true,
+            entries: [
+              for (final item in AppLang.values)
+                JournalMenuEntry.item(
+                  value: item,
+                  icon: Icons.translate_rounded,
+                  label: item.nativeName,
+                  selected: appLangNotifier.value == item,
+                ),
+            ],
+          );
+          if (picked != null && picked != appLangNotifier.value) {
+            if (widget.onLanguageChanged != null) {
+              widget.onLanguageChanged!(picked);
+            } else {
+              appLangNotifier.value = picked;
+            }
+          }
+        },
+        icon: const Icon(Icons.translate_rounded, size: 17),
+      ),
+    );
     final appearance = Builder(
       builder: (buttonContext) => IconButton(
         key: const Key('appearance-menu'),
-        tooltip: '外观',
+        tooltip: dtr('外观', 'Appearance', '外観', '테마'),
         onPressed: widget.onThemeChanged == null
             ? null
             : () async {
@@ -1299,19 +1301,19 @@ class _WorkspacePageState extends State<WorkspacePage>
                     JournalMenuEntry.item(
                       value: ThemeMode.system,
                       icon: Icons.brightness_auto_outlined,
-                      label: '跟随系统',
+                      label: dtr('跟随系统', 'System', 'システム連動', '시스템 설정'),
                       selected: widget.themeMode == ThemeMode.system,
                     ),
                     JournalMenuEntry.item(
                       value: ThemeMode.light,
                       icon: Icons.light_mode_outlined,
-                      label: '浅色模式',
+                      label: dtr('浅色模式', 'Light', 'ライト', '라이트 모드'),
                       selected: widget.themeMode == ThemeMode.light,
                     ),
                     JournalMenuEntry.item(
                       value: ThemeMode.dark,
                       icon: Icons.dark_mode_outlined,
-                      label: '深色模式',
+                      label: dtr('深色模式', 'Dark', 'ダーク', '다크 모드'),
                       selected: widget.themeMode == ThemeMode.dark,
                     ),
                   ],
@@ -1375,9 +1377,17 @@ class _WorkspacePageState extends State<WorkspacePage>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('回响', style: Journal.brand),
                             Text(
-                              '凡有所行，皆有回响',
+                              dtr('回响', 'EchoTodo', 'EchoTodo', 'EchoTodo'),
+                              style: Journal.brand,
+                            ),
+                            Text(
+                              dtr(
+                                '凡有所行，皆有回响',
+                                'Every action leaves an echo.',
+                                '日々の歩みに、やさしい響きを。',
+                                '작은 실천마다 따뜻한 울림이',
+                              ),
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                           ],
@@ -1389,7 +1399,7 @@ class _WorkspacePageState extends State<WorkspacePage>
               ),
             ),
             Tooltip(
-              message: '全局搜索  $shortcut',
+              message: '${dtr('全局搜索', 'Quick Search', '全体検索', '전체 검색')}  $shortcut',
               child: OutlinedButton(
                 key: const Key('workspace-search'),
                 onPressed: _busy ? null : _search,
@@ -1403,7 +1413,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                     const Icon(Icons.search_rounded, size: 19),
                     if (!compact) ...[
                       const SizedBox(width: 8),
-                      const Text('搜索'),
+                      Text(dtr('搜索', 'Search', '検索', '검색')),
                       const Spacer(),
                       Text(
                         shortcut,
@@ -1417,16 +1427,22 @@ class _WorkspacePageState extends State<WorkspacePage>
             const SizedBox(height: 8),
             Expanded(
               child: navigation([
-                if (!compact) label('清单'),
+                if (!compact) label(dtr('清单', 'Lists', 'リスト', '목록')),
                 _nav('today', Icons.wb_sunny_outlined, compact),
                 _nav('all', Icons.format_list_bulleted_rounded, compact),
                 _nav('future', Icons.calendar_month_outlined, compact),
                 _nav('inbox', Icons.inbox_outlined, compact),
-                if (!compact) label('工具') else const SizedBox(height: 4),
+                if (!compact)
+                  label(dtr('工具', 'Tools', 'ツール', '도구'))
+                else
+                  const SizedBox(height: 4),
                 _nav('habits', Icons.task_alt_rounded, compact),
                 _nav('focus', Icons.timer_outlined, compact),
                 _nav('review', Icons.fact_check_outlined, compact),
-                if (!compact) label('项目与协作') else const SizedBox(height: 4),
+                if (!compact)
+                  label(dtr('项目与协作', 'Projects & Squads', 'プロジェクト', '프로젝트 & 협업'))
+                else
+                  const SizedBox(height: 4),
                 _nav('projects', Icons.folder_outlined, compact),
                 _nav('teams', Icons.groups_outlined, compact),
                 if (!compact)
@@ -1528,10 +1544,10 @@ class _WorkspacePageState extends State<WorkspacePage>
                                 color: colors.primary,
                               ),
                               const SizedBox(width: 10),
-                              const Expanded(
+                              Expanded(
                                 child: Text(
-                                  '回响动态',
-                                  style: TextStyle(fontSize: 13),
+                                  dtr('回响动态', 'Echo Activity', 'アクティビティ', '울림 소식'),
+                                  style: const TextStyle(fontSize: 13),
                                 ),
                               ),
                               if (_controller.unreadInboxCount > 0)
@@ -1606,15 +1622,15 @@ class _WorkspacePageState extends State<WorkspacePage>
                               Expanded(
                                 child: Text(
                                   failed
-                                      ? '请检查保存状态'
+                                      ? dtr('请检查保存状态', 'Check save status', '保存状態を確認', '저장 상태 확인')
                                       : saving
-                                      ? '正在保存…'
+                                      ? dtr('正在保存…', 'Saving…', '保存中…', '저장 중…')
                                       : _controller.syncMode ==
                                             WorkspaceSyncMode.migration
-                                      ? '待确认云端迁移'
+                                      ? dtr('待确认云端迁移', 'Migration pending', '移行確認待ち', '이전 확인 대기')
                                       : _controller.isCloudMode
-                                      ? '云端 · ${_controller.user?.nickname.isNotEmpty == true ? _controller.user!.nickname : _controller.user?.username ?? '已登录'}'
-                                      : '回响 · 本地版',
+                                      ? '${dtr('云端', 'Cloud', 'クラウド', '클라우드')} · ${_controller.user?.nickname.isNotEmpty == true ? _controller.user!.nickname : _controller.user?.username ?? ''}'
+                                      : dtr('回响 · 本地版', 'EchoTodo · Local', 'EchoTodo · ローカル', 'EchoTodo · 로컬'),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: Theme.of(context).textTheme.bodySmall,
@@ -1626,6 +1642,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                       ),
                     ),
                   ),
+                  if (!compact) languageButton,
                   if (widget.onThemeChanged != null && (!compact || !failed))
                     appearance,
                 ],
@@ -2083,8 +2100,18 @@ class _WorkspacePageState extends State<WorkspacePage>
               color: colors.primary,
             ),
             hintText: _newTaskDay != null
-                ? '记下一件事，按 Enter 添加（支持输入“明天 …”或末尾加 !）'
-                : '记一件事，稍后安排（支持输入“今天 / 明天 …”直接排期）',
+                ? dtr(
+                    '记下一件事，按 Enter 添加（支持输入“明天 …”或末尾加 !）',
+                    'Add a task, press Enter (supports “tomorrow …” or trailing !)',
+                    'タスクを入力してEnter（「明日 …」や末尾の ! に対応）',
+                    '할 일을 적고 Enter (“내일 …” 또는 끝에 ! 지원)',
+                  )
+                : dtr(
+                    '记一件事，稍后安排（支持输入“今天 / 明天 …”直接排期）',
+                    'Jot a task for Inbox (or type “today / tomorrow …” to schedule)',
+                    '未定ボックスへメモ（「今日 / 明日 …」で日付指定も可）',
+                    '대기함에 적기 (“오늘 / 내일 …”로 바로 배정 가능)',
+                  ),
             suffixIcon: IconButton(
               key: const Key('quick-add'),
               tooltip: effectiveDay == _today
@@ -2154,26 +2181,26 @@ class _WorkspacePageState extends State<WorkspacePage>
                           JournalMenuEntry.item(
                             value: _today,
                             icon: Icons.wb_sunny_outlined,
-                            label: '今天',
+                            label: dtr('今天', 'Today', '今日', '오늘'),
                             selected: effectiveDay == _today,
                           ),
                           JournalMenuEntry.item(
                             value: tomorrow,
                             icon: Icons.event_outlined,
-                            label: '明天',
+                            label: dtr('明天', 'Tomorrow', '明日', '내일'),
                             selected: effectiveDay == tomorrow,
                           ),
                           JournalMenuEntry.item(
                             value: '__inbox__',
                             icon: Icons.inbox_outlined,
-                            label: '放入待安排',
+                            label: dtr('放入待安排', 'Save to Inbox', '未定ボックスへ', '대기함으로'),
                             selected: effectiveDay == null,
                           ),
                           const JournalMenuEntry.divider(),
-                          const JournalMenuEntry.item(
+                          JournalMenuEntry.item(
                             value: '__pick__',
                             icon: Icons.calendar_month_outlined,
-                            label: '选择具体日期…',
+                            label: dtr('选择具体日期…', 'Pick a date…', '日付を選択…', '날짜 직접 선택…'),
                           ),
                         ],
                       );
@@ -2209,7 +2236,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                         ? const Color(0xFFB57B14)
                         : context.muted,
                   ),
-                  label: '重要',
+                  label: dtr('重要', 'Priority', '重要', '중요'),
                   active: effectiveImportant,
                   activeFill: colors.secondaryContainer,
                   activeInk: colors.onSecondaryContainer,
@@ -2241,7 +2268,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                               size: 13.5,
                               color: context.muted,
                             ),
-                      label: pickedProject?.title ?? '归属项目',
+                      label: pickedProject?.title ?? dtr('归属项目', 'Project', 'プロジェクト', '프로젝트'),
                       active: pickedProject != null,
                       onClear: pickedProject != null
                           ? () => setState(() => _quickProjectOverride = null)

@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { findArticleBySlug, SEO_ARTICLES } from '../content/articles.ts';
-import type { SeoArticle } from '../content/articles.ts';
+import { findLocalizedArticle, getArticlesForLocale, hasArticleInLocale } from '../content/articles-i18n.ts';
+import type { LocalizedSeoArticle } from '../content/articles-i18n.ts';
+import { LOCALE_LIST, publicPathFor } from '../i18n/core.ts';
+import type { AppLocale } from '../i18n/core.ts';
+import { MARKETING_COPY } from '../i18n/marketing.ts';
+import { useLocaleState } from '../i18n/useI18n.ts';
 import { applyPageSeo } from '../seo.ts';
 import { useTheme } from '../state/useTheme.ts';
+import LanguageSwitcher from '../components/LanguageSwitcher.vue';
 import sproutIcon from '../assets/sprout.svg';
 import coastDay from '../assets/coast-day.webp';
 import coastNight from '../assets/coast-night.webp';
@@ -18,16 +23,25 @@ import reviewDay from '../assets/scenes/review-day.jpg';
 import reviewNight from '../assets/scenes/review-night.jpg';
 
 const route = useRoute();
+const { locale } = useLocaleState();
 const { resolved, choose } = useTheme();
 const isDark = computed(() => resolved.value === 'dark');
 
-const article = computed(() => findArticleBySlug(String(route.params.slug || '')));
+const copy = computed(() => MARKETING_COPY[locale.value]);
+const ed = computed(() => copy.value.editorial);
+const homePath = computed(() => publicPathFor(locale.value, '/'));
+const articlesPath = computed(() => publicPathFor(locale.value, '/articles'));
+const privacyPath = computed(() => publicPathFor(locale.value, '/privacy'));
+
+const article = computed(() => findLocalizedArticle(locale.value, String(route.params.slug || '')));
 
 const relatedArticles = computed(() =>
-  SEO_ARTICLES.filter((a) => a.slug !== article.value?.slug).slice(0, 3),
+  getArticlesForLocale(locale.value)
+    .filter((a) => a.slug !== article.value?.slug)
+    .slice(0, 3),
 );
 
-function coverFor(sceneKey: SeoArticle['sceneKey']): string {
+function coverFor(sceneKey: LocalizedSeoArticle['sceneKey']): string {
   const dark = isDark.value;
   switch (sceneKey) {
     case 'focus':
@@ -44,15 +58,23 @@ function coverFor(sceneKey: SeoArticle['sceneKey']): string {
 }
 
 watch(
-  article,
-  (current) => {
+  [article, locale],
+  ([current, loc]) => {
     if (!current) return;
+    const alternates: Partial<Record<AppLocale, string>> = {};
+    for (const item of LOCALE_LIST) {
+      if (hasArticleInLocale(item.code, current.slug)) {
+        alternates[item.code] = publicPathFor(item.code, `/articles/${current.slug}`);
+      }
+    }
     applyPageSeo({
       title: current.seoTitle,
       description: current.summary,
-      canonicalPath: `/articles/${current.slug}`,
+      canonicalPath: publicPathFor(loc, `/articles/${current.slug}`),
       keywords: current.keywords,
       ogType: 'article',
+      locale: loc,
+      alternates,
     });
   },
   { immediate: true },
@@ -71,32 +93,33 @@ function jumpTo(id: string) {
   <div class="reader-root">
     <header class="reader-topbar">
       <div class="reader-topbar-inner">
-        <RouterLink to="/" class="reader-brand">
+        <RouterLink :to="homePath" class="reader-brand">
           <img :src="sproutIcon" width="34" height="34" alt="" />
-          <strong>回响</strong>
-          <span>手帐专栏</span>
+          <strong>{{ copy.brandName }}</strong>
+          <span>{{ ed.badge }}</span>
         </RouterLink>
 
-        <nav class="reader-nav" aria-label="专栏导航">
-          <RouterLink to="/">官网首页</RouterLink>
-          <RouterLink to="/articles">全部文章</RouterLink>
-          <RouterLink :to="{ path: '/', hash: '#downloads' }">客户端下载</RouterLink>
+        <nav class="reader-nav" :aria-label="copy.nav.guideAria">
+          <RouterLink :to="homePath">{{ ed.homeLink }}</RouterLink>
+          <RouterLink :to="articlesPath">{{ ed.articlesLink }}</RouterLink>
+          <RouterLink :to="{ path: homePath, hash: '#downloads' }">{{ ed.downloadsLink }}</RouterLink>
         </nav>
 
         <div class="reader-actions">
+          <LanguageSwitcher compact />
           <button type="button" class="theme-chip" @click="toggleTheme">
-            {{ isDark ? '☀ 晴日' : '☾ 星夜' }}
+            {{ isDark ? copy.nav.themeLight : copy.nav.themeDark }}
           </button>
-          <RouterLink to="/today" class="enter-app-btn">打开网页版 →</RouterLink>
+          <RouterLink to="/today" class="enter-app-btn">{{ ed.openWebBtn }}</RouterLink>
         </div>
       </div>
     </header>
 
     <main v-if="article" class="reader-container">
-      <nav class="breadcrumb" aria-label="面包屑导航">
-        <RouterLink to="/">回响首页</RouterLink>
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <RouterLink :to="homePath">{{ ed.homeLink }}</RouterLink>
         <span>/</span>
-        <RouterLink to="/articles">手帐专栏</RouterLink>
+        <RouterLink :to="articlesPath">{{ ed.articlesLink }}</RouterLink>
         <span>/</span>
         <span aria-current="page">{{ article.category }}</span>
       </nav>
@@ -106,9 +129,9 @@ function jumpTo(id: string) {
           <header class="article-header">
             <div class="article-meta-row">
               <span class="cat-pill">{{ article.category }}</span>
-              <time :datetime="article.publishedAt">发布于 {{ article.publishedAt }}</time>
+              <time :datetime="article.publishedAt">{{ ed.publishedOn(article.publishedAt) }}</time>
               <span>·</span>
-              <span>阅读约 {{ article.readingMinutes }} 分钟</span>
+              <span>{{ ed.readingTime(article.readingMinutes) }}</span>
             </div>
             <h1>{{ article.title }}</h1>
             <p class="article-lead">{{ article.summary }}</p>
@@ -119,8 +142,8 @@ function jumpTo(id: string) {
           </figure>
 
           <!-- Key Takeaways Stationery Box -->
-          <section class="takeaways-box" aria-label="核心要点速览">
-            <strong>✦ 核心要点速览</strong>
+          <section class="takeaways-box" :aria-label="ed.takeawaysTitle">
+            <strong>{{ ed.takeawaysTitle }}</strong>
             <ul>
               <li v-for="(item, idx) in article.takeaways" :key="idx">{{ item }}</li>
             </ul>
@@ -150,12 +173,12 @@ function jumpTo(id: string) {
           <!-- Bottom Product CTA -->
           <section class="article-bottom-cta">
             <div>
-              <h3>在「回响 EchoTodo」里亲自体验这套手帐工作流</h3>
-              <p>免费支持 Windows 桌面客户端（含右上角置顶悬浮便签）与免安装网页版。</p>
+              <h3>{{ ed.ctaHeading }}</h3>
+              <p>{{ ed.ctaDesc }}</p>
             </div>
             <div class="cta-buttons">
-              <RouterLink :to="{ path: '/', hash: '#downloads' }" class="btn-solid">⬇ 下载 Windows 客户端</RouterLink>
-              <RouterLink to="/today" class="btn-outline">✨ 直接打开网页版</RouterLink>
+              <RouterLink :to="{ path: homePath, hash: '#downloads' }" class="btn-solid">{{ ed.ctaDlWin }}</RouterLink>
+              <RouterLink to="/today" class="btn-outline">{{ ed.ctaOpenWeb }}</RouterLink>
             </div>
           </section>
         </div>
@@ -163,8 +186,8 @@ function jumpTo(id: string) {
         <!-- Sticky Sidebar: Table of Contents & Product Card -->
         <aside class="article-sidebar">
           <div class="toc-card">
-            <strong>本文目录</strong>
-            <nav aria-label="文章章节">
+            <strong>{{ ed.tocTitle }}</strong>
+            <nav :aria-label="ed.tocTitle">
               <button
                 v-for="sec in article.sections"
                 :key="sec.id"
@@ -180,51 +203,52 @@ function jumpTo(id: string) {
             <div class="promo-head">
               <img :src="sproutIcon" width="28" height="28" alt="" />
               <div>
-                <strong>回响 EchoTodo</strong>
-                <small>记下事情，逐件完成</small>
+                <strong>EchoTodo</strong>
+                <small>{{ ed.sidePromoSub }}</small>
               </div>
             </div>
-            <p>不催促、不扣分的手帐式待办工具，支持 Windows 右上角悬浮便签与多端云同步。</p>
-            <RouterLink :to="{ path: '/', hash: '#downloads' }" class="side-dl-link">下载 Windows 版</RouterLink>
-            <RouterLink to="/today" class="side-web-link">免安装打开网页版 →</RouterLink>
+            <p>{{ ed.sidePromoDesc }}</p>
+            <RouterLink :to="{ path: homePath, hash: '#downloads' }" class="side-dl-link">{{ ed.sideDlWin }}</RouterLink>
+            <RouterLink to="/today" class="side-web-link">{{ ed.sideOpenWeb }}</RouterLink>
           </div>
         </aside>
       </article>
 
       <!-- Related Articles -->
-      <section class="related-section" aria-label="继续阅读">
+      <section class="related-section" :aria-label="ed.relatedHeading">
         <div class="related-head">
-          <h2>继续阅读</h2>
-          <RouterLink to="/articles">查看全部专栏文章 →</RouterLink>
+          <h2>{{ ed.relatedHeading }}</h2>
+          <RouterLink :to="articlesPath">{{ ed.viewAllArticles }}</RouterLink>
         </div>
         <div class="related-grid">
           <RouterLink
             v-for="rel in relatedArticles"
             :key="rel.slug"
-            :to="`/articles/${rel.slug}`"
+            :to="publicPathFor(locale, `/articles/${rel.slug}`)"
             class="related-card"
           >
             <span class="rel-cat">{{ rel.category }}</span>
             <h3>{{ rel.title }}</h3>
-            <small>{{ rel.publishedAt }} · {{ rel.readingMinutes }} 分钟阅读</small>
+            <small>{{ rel.publishedAt }} · {{ ed.readingTime(rel.readingMinutes) }}</small>
           </RouterLink>
         </div>
       </section>
     </main>
 
     <main v-else class="reader-container not-found-box">
-      <h1>未找到这篇文章</h1>
-      <p>文章链接可能已调整，你可以返回专栏目录浏览全部手帐效率指南。</p>
-      <RouterLink to="/articles" class="enter-app-btn">浏览全部专栏文章 →</RouterLink>
+      <h1>{{ ed.notFoundTitle }}</h1>
+      <p>{{ ed.notFoundDesc }}</p>
+      <RouterLink :to="articlesPath" class="enter-app-btn">{{ ed.backToHub }}</RouterLink>
     </main>
 
     <footer class="reader-footer">
       <div class="reader-container footer-row">
-        <span>回响 EchoTodo · 凡有所行，皆有回响</span>
+        <span>{{ copy.footer.brandTitle }} {{ copy.footer.motto }}</span>
         <div class="footer-links">
-          <RouterLink to="/">官网首页</RouterLink>
-          <RouterLink to="/articles">专栏目录</RouterLink>
-          <RouterLink to="/today">网页工作区</RouterLink>
+          <RouterLink :to="homePath">{{ ed.homeLink }}</RouterLink>
+          <RouterLink :to="articlesPath">{{ ed.articlesLink }}</RouterLink>
+          <RouterLink :to="privacyPath">{{ copy.footer.privacy }}</RouterLink>
+          <RouterLink to="/today">{{ copy.footer.workspace }}</RouterLink>
         </div>
       </div>
     </footer>

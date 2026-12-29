@@ -3,6 +3,9 @@ import { computed, ref } from 'vue';
 import type { Task, TaskStatus, Workspace } from '../domain/model.ts';
 import { projectKanbanColumns } from '../domain/projects.ts';
 import UiIcon from './UiIcon.vue';
+import { useWorkspaceI18n } from '../i18n/workspace.ts';
+
+const { tx } = useWorkspaceI18n();
 
 const props = defineProps<{
   projectId: string;
@@ -29,11 +32,11 @@ const stageNameById = computed(() => {
 const dragTaskId = ref<string | null>(null);
 const dragOverCol = ref<TaskStatus | null>(null);
 
-const columnDefs: { id: TaskStatus; title: string; hint: string }[] = [
-  { id: 'todo', title: '待办', hint: '还没开始的步骤' },
-  { id: 'doing', title: '进行中', hint: '正在推进的事' },
-  { id: 'done', title: '已完成', hint: '已经落地的回响' },
-];
+const columnDefs = computed<{ id: TaskStatus; title: string; hint: string }[]>(() => [
+  { id: 'todo', title: tx('待办', 'To Do', '未着手', '할 일'), hint: tx('还没开始的步骤', 'Not started yet', 'これから着手する項目', '아직 시작 전인 단계') },
+  { id: 'doing', title: tx('进行中', 'In Progress', '進行中', '진행 중'), hint: tx('正在推进的事', 'Currently working on', '現在進めている項目', '현재 진행 중인 항목') },
+  { id: 'done', title: tx('已完成', 'Done', '完了', '완료'), hint: tx('已经落地的回响', 'Completed steps', '完了した項目', '마무리된 항목') },
+]);
 
 function tasksFor(status: TaskStatus): Task[] {
   return cols.value[status];
@@ -126,7 +129,7 @@ function isOverdue(task: Task): boolean {
               :disabled="saving"
               @click="emit('moveStatus', task, 'todo')"
             >
-              退回待办
+              {{ tx('退回待办', 'To Do', '未着手へ', '할 일로') }}
             </button>
             <button
               v-if="col.id !== 'doing'"
@@ -135,7 +138,7 @@ function isOverdue(task: Task): boolean {
               :disabled="saving"
               @click="emit('moveStatus', task, 'doing')"
             >
-              进行中
+              {{ tx('进行中', 'Doing', '進行中へ', '진행 중') }}
             </button>
             <button
               v-if="col.id !== 'done'"
@@ -144,7 +147,7 @@ function isOverdue(task: Task): boolean {
               :disabled="saving"
               @click="emit('moveStatus', task, 'done')"
             >
-              完成 ✓
+              {{ tx('完成 ✓', 'Done ✓', '完了 ✓', '완료 ✓') }}
             </button>
           </div>
         </article>

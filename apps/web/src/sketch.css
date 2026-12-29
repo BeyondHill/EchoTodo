@@ -8,6 +8,15 @@
   --td-brand-color-4:#e5d28d; --td-brand-color-5:#c4b26e; --td-brand-color-6:#8b814f;
   --td-brand-color-7:#42433d; --td-brand-color-8:#33342f; --td-brand-color-9:#282924; --td-brand-color-10:#20211d;
 }
+:root:lang(en) {
+  --font-journal:"Georgia","Cambria","Charter",ui-serif,serif;
+}
+:root:lang(ja) {
+  --font-journal:"Hiragino Mincho ProN","Yu Mincho","MS PMincho",ui-serif,serif;
+}
+:root:lang(ko) {
+  --font-journal:"RIDIBatang","KoPubWorldBatang","AppleMyungjo","Batang","Malgun Gothic",ui-serif,serif;
+}
 .sketch-shell {grid-template-columns:210px minmax(0,1fr);}
 .sketch-shell .sidebar {padding:28px 20px 24px;background:var(--sidebar);border-right:1px dashed #d9d9d0;}
 .sketch-shell .brand {gap:6px;letter-spacing:.06em;font-family:var(--font-journal);font-size:25px;}

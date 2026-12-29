@@ -106,7 +106,7 @@ const src = computed(() => {
   opacity: 0.70;
 }
 
-:global(.sketch-workspace > :not(.horizon-scene)) {
+:global(.sketch-workspace:not(.daily-page) > :not(.horizon-scene)) {
   position: relative;
   z-index: 1;
 }

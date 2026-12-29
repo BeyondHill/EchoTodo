@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { SEO_ARTICLES } from '../content/articles.ts';
-import type { SeoArticle } from '../content/articles.ts';
+import { computed, ref, watch } from 'vue';
+import { getArticlesForLocale } from '../content/articles-i18n.ts';
+import type { LocalizedSeoArticle } from '../content/articles-i18n.ts';
+import { publicPathFor } from '../i18n/core.ts';
+import { MARKETING_COPY } from '../i18n/marketing.ts';
+import { useLocaleState } from '../i18n/useI18n.ts';
 import { useTheme } from '../state/useTheme.ts';
+import LanguageSwitcher from '../components/LanguageSwitcher.vue';
 import sproutIcon from '../assets/sprout.svg';
 import coastDay from '../assets/coast-day.webp';
 import coastNight from '../assets/coast-night.webp';
@@ -15,17 +19,30 @@ import habitsNight from '../assets/scenes/habits-night.jpg';
 import reviewDay from '../assets/scenes/review-day.jpg';
 import reviewNight from '../assets/scenes/review-night.jpg';
 
+const { locale } = useLocaleState();
 const { resolved, choose } = useTheme();
 const isDark = computed(() => resolved.value === 'dark');
 
-const categories = ['全部', '桌面效率', '手帐方法', '项目与协作', '专注与复盘'] as const;
-const activeCategory = ref<(typeof categories)[number]>('全部');
+const copy = computed(() => MARKETING_COPY[locale.value]);
+const ed = computed(() => copy.value.editorial);
+const homePath = computed(() => publicPathFor(locale.value, '/'));
+const articlesPath = computed(() => publicPathFor(locale.value, '/articles'));
+const privacyPath = computed(() => publicPathFor(locale.value, '/privacy'));
+const articles = computed(() => getArticlesForLocale(locale.value));
+
+const categories = computed(() => [ed.value.allCategory, ...ed.value.categories]);
+const activeCategory = ref<string>(ed.value.allCategory);
 const query = ref('');
+
+watch(locale, () => {
+  activeCategory.value = ed.value.allCategory;
+});
 
 const filteredArticles = computed(() => {
   const q = query.value.trim().toLowerCase();
-  return SEO_ARTICLES.filter((a) => {
-    if (activeCategory.value !== '全部' && a.category !== activeCategory.value) return false;
+  const allCat = ed.value.allCategory;
+  return articles.value.filter((a) => {
+    if (activeCategory.value !== allCat && a.category !== activeCategory.value) return false;
     if (!q) return true;
     return (
       a.title.toLowerCase().includes(q) ||
@@ -35,7 +52,7 @@ const filteredArticles = computed(() => {
   });
 });
 
-function coverFor(sceneKey: SeoArticle['sceneKey']): string {
+function coverFor(sceneKey: LocalizedSeoArticle['sceneKey']): string {
   const dark = isDark.value;
   switch (sceneKey) {
     case 'focus':
@@ -60,37 +77,36 @@ function toggleTheme() {
   <div class="editorial-root">
     <header class="editorial-topbar">
       <div class="editorial-topbar-inner">
-        <RouterLink to="/" class="editorial-brand">
+        <RouterLink :to="homePath" class="editorial-brand">
           <img :src="sproutIcon" width="34" height="34" alt="" />
-          <strong>回响</strong>
-          <span>手帐专栏</span>
+          <strong>{{ copy.brandName }}</strong>
+          <span>{{ ed.badge }}</span>
         </RouterLink>
 
-        <nav class="editorial-nav" aria-label="专栏导航">
-          <RouterLink to="/">官网首页</RouterLink>
-          <RouterLink to="/articles" class="is-current">专栏文章</RouterLink>
-          <RouterLink :to="{ path: '/', hash: '#downloads' }">客户端下载</RouterLink>
+        <nav class="editorial-nav" :aria-label="copy.nav.guideAria">
+          <RouterLink :to="homePath">{{ ed.homeLink }}</RouterLink>
+          <RouterLink :to="articlesPath" class="is-current">{{ ed.articlesLink }}</RouterLink>
+          <RouterLink :to="{ path: homePath, hash: '#downloads' }">{{ ed.downloadsLink }}</RouterLink>
         </nav>
 
         <div class="editorial-actions">
+          <LanguageSwitcher compact />
           <button type="button" class="theme-chip" @click="toggleTheme">
-            {{ isDark ? '☀ 晴日' : '☾ 星夜' }}
+            {{ isDark ? copy.nav.themeLight : copy.nav.themeDark }}
           </button>
-          <RouterLink to="/today" class="enter-app-btn">打开网页版 →</RouterLink>
+          <RouterLink to="/today" class="enter-app-btn">{{ ed.openWebBtn }}</RouterLink>
         </div>
       </div>
     </header>
 
     <main class="editorial-container">
       <section class="column-hero">
-        <span class="column-kicker">ECHO JOURNAL · 效率与生活方法论</span>
-        <h1>回响手帐专栏</h1>
-        <p>
-          探讨不制造焦虑的日常秩序：如何用桌面悬浮便签、四象限日程、手绘番茄钟与睡前一句话复盘，把想做的事一件件稳稳落地。
-        </p>
+        <span class="column-kicker">{{ ed.kicker }}</span>
+        <h1>{{ ed.heading }}</h1>
+        <p>{{ ed.lead }}</p>
 
         <div class="column-controls">
-          <div class="category-bar" role="tablist" aria-label="文章分类">
+          <div class="category-bar" role="tablist" aria-label="Categories">
             <button
               v-for="cat in categories"
               :key="cat"
@@ -107,21 +123,21 @@ function toggleTheme() {
             v-model="query"
             type="search"
             class="column-search"
-            placeholder="搜索文章或关键词（如：悬浮便签、四象限、考研、农历）…"
-            aria-label="搜索专栏文章"
+            :placeholder="ed.searchPlaceholder"
+            :aria-label="ed.searchAria"
           />
         </div>
-        <small class="column-count">共收录 {{ filteredArticles.length }} 篇原创指南</small>
+        <small class="column-count">{{ ed.countLabel(filteredArticles.length) }}</small>
       </section>
 
-      <section class="articles-grid" aria-label="专栏文章列表">
+      <section class="articles-grid" :aria-label="ed.articlesLink">
         <article
           v-for="(article, index) in filteredArticles"
           :key="article.slug"
           class="article-card"
-          :class="{ 'is-featured': index === 0 && activeCategory === '全部' && !query.trim() }"
+          :class="{ 'is-featured': index === 0 && activeCategory === ed.allCategory && !query.trim() }"
         >
-          <RouterLink :to="`/articles/${article.slug}`" class="article-card-link">
+          <RouterLink :to="publicPathFor(locale, `/articles/${article.slug}`)" class="article-card-link">
             <div class="article-cover">
               <img :src="coverFor(article.sceneKey)" :alt="article.title" loading="lazy" />
               <span class="article-cat-badge">{{ article.category }}</span>
@@ -130,14 +146,14 @@ function toggleTheme() {
               <div class="article-meta">
                 <time :datetime="article.publishedAt">{{ article.publishedAt }}</time>
                 <span>·</span>
-                <span>阅读约 {{ article.readingMinutes }} 分钟</span>
+                <span>{{ ed.readingTime(article.readingMinutes) }}</span>
               </div>
               <h2>{{ article.title }}</h2>
               <p>{{ article.summary }}</p>
               <div class="article-keywords">
                 <span v-for="kw in article.keywords.slice(0, 3)" :key="kw"># {{ kw }}</span>
               </div>
-              <span class="read-more">阅读全文 →</span>
+              <span class="read-more">{{ ed.readFull }}</span>
             </div>
           </RouterLink>
         </article>
@@ -145,23 +161,24 @@ function toggleTheme() {
 
       <section class="column-cta-banner">
         <div>
-          <h2>准备好开启自己的回响手帐了吗？</h2>
-          <p>支持 Windows 桌面置顶悬浮便签客户端与免安装 Web 网页版，同一账号实时云同步。</p>
+          <h2>{{ ed.ctaHeading }}</h2>
+          <p>{{ ed.ctaDesc }}</p>
         </div>
         <div class="column-cta-btns">
-          <RouterLink :to="{ path: '/', hash: '#downloads' }" class="cta-solid">⬇ 下载 Windows 客户端</RouterLink>
-          <RouterLink to="/today" class="cta-ghost">✨ 直接进入网页版</RouterLink>
+          <RouterLink :to="{ path: homePath, hash: '#downloads' }" class="cta-solid">{{ ed.ctaDlWin }}</RouterLink>
+          <RouterLink to="/today" class="cta-ghost">{{ ed.ctaOpenWeb }}</RouterLink>
         </div>
       </section>
     </main>
 
     <footer class="editorial-footer">
       <div class="editorial-container footer-row">
-        <span>回响 EchoTodo · 凡有所行，皆有回响</span>
+        <span>{{ copy.footer.brandTitle }} {{ copy.footer.motto }}</span>
         <div class="footer-links">
-          <RouterLink to="/">官网首页</RouterLink>
-          <RouterLink to="/articles">专栏目录</RouterLink>
-          <RouterLink to="/today">网页工作区</RouterLink>
+          <RouterLink :to="homePath">{{ ed.homeLink }}</RouterLink>
+          <RouterLink :to="articlesPath">{{ ed.articlesLink }}</RouterLink>
+          <RouterLink :to="privacyPath">{{ copy.footer.privacy }}</RouterLink>
+          <RouterLink to="/today">{{ copy.footer.workspace }}</RouterLink>
         </div>
       </div>
     </footer>

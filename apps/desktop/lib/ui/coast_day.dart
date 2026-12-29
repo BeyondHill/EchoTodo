@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../i18n/app_locale.dart';
 import 'journal_theme.dart';
 import 'window_chrome.dart';
 
@@ -125,8 +126,8 @@ class CoastDay extends StatelessWidget {
   );
 
   Widget _heading(double height, bool short) {
-    final weekday = '一二三四五六日'[date.weekday - 1];
-    final label = '${date.month}月${date.day}日';
+    final label = formatDesktopMonthDay(date);
+    final weekdayText = formatDesktopWeekdayLong(date);
     final fontSize = short ? 30.0 : (height * .195).clamp(34.0, 50.0);
     final button = FilledButton.styleFrom(
       backgroundColor: const Color(0xfffffdf2),
@@ -139,8 +140,8 @@ class CoastDay extends StatelessWidget {
       shadowColor: const Color(0x50143859),
     );
     final baseDate = onToday == null
-        ? '$label  星期$weekday'
-        : '${date.year}年 · 星期$weekday';
+        ? '$label  $weekdayText'
+        : '${formatDesktopYearLabel(date)} · $weekdayText';
     final subtitle = (lunarLabel != null && lunarLabel!.isNotEmpty)
         ? '$baseDate  ·  $lunarLabel'
         : baseDate;
@@ -150,7 +151,7 @@ class CoastDay extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          onToday == null ? '今天' : label,
+          onToday == null ? dtr('今天', 'Today', '今日', '오늘') : label,
           style: Journal.brand.copyWith(
             color: Colors.white,
             height: 1.12,
@@ -175,7 +176,7 @@ class CoastDay extends StatelessWidget {
         Text(
           pending == null
               ? subtitle
-              : '$subtitle  ·  ${pending == 0 ? '已全部完成' : '$pending 件待完成'}',
+              : '$subtitle  ·  ${pending == 0 ? dtr('已全部完成', 'All done', 'すべて完了', '모두 완료') : dtr('$pending 件待完成', '$pending pending', '残り $pending 件', '$pending개 남음')}',
           style: TextStyle(
             color: Colors.white,
             fontSize: short ? 12.5 : 14.5,
@@ -201,13 +202,13 @@ class CoastDay extends StatelessWidget {
               FilledButton(
                 style: button,
                 onPressed: onToday,
-                child: const Text('回到今天'),
+                child: Text(dtr('回到今天', 'Today', '今日へ戻る', '오늘로 이동')),
               ),
             FilledButton.icon(
               style: button,
               onPressed: onAdd,
               icon: const Icon(Icons.add, size: 16),
-              label: const Text('添加任务'),
+              label: Text(dtr('添加任务', 'Add Task', 'タスクを追加', '할 일 추가')),
             ),
             if (quote.isNotEmpty)
               Material(
@@ -236,7 +237,7 @@ class CoastDay extends StatelessWidget {
                           const SizedBox(width: 6),
                           Flexible(
                             child: Text(
-                              '昨日回响：$quote',
+                              '${dtr('昨日回响', 'Yesterday’s Echo', '昨日の響き', '어제의 울림')}：$quote',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(

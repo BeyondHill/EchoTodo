@@ -18,6 +18,7 @@ import { useJournal } from '../state/useJournal.ts';
 import { useTheme } from '../state/useTheme.ts';
 import TaskForm from '../components/TaskForm.vue';
 import BottomHorizonScene from '../components/BottomHorizonScene.vue';
+import { useWorkspaceI18n } from '../i18n/workspace.ts';
 
 const router=useRouter();
 const store=useWorkspace();
@@ -25,6 +26,7 @@ const account=useAccount();
 const focus=usePomodoro();
 const habitHall=useHabitHall();
 const journal=useJournal();
+const { tx, categoryLabelsMap }=useWorkspaceI18n();
 const { resolved: resolvedTheme }=useTheme();
 const selected=ref('');
 const trendSpan=ref<'week'|'month'>('week');
@@ -41,9 +43,9 @@ const milestones=computed(()=>[
   ...hallEchoMilestones(habitHall.myItems),
 ]);
 const groups=computed(()=>[
-  {name:'当天完成',items:review.value.completed,empty:'当天还没有完成记录。'},
-  {name:'仍未完成',items:review.value.pending,empty:'当天计划中没有待办事项。'},
-  {name:'次日计划',items:review.value.tomorrow,empty:'次日还没有安排。'},
+  {name:tx('当天完成','Completed','この日に完了','당일 완료'),items:review.value.completed,empty:tx('当天还没有完成记录。','No completed tasks on this day.','完了記録はまだありません。','완료된 기록이 없습니다.')},
+  {name:tx('仍未完成','Still Pending','未完了の予定','아직 남은 할 일'),items:review.value.pending,empty:tx('当天计划中没有待办事项。','No unfinished tasks scheduled for this day.','未完了の予定はありません。','남은 예정 할 일이 없습니다.')},
+  {name:tx('次日计划','Next Day’s Plan','翌日の予定','다음 날 계획'),items:review.value.tomorrow,empty:tx('次日还没有安排。','Nothing scheduled for the next day yet.','翌日の予定はまだありません。','다음 날 예정된 할 일이 없습니다.')},
 ]);
 const projects=computed(()=>new Map(store.state.projects.map(p=>[p.id,p.title])));
 const editing=shallowRef<Task>();
@@ -184,66 +186,66 @@ function exportMilestoneCard(item:EchoMilestone) {
 <template>
   <div class="sketch-workspace review-page">
     <header class="page-heading">
-      <div><p class="eyebrow">{{day}} · {{day===focus.today?'今天':'往日'}}</p><h1>每日回顾</h1></div>
+      <div><p class="eyebrow">{{day}} · {{day===focus.today?tx('今天','Today','今日','오늘'):tx('往日','Archive','過去の記録','지난 기록')}}</p><h1>{{tx('每日回顾','Daily Review','毎日の振り返り','일일 회고')}}</h1></div>
       <div class="review-days">
-        <button class="icon-button" aria-label="前一天" :disabled="day==='0001-01-01'" @click="selected=shiftDay(day,-1)">‹</button>
-        <button class="text-button" :disabled="day===focus.today" @click="selected=''">回到今天</button>
-        <button class="icon-button" aria-label="后一天" :disabled="day>=focus.today" @click="selected=next===focus.today?'':next">›</button>
+        <button class="icon-button" :aria-label="tx('前一天','Previous day','前日','이전 날')" :disabled="day==='0001-01-01'" @click="selected=shiftDay(day,-1)">‹</button>
+        <button class="text-button" :disabled="day===focus.today" @click="selected=''">{{tx('回到今天','Today','今日へ戻る','오늘로 이동')}}</button>
+        <button class="icon-button" :aria-label="tx('后一天','Next day','翌日','다음 날')" :disabled="day>=focus.today" @click="selected=next===focus.today?'':next">›</button>
       </div>
     </header>
     <div class="review-stats">
-      <div><small>实际完成</small><span><b>{{review.completed.length}}</b> 件</span></div>
-      <div><small>计划中待办</small><span><b>{{review.pending.length}}</b> 件</span></div>
-      <div v-if="habitSummary.total"><small>当天打卡</small><span><b>{{habitSummary.checked}}</b> / {{habitSummary.total}} 项</span></div>
-      <div><small>{{account.user?'累计专注':'本机专注'}}</small><span v-if="focus.ready && !focus.error"><b>{{summary.minutes}}</b> 分钟 · {{summary.rounds}} 轮</span><span v-else>—</span></div>
+      <div><small>{{tx('实际完成','Completed','完了数','실제 완료')}}</small><span><b>{{review.completed.length}}</b></span></div>
+      <div><small>{{tx('计划中待办','Pending','未完了','남은 할 일')}}</small><span><b>{{review.pending.length}}</b></span></div>
+      <div v-if="habitSummary.total"><small>{{tx('当天打卡','Habits','習慣チェック','당일 습관')}}</small><span><b>{{habitSummary.checked}}</b> / {{habitSummary.total}}</span></div>
+      <div><small>{{account.user?tx('累计专注','Focus Time','集中時間','누적 집중'):tx('本机专注','Local Focus','集中時間','기기 집중')}}</small><span v-if="focus.ready && !focus.error"><b>{{summary.minutes}}</b> {{tx('分钟','min','分','분')}} · {{summary.rounds}} {{tx('轮','rounds','回','회')}}</span><span v-else>—</span></div>
     </div>
     <div class="review-body">
       <div>
-        <p class="muted">按实际完成日期统计。待办和次日计划随当前安排更新，点击任务可编辑。</p>
+        <p class="muted">{{tx('按实际完成日期统计。待办和次日计划随当前安排更新，点击任务可编辑。','Counted by actual completion date. Click any task to edit or defer.','完了日ベースで集計されます。タスクをクリックすると編集できます。','실제 완료 날짜 기준입니다. 항목을 클릭해 수정하거나 다음 날로 순연할 수 있습니다.')}}</p>
         <section v-for="(group,i) in groups" :key="group.name" class="review-group">
           <header><h2>{{group.name}} <small>{{group.items.length}}</small></h2>
-            <button v-if="i===1 && group.items.length" type="button" class="text-button" :disabled="store.saving" @click="deferPendingToTomorrow(group.items)">↪ 全部顺延到 {{next.slice(5)}}</button>
-            <button v-if="i===2" class="text-button" @click="adding=true">＋ 安排到 {{next.slice(5)}}</button>
+            <button v-if="i===1 && group.items.length" type="button" class="text-button" :disabled="store.saving" @click="deferPendingToTomorrow(group.items)">↪ {{tx(`全部顺延到 ${next.slice(5)}`,`Roll all to ${next.slice(5)}`,`すべて ${next.slice(5)} へ順延`,`모두 ${next.slice(5)}로 순연`)}}</button>
+            <button v-if="i===2" class="text-button" @click="adding=true">＋ {{tx(`安排到 ${next.slice(5)}`,`Add for ${next.slice(5)}`,`${next.slice(5)} に追加`,`${next.slice(5)}에 추가`)}}</button>
           </header>
           <div v-for="task in group.items" :key="task.id" class="review-row-wrap">
             <button type="button" class="review-row" @click="editing=task">
               <span :class="{'review-check':!i}" aria-hidden="true">{{!i?'✓':'○'}}</span>
               <span>{{task.title}}<small v-if="i && task.nextStep">{{task.nextStep}}</small></span>
-              <small>{{projects.get(task.projectId || '') || '个人待办'}} ›</small>
+              <small>{{projects.get(task.projectId || '') || tx('个人待办','Personal','個人','개인')}} ›</small>
             </button>
-            <button v-if="i===1 && task.status!=='done'" type="button" class="review-defer-one" :disabled="store.saving" @click="deferPendingToTomorrow([task])">顺延次日 →</button>
+            <button v-if="i===1 && task.status!=='done'" type="button" class="review-defer-one" :disabled="store.saving" @click="deferPendingToTomorrow([task])">{{tx('顺延次日 →','Defer →','翌日へ →','다음 날로 →')}}</button>
           </div>
           <p v-if="!group.items.length" class="muted">{{group.empty}}</p>
         </section>
       </div>
       <aside class="review-note stationery-card">
-        <label class="field"><span>✦ 留给明天的一句话</span>
-          <textarea v-model="note" rows="5" maxlength="2000" placeholder="今天有什么收获？明天想从哪件小事开始？&#10;写下后，明天会在「今天」顶图化作昨日回响…" :disabled="unavailable" @input="saveNote"></textarea>
+        <label class="field"><span>✦ {{tx('留给明天的一句话','A One-Line Note for Tomorrow','明日の自分へ残すひとこと','내일의 나에게 남기는 한 문장')}}</span>
+          <textarea v-model="note" rows="5" maxlength="2000" :placeholder="tx('今天有什么收获？明天想从哪件小事开始？\n写下后，明天会在「今天」顶图化作昨日回响…','What went well today? What small step comes first tomorrow?\nResurfaces tomorrow morning on your Today banner as Yesterday’s Echo…','今日できたことや、明日最初に手をつける小さな一歩を1行だけ。\n翌朝の「今日」画面に『昨日の響き』として届きます…','오늘 어떤 수확이 있었나요? 내일 가장 먼저 시작할 작은 일은 무엇인가요?\n내일 아침 오늘 배너에 「어제의 울림」으로 떠오릅니다…')" :disabled="unavailable" @input="saveNote"></textarea>
         </label>
-        <small role="status">{{message || (note.trim()?'✦ 已保存 · 次日化作昨日回响':(account.user?'直接书写 · 自动同步云端':'直接书写 · 自动保存到本机'))}}</small>
+        <small role="status">{{message || (note.trim()?tx('✦ 已保存 · 次日化作昨日回响','✦ Saved · Will greet you tomorrow as Yesterday’s Echo','✦ 保存済み · 翌朝「昨日の響き」になります','✦ 저장됨 · 내일 아침 어제의 울림으로 표시됩니다'):(account.user?tx('直接书写 · 自动同步云端','Type directly · Auto-syncs to cloud','入力すると自動でクラウド保存','입력 즉시 클라우드 자동 동기화'):tx('直接书写 · 自动保存到本机','Type directly · Auto-saved locally','入力すると自動でこの端末に保存','입력 즉시 이 기기에 자동 저장')))}}</small>
       </aside>
     </div>
 
     <section class="echo-panel" aria-labelledby="echo-trend-heading">
       <header class="echo-panel-head">
         <div>
-          <p class="eyebrow">念念不忘，必有回响</p>
-          <h2 id="echo-trend-heading">周 / 月回顾趋势</h2>
+          <p class="eyebrow">{{tx('念念不忘，必有回响','EVERY ACTION LEAVES AN ECHO','日々の歩みに、やさしい響きを','작은 실천마다 따뜻한 울림이')}}</p>
+          <h2 id="echo-trend-heading">{{tx('周 / 月回顾趋势','Weekly & Monthly Trends','週・月の振り返りトレンド','주간 / 월간 회고 추이')}}</h2>
         </div>
         <div class="echo-head-actions">
-          <button type="button" class="text-button" @click="exportTrendCard">保存纪念卡 PNG</button>
-          <div class="echo-tabs" role="tablist" aria-label="回顾周期">
-            <button type="button" role="tab" :aria-selected="trendSpan==='week'" :class="{active:trendSpan==='week'}" @click="trendSpan='week'">近 7 天</button>
-            <button type="button" role="tab" :aria-selected="trendSpan==='month'" :class="{active:trendSpan==='month'}" @click="trendSpan='month'">本月（{{monthly.month}}）</button>
+          <button type="button" class="text-button" @click="exportTrendCard">{{tx('保存纪念卡 PNG','Export Echo Card PNG','記念カードPNGを保存','기념 카드 PNG 저장')}}</button>
+          <div class="echo-tabs" role="tablist" aria-label="Span">
+            <button type="button" role="tab" :aria-selected="trendSpan==='week'" :class="{active:trendSpan==='week'}" @click="trendSpan='week'">{{tx('近 7 天','Last 7 Days','直近7日間','최근 7일')}}</button>
+            <button type="button" role="tab" :aria-selected="trendSpan==='month'" :class="{active:trendSpan==='month'}" @click="trendSpan='month'">{{tx(`本月（${monthly.month}）`,`Month (${monthly.month})`,`今月 (${monthly.month})`,`이번 달 (${monthly.month})`)}}</button>
           </div>
         </div>
       </header>
 
       <div v-if="trendSpan==='week'" class="echo-trend-body">
         <div class="echo-kpi-row">
-          <div><small>近 7 天完成</small><strong>{{weekly.totalCompleted}} 件</strong></div>
-          <div><small>有推进的天数</small><strong>{{weekly.activeDays}} / 7 天</strong></div>
-          <div><small>本机专注</small><strong>{{weekly.totalFocusMinutes}} 分钟</strong></div>
+          <div><small>{{tx('近 7 天完成','7-Day Completed','7日間の完了','7일간 완료')}}</small><strong>{{weekly.totalCompleted}}</strong></div>
+          <div><small>{{tx('有推进的天数','Active Days','前進した日数','실천한 날')}}</small><strong>{{weekly.activeDays}} / 7</strong></div>
+          <div><small>{{tx('专注时长','Focus Time','集中時間','집중 시간')}}</small><strong>{{weekly.totalFocusMinutes}} {{tx('分钟','m','分','분')}}</strong></div>
         </div>
         <div class="echo-bars" role="list" aria-label="近七日完成趋势">
           <button
@@ -265,23 +267,23 @@ function exportMilestoneCard(item:EchoMilestone) {
             <span class="echo-bar-day">{{point.label}}</span>
           </button>
         </div>
-        <p class="muted echo-hint">点击任意一天可查看当天完成与待办详情；不以连续打卡惩罚。</p>
+        <p class="muted echo-hint">{{tx('点击任意一天可查看当天完成与待办详情；不以连续打卡惩罚。','Click any bar to inspect that day — no streak penalties.', '任意の日をクリックして詳細を表示。連続記録による罰則はありません。','원하는 날짜를 클릭해 상세 기록을 확인하세요. 연속 달성 강요가 없습니다.')}}</p>
       </div>
 
       <div v-else class="echo-trend-body">
         <div class="echo-kpi-row">
-          <div><small>本月完成</small><strong>{{monthly.totalCompleted}} 件</strong></div>
-          <div><small>推进天数</small><strong>{{monthly.activeDays}} 天</strong></div>
-          <div><small>达成成果纪念</small><strong>{{monthly.milestonesCount}} 项</strong></div>
-          <div><small>本机专注</small><strong>{{monthly.totalFocusMinutes}} 分钟</strong></div>
+          <div><small>{{tx('本月完成','Monthly Done','今月の完了','이번 달 완료')}}</small><strong>{{monthly.totalCompleted}}</strong></div>
+          <div><small>{{tx('推进天数','Active Days','前進した日数','실천한 날')}}</small><strong>{{monthly.activeDays}}</strong></div>
+          <div><small>{{tx('达成成果纪念','Milestones','達成マイルストーン','달성 기념')}}</small><strong>{{monthly.milestonesCount}}</strong></div>
+          <div><small>{{tx('专注时长','Focus Time','集中時間','집중 시간')}}</small><strong>{{monthly.totalFocusMinutes}} {{tx('分钟','m','分','분')}}</strong></div>
         </div>
         <div class="echo-categories">
           <div v-for="item in monthly.byCategory" :key="item.category" class="echo-cat-row">
-            <span>{{item.label}}</span>
+            <span>{{categoryLabelsMap[item.category]}}</span>
             <div class="echo-cat-track">
               <div class="echo-cat-fill" :style="{width:`${monthly.totalCompleted ? Math.round(item.count / monthly.totalCompleted * 100) : 0}%`}"></div>
             </div>
-            <small>{{item.count}} 件</small>
+            <small>{{item.count}}</small>
           </div>
         </div>
       </div>
@@ -290,8 +292,8 @@ function exportMilestoneCard(item:EchoMilestone) {
     <section class="echo-panel" aria-labelledby="echo-milestones-heading">
       <header class="echo-panel-head">
         <div>
-          <p class="eyebrow">项目、阶段、习惯与心愿成果</p>
-          <h2 id="echo-milestones-heading">回响纪念册 <small>{{milestones.length}}</small></h2>
+          <p class="eyebrow">{{tx('项目、阶段、习惯与心愿成果','MILESTONES & REWARDS','プロジェクト・習慣・ご褒美の記録','프로젝트·습관·소원 달성 기록')}}</p>
+          <h2 id="echo-milestones-heading">{{tx('回响纪念册','Echo Milestones','響きの記念帳','울림 기념첩')}} <small>{{milestones.length}}</small></h2>
         </div>
       </header>
       <div v-if="milestones.length" class="echo-milestone-grid">
@@ -305,31 +307,28 @@ function exportMilestoneCard(item:EchoMilestone) {
           @keydown.enter.prevent="openMilestone(item)"
         >
           <div class="echo-milestone-top">
-            <span class="echo-badge" :class="item.kind">{{item.kind==='project'?'项目回响':item.kind==='habit'?'习惯回响':item.kind==='reward'?'心愿回响':'阶段回响'}}</span>
+            <span class="echo-badge" :class="item.kind">{{item.kind==='project'?tx('项目回响','Project','プロジェクト','프로젝트'):item.kind==='habit'?tx('习惯回响','Habit','習慣','습관'):item.kind==='reward'?tx('心愿回响','Reward','ご褒美','보상'):tx('阶段回响','Milestone','フェーズ','단계')}}</span>
             <div class="echo-milestone-right">
-              <small>{{item.achievedOn || '已达成'}}</small>
-              <button type="button" class="card-save-btn" title="保存纪念卡 PNG" @click.stop="exportMilestoneCard(item)">存图</button>
+              <small>{{item.achievedOn || tx('已达成','Achieved','達成','달성')}}</small>
+              <button type="button" class="card-save-btn" :title="tx('保存纪念卡 PNG','Save PNG','PNG保存','PNG 저장')" @click.stop="exportMilestoneCard(item)">PNG</button>
             </div>
           </div>
           <strong>{{item.title}}</strong>
           <p class="muted">
             <template v-if="item.kind==='habit'">
-              累计打卡 {{item.completedCount}} 天
-              <template v-if="item.spanDays"> · 跨越 {{item.spanDays}} 天</template>
+              {{tx(`累计打卡 ${item.completedCount} 天`,`${item.completedCount} total days`,`累計 ${item.completedCount} 日達成`,`누적 ${item.completedCount}일 인증`)}}
             </template>
             <template v-else-if="item.kind==='reward'">
-              来自「{{item.projectTitle || '已达成目标'}}」
-              <template v-if="item.note"> · {{item.note}}</template>
+              {{item.projectTitle || ''}} <template v-if="item.note"> · {{item.note}}</template>
             </template>
             <template v-else>
-              完成 {{item.completedCount}} 件事项
-              <template v-if="item.spanDays"> · 历时 {{item.spanDays}} 天</template>
+              {{tx(`完成 ${item.completedCount} 件事项`,`${item.completedCount} tasks completed`,`${item.completedCount} 件完了`,`${item.completedCount}개 완료`)}}
               <template v-if="item.kind==='stage' && item.projectTitle"> · {{item.projectTitle}}</template>
             </template>
           </p>
         </div>
       </div>
-      <p v-else class="muted">念念不忘，必有回响。完成一个跨天总任务、项目，累计打卡达到 7 / 21 / 50 / 100 天，或兑现心愿奖励后，这里会为你留下温暖的成果纪念。</p>
+      <p v-else class="muted">{{tx('念念不忘，必有回响。完成一个跨天总任务、项目，累计打卡达到 7 / 21 / 50 / 100 天，或兑现心愿奖励后，这里会为你留下温暖的成果纪念。','Finish a project or milestone, reach 7 / 21 / 50 / 100 cumulative habit check-ins, or redeem a wish reward to collect warm Echo Cards here.','プロジェクト完了や累計 7 / 21 / 50 / 100 日の習慣達成、ご褒美の交換がここに記念カードとして残ります。','프로젝트나 단계를 마치고 습관 7 / 21 / 50 / 100일을 채우거나 소원 보상을 달성하면 이곳에 따뜻한 기념 카드가 남습니다.')}}</p>
     </section>
 
     <TaskForm v-if="adding || editing" :task="editing" :scheduled-on="next" :projects="store.state.projects" @close="close" @saved="close"/>

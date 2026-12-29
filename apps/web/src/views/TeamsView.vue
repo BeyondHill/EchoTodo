@@ -12,10 +12,12 @@ import UiIcon from '../components/UiIcon.vue';
 import BottomHorizonScene from '../components/BottomHorizonScene.vue';
 import AnimatedSprout from '../components/AnimatedSprout.vue';
 import TeamProjectsBoard from '../components/TeamProjectsBoard.vue';
+import { useWorkspaceI18n } from '../i18n/workspace.ts';
 
 const route = useRoute();
 const account = useAccount();
 const teams = useTeams();
+const { tx } = useWorkspaceI18n();
 const nowTick = ref(Date.now());
 let dayClock: ReturnType<typeof setInterval> | undefined;
 const today = computed(() => localDate(new Date(nowTick.value)));
@@ -187,42 +189,42 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
   <div class="sketch-workspace teams-page">
     <header class="page-heading">
       <div>
-        <p class="eyebrow">念念不忘，必有回响</p>
-        <h1>小队</h1>
-        <p class="muted text-sm">好友与团队的专属空间，聚合组队打卡、协作项目、共享任务与共同心愿。</p>
+        <p class="eyebrow">{{ tx('念念不忘，必有回响', 'EVERY ACTION LEAVES AN ECHO', '日々の歩みに、やさしい響きを', '작은 실천마다 따뜻한 울림이') }}</p>
+        <h1>{{ tx('小队', 'Squads', '小隊チーム', '소대(팀)') }}</h1>
+        <p class="muted text-sm">{{ tx('好友与团队的专属空间，聚合组队打卡、协作项目、共享任务与共同心愿。', 'Cozy 2–12 person squads with 6-digit invite codes for shared habits, projects, tasks, and wish rewards.', '6桁の招待コードで集まる2〜12人の空間。習慣チェック・共同プロジェクト・ご褒美を共有できます。', '6자리 초대코드로 모이는 2~12명 전용 공간. 함께하는 습관, 협업 프로젝트, 공동 보상을 나눕니다.') }}</p>
       </div>
       <div v-if="account.user" class="heading-actions">
         <button class="button secondary" :disabled="teams.busy" @click="joinDialogOpen = true">
-          输入邀请码加入
+          {{ tx('输入邀请码加入', 'Join via Code', '招待コードで参加', '초대코드로 참여') }}
         </button>
         <button class="button" :disabled="teams.busy" @click="openCreateTeam(false)">
-          <UiIcon name="plus" /><span>新建小队</span>
+          <UiIcon name="plus" /><span>{{ tx('新建小队', 'New Squad', '小隊を作成', '새 소대 만들기') }}</span>
         </button>
       </div>
     </header>
 
     <section v-if="!account.user" class="surface teams-guest">
       <AnimatedSprout :size="90" />
-      <h2>小队回响 · 结伴同行</h2>
+      <h2>{{ tx('小队回响 · 结伴同行', 'Squads · Grow Together Without Pressure', '小隊チーム · 仲間とゆるく続ける', '소대 울림 · 부담 없이 함께 성장하기') }}</h2>
       <p class="muted">
-        登录后即可用 6 位邀请码创建或加入 2～12 人小队，和朋友一起一键打卡、认领共享任务、攒齐共同心愿。游客模式的本机记录不受影响。
+        {{ tx('登录后即可用 6 位邀请码创建或加入 2～12 人小队，和朋友一起一键打卡、认领共享任务、攒齐共同心愿。游客模式的本机记录不受影响。', 'Sign in (username + password, no phone needed) to create or join a 2–12 person squad with a 6-character code. Your local guest workspace stays safe.', 'ログインすると6桁コードで2〜12人の小隊を作成・参加し、習慣やタスクを仲間と共有できます。', '로그인하면 6자리 초대코드로 2~12명의 소대를 만들거나 참여해 친구·스터디원과 습관과 프로젝트를 함께할 수 있습니다.') }}
       </p>
-      <RouterLink to="/settings" class="button mt-4">前往登录云端账号</RouterLink>
+      <RouterLink to="/settings" class="button mt-4">{{ tx('前往登录云端账号', 'Sign In to Cloud Account', 'ログイン画面へ', '클라우드 계정 로그인하기') }}</RouterLink>
     </section>
 
     <template v-else>
       <p v-if="teams.error" class="form-error mb-3" role="alert">{{ teams.error }}</p>
       <p v-if="teams.notice" class="muted mb-3" role="status">{{ teams.notice }}</p>
 
-      <div v-if="teams.loading && !teams.teams.length" class="loading-state">正在读取小队…</div>
+      <div v-if="teams.loading && !teams.teams.length" class="loading-state">{{ tx('正在读取小队…', 'Loading squads…', '小隊を読み込み中…', '소대 불러오는 중…') }}</div>
 
       <section v-else-if="!teams.teams.length" class="surface teams-guest">
         <AnimatedSprout :size="90" />
-        <h2>还没有加入任何小队</h2>
-        <p class="muted">新建一个打卡或协作小队并分享 6 位邀请码，或输入朋友发来的邀请码立即入队。</p>
+        <h2>{{ tx('还没有加入任何小队', 'No squads joined yet', 'まだ小隊に参加していません', '아직 참여 중인 소대가 없습니다') }}</h2>
+        <p class="muted">{{ tx('新建一个打卡或协作小队并分享 6 位邀请码，或输入朋友发来的邀请码立即入队。', 'Create a squad and share your 6-character invite code, or enter a friend’s code to join.', '小隊を作成して6桁コードを共有するか、受け取った招待コードを入力して参加しましょう。', '새 소대를 만들어 6자리 초대코드를 공유하거나 친구에게 받은 코드를 입력해 바로 합류하세요.') }}</p>
         <div class="teams-empty-actions">
-          <button class="button" :disabled="teams.busy" @click="openCreateTeam(false)">新建小队</button>
-          <button class="button secondary" :disabled="teams.busy" @click="joinDialogOpen = true">输入邀请码加入</button>
+          <button class="button" :disabled="teams.busy" @click="openCreateTeam(false)">{{ tx('新建小队', 'New Squad', '小隊を作成', '새 소대 만들기') }}</button>
+          <button class="button secondary" :disabled="teams.busy" @click="joinDialogOpen = true">{{ tx('输入邀请码加入', 'Join via Code', '招待コードで参加', '초대코드로 참여') }}</button>
         </div>
       </section>
 
@@ -302,22 +304,22 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
 
           <div class="team-subtabs" role="tablist">
             <button type="button" role="tab" :class="{ active: activeTab === 'habits' }" @click="activeTab = 'habits'">
-              结伴打卡（{{ teams.activeTeam.habits.length }}）
+              {{ tx('结伴打卡', 'Habits', '共同習慣', '함께 습관') }}（{{ teams.activeTeam.habits.length }}）
             </button>
             <button type="button" role="tab" :class="{ active: activeTab === 'projects' }" @click="activeTab = 'projects'">
-              协作项目（{{ teams.activeTeam.projects?.length ?? 0 }}）
+              {{ tx('协作项目', 'Projects', 'プロジェクト', '협업 프로젝트') }}（{{ teams.activeTeam.projects?.length ?? 0 }}）
             </button>
             <button type="button" role="tab" :class="{ active: activeTab === 'tasks' }" @click="activeTab = 'tasks'">
-              一起做（{{ teams.activeTeam.team.pendingTaskCount }} 待办）
+              {{ tx('一起做', 'Shared Tasks', '共有タスク', '공동 할 일') }}（{{ teams.activeTeam.team.pendingTaskCount }}）
             </button>
             <button type="button" role="tab" :class="{ active: activeTab === 'rewards' }" @click="activeTab = 'rewards'">
-              🎁 共同心愿（{{ teams.activeTeam.rewards.length }}）
+              🎁 {{ tx('共同心愿', 'Rewards', '共同ご褒美', '공동 보상') }}（{{ teams.activeTeam.rewards.length }}）
               <span v-if="teams.activeTeam.team.unlockedRewardCount" class="tab-badge">
                 {{ teams.activeTeam.team.unlockedRewardCount }}
               </span>
             </button>
             <button type="button" role="tab" :class="{ active: activeTab === 'echoes' }" @click="activeTab = 'echoes'">
-              回响动态（{{ teams.activeTeam.echoes.length }}）
+              {{ tx('回响动态', 'Echoes', 'アクティビティ', '울림 소식') }}（{{ teams.activeTeam.echoes.length }}）
             </button>
           </div>
 

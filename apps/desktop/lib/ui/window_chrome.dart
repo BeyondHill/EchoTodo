@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../i18n/app_locale.dart';
 import 'journal_theme.dart';
 
 class NativeWindowBridge {
@@ -259,7 +260,12 @@ class _WindowChromeOverlayState extends State<WindowChromeOverlay> {
                           children: [
                             _WindowDotButton(
                               key: const Key('window-mini-mode'),
-                              tooltip: '右上角悬浮便签',
+                              tooltip: dtr(
+                                '右上角悬浮便签',
+                                'Floating Sticky Note',
+                                '右上常駐付箋モード',
+                                '우측 상단 스티커 메모',
+                              ),
                               icon: Icons.picture_in_picture_alt_rounded,
                               iconSize: 13,
                               iconColor: iconColor,
@@ -271,7 +277,7 @@ class _WindowChromeOverlayState extends State<WindowChromeOverlay> {
                             const SizedBox(width: 4),
                             _WindowDotButton(
                               key: const Key('window-minimize'),
-                              tooltip: '最小化',
+                              tooltip: dtr('最小化', 'Minimize', '最小化', '최소화'),
                               icon: Icons.remove_rounded,
                               iconColor: iconColor,
                               hoverFill: const Color(0xfff4bd50),
@@ -281,7 +287,9 @@ class _WindowChromeOverlayState extends State<WindowChromeOverlay> {
                             const SizedBox(width: 4),
                             _WindowDotButton(
                               key: const Key('window-maximize'),
-                              tooltip: maximized ? '还原窗口' : '最大化',
+                              tooltip: maximized
+                                  ? dtr('还原窗口', 'Restore', '元に戻す', '이전 크기로')
+                                  : dtr('最大化', 'Maximize', '最大化', '최대화'),
                               icon: maximized
                                   ? Icons.close_fullscreen_rounded
                                   : Icons.open_in_full_rounded,
@@ -294,7 +302,7 @@ class _WindowChromeOverlayState extends State<WindowChromeOverlay> {
                             const SizedBox(width: 4),
                             _WindowDotButton(
                               key: const Key('window-close'),
-                              tooltip: '关闭',
+                              tooltip: dtr('关闭', 'Close', '閉じる', '닫기'),
                               icon: Icons.close_rounded,
                               iconColor: iconColor,
                               hoverFill: const Color(0xffed6a5e),

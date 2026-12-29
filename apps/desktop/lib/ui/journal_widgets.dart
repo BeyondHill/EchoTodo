@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../domain/lunar.dart';
 import '../domain/models.dart';
 import '../domain/planning.dart';
+import '../i18n/app_locale.dart';
 import 'journal_theme.dart';
 import 'journal_ink.dart';
 import 'note_dialog.dart';
@@ -402,7 +403,7 @@ class WeekStrip extends StatelessWidget {
       child: Row(
         children: [
           IconButton(
-            tooltip: '上一周',
+            tooltip: dtr('上一周', 'Previous week', '前の週', '이전 주'),
             onPressed: enabled
                 ? () => onSelect(
                     localDay(
@@ -421,7 +422,7 @@ class WeekStrip extends StatelessWidget {
               ),
             ),
           IconButton(
-            tooltip: '下一周',
+            tooltip: dtr('下一周', 'Next week', '次の週', '다음 주'),
             onPressed: enabled
                 ? () => onSelect(
                     localDay(
@@ -451,7 +452,7 @@ class WeekStrip extends StatelessWidget {
           child: Column(
             children: [
               Text(
-                ['一', '二', '三', '四', '五', '六', '日'][date.weekday - 1],
+                desktopShortWeekdays()[date.weekday - 1],
                 style: TextStyle(
                   fontSize: 12,
                   color: selected ? colors.primary : context.muted,
@@ -600,7 +601,9 @@ class TodayRail extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            isToday ? '今日进度' : '当天进度',
+                            isToday
+                                ? dtr('今日进度', 'Today’s Progress', '今日の進捗', '오늘 진행률')
+                                : dtr('当天进度', 'Day Progress', 'この日の進捗', '이 날의 진행률'),
                             style: Journal.brand.copyWith(fontSize: 18),
                           ),
                           const SizedBox(height: 6),
@@ -616,7 +619,12 @@ class TodayRail extends StatelessWidget {
                                   ),
                                 ),
                                 TextSpan(
-                                  text: ' / ${tasks.length} 件完成',
+                                  text: dtr(
+                                    ' / ${tasks.length} 件完成',
+                                    ' / ${tasks.length} done',
+                                    ' / ${tasks.length} 完了',
+                                    ' / ${tasks.length} 완료',
+                                  ),
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: context.muted,
@@ -656,11 +664,11 @@ class TodayRail extends StatelessWidget {
                     children: [
                       const Icon(Icons.timer_outlined, size: 17),
                       const SizedBox(width: 8),
-                      const Text('专注计时'),
+                      Text(dtr('专注计时', 'Focus Time', '集中時間', '집중 시간')),
                       const Spacer(),
                       Text(
                         focus.ready && focus.error == null
-                            ? '$minutes 分钟'
+                            ? dtr('$minutes 分钟', '${minutes}m', '$minutes分', '$minutes분')
                             : '—',
                       ),
                       const SizedBox(width: 6),
@@ -675,7 +683,7 @@ class TodayRail extends StatelessWidget {
                     children: [
                       const Icon(Icons.inbox_outlined, size: 17),
                       const SizedBox(width: 8),
-                      const Text('待安排'),
+                      Text(dtr('待安排', 'Inbox', '未定ボックス', '대기함')),
                       const Spacer(),
                       Text('$inbox'),
                       const SizedBox(width: 14),
@@ -702,17 +710,22 @@ class TodayRail extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Expanded(child: Text('进行中的项目', style: Journal.heading(16))),
+                    Expanded(
+                      child: Text(
+                        dtr('进行中的项目', 'Active Projects', '進行中のプロジェクト', '진행 중인 프로젝트'),
+                        style: Journal.heading(16),
+                      ),
+                    ),
                     TextButton(
                       onPressed: busy ? null : onNewProject,
-                      child: const Text('＋ 新建'),
+                      child: Text(dtr('＋ 新建', '＋ New', '＋ 新規', '＋ 새로 만들기')),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 if (projects.isEmpty)
                   Text(
-                    '暂无进行中的项目',
+                    dtr('暂无进行中的项目', 'No active projects', '進行中のプロジェクトはありません', '진행 중인 프로젝트가 없습니다'),
                     style: TextStyle(fontSize: 11, color: context.muted),
                   ),
                 for (final project in projects)
@@ -809,8 +822,9 @@ class _MiniCalendar extends StatelessWidget {
     final days = monthDays(day);
     final today = localDay(DateTime.now());
     final colors = context.palette;
-    final selectedLunar = lunarDateLabel(day);
-    final selectedFestival = calendarFestival(day);
+    final showLunar = appLangNotifier.value.showChineseLunar;
+    final selectedLunar = showLunar ? lunarDateLabel(day) : null;
+    final selectedFestival = showLunar ? calendarFestival(day) : null;
     final selectedLunarSummary = [
       if (selectedLunar != null) '农历${selectedLunar.full}',
       if (selectedFestival != null) selectedFestival,
@@ -819,8 +833,8 @@ class _MiniCalendar extends StatelessWidget {
     Widget dateButton(DateTime date) {
       final id = localDay(date), selected = id == day;
       final outside = date.month != current.month;
-      final lunar = lunarDateLabel(id);
-      final festival = calendarFestival(id);
+      final lunar = showLunar ? lunarDateLabel(id) : null;
+      final festival = showLunar ? calendarFestival(id) : null;
       final subLabel = festival ?? lunar?.label ?? '';
       final isLunarFirst = festival == null && lunar?.dayLabel == '初一';
       final subColor = selected
@@ -923,7 +937,12 @@ class _MiniCalendar extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${current.year}年 ${current.month}月',
+                      dtr(
+                        '${current.year}年 ${current.month}月',
+                        '${formatDesktopMonthDay(DateTime(current.year, current.month, 1)).split(' ').first} ${current.year}',
+                        '${current.year}年 ${current.month}月',
+                        '${current.year}년 ${current.month}월',
+                      ),
                       style: Journal.heading(15),
                     ),
                     if (selectedLunarSummary.isNotEmpty)
@@ -941,7 +960,9 @@ class _MiniCalendar extends StatelessWidget {
               ),
               for (final step in [-1, 1])
                 IconButton(
-                  tooltip: step < 0 ? '上个月' : '下个月',
+                  tooltip: step < 0
+                      ? dtr('上个月', 'Previous month', '前の月', '이전 달')
+                      : dtr('下个月', 'Next month', '次の月', '다음 달'),
                   onPressed: busy
                       ? null
                       : () => onSelect(shiftMonth(day, step)),
@@ -955,7 +976,7 @@ class _MiniCalendar extends StatelessWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              for (final name in ['一', '二', '三', '四', '五', '六', '日'])
+              for (final name in desktopShortWeekdays())
                 Expanded(
                   child: Center(
                     child: Text(

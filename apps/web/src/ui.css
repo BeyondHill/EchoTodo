@@ -21,6 +21,19 @@ html:root[data-theme] {
   --td-brand-color-active:#354b8b;--td-brand-color-focus:var(--accent-soft);
   --td-radius-default:9px;--td-component-border:var(--line);--td-component-stroke:var(--line);
 }
+html:root[data-theme]:lang(en) {
+  --font-sans:Inter,"Segoe UI",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  --font-journal:Georgia,Cambria,Charter,ui-serif,serif;
+}
+html:root[data-theme]:lang(ja) {
+  --font-sans:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Meiryo",system-ui,sans-serif;
+  --font-journal:"Hiragino Mincho ProN","Yu Mincho","MS PMincho",ui-serif,serif;
+}
+html:root[data-theme]:lang(ko) {
+  --font-sans:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --font-journal:"RIDIBatang","KoPubWorldBatang","AppleMyungjo","Batang","Malgun Gothic",ui-serif,serif;
+  word-break:keep-all;
+}
 html:root[data-theme=dark] {
   color-scheme:dark;--page:#1c1e26;--sidebar:#21232b;--surface:#262932;--ink:#f2efe6;
   --muted:#c2c2ca;--faint:#a2a4b1;--line:#414450;--hover:#313541;--accent-soft:#333e5a;
