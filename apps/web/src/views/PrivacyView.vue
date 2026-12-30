@@ -112,11 +112,10 @@ function toggleTheme() {
 
 .privacy-topbar-inner {
   width: min(1120px, calc(100% - 40px));
-  min-height: 62px;
-  padding: 8px 0;
+  height: 62px;
   margin-inline: auto;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -128,6 +127,8 @@ function toggleTheme() {
   gap: 9px;
   text-decoration: none;
   color: var(--ink);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .privacy-brand strong {
@@ -145,7 +146,9 @@ function toggleTheme() {
 
 .privacy-nav {
   display: flex;
+  align-items: center;
   gap: 18px;
+  white-space: nowrap;
 }
 
 .privacy-nav a {
@@ -153,6 +156,7 @@ function toggleTheme() {
   color: var(--muted);
   font-size: 13.5px;
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .privacy-nav a:hover {
@@ -163,7 +167,8 @@ function toggleTheme() {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 
 .theme-chip {
@@ -173,6 +178,7 @@ function toggleTheme() {
   padding: 5px 11px;
   border-radius: 999px;
   font-size: 12px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -184,6 +190,13 @@ function toggleTheme() {
   font-size: 12.5px;
   font-weight: 600;
   text-decoration: none;
+  white-space: nowrap;
+}
+
+@media (max-width: 780px) {
+  .privacy-nav {
+    display: none;
+  }
 }
 
 .privacy-paper {

@@ -224,6 +224,8 @@ function toggleTheme() {
   gap: 9px;
   text-decoration: none;
   color: var(--ink);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .editorial-brand strong {
@@ -250,6 +252,7 @@ function toggleTheme() {
   color: var(--muted);
   font-size: 13.5px;
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .editorial-nav a:hover,
@@ -262,6 +265,8 @@ function toggleTheme() {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 
 .theme-chip {
@@ -271,6 +276,7 @@ function toggleTheme() {
   padding: 5px 12px;
   border-radius: 999px;
   font-size: 12.5px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -282,6 +288,7 @@ function toggleTheme() {
   font-size: 13px;
   font-weight: 600;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .column-hero {

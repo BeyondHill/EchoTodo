@@ -518,7 +518,7 @@ const viewScenePosition = computed(() => {
       <h2>{{tx('语言与日历偏好','Language & Calendar','表示言語とカレンダー','언어 및 달력 설정')}}</h2>
       <p class="muted mt-3">{{tx('切换界面显示语言（中 / EN / 日本語 / 한국어），支持四语自然口令快记。','Switch interface language immediately. Quick-capture supports Chinese, English, Japanese, and Korean date shorthand.','表示言語を即座に切り替えます。4言語の日付ショートカット入力に対応しています。','인터페이스 언어를 즉시 전환합니다. 한·영·일·중 4개 국어 날짜 단축 입력을 모두 지원합니다.')}}</p>
       <div class="mt-4">
-        <LanguageSwitcher show-auto />
+        <LanguageSwitcher mode="pills" show-auto />
       </div>
       <label class="flex items-center gap-3 mt-5">
         <input type="checkbox" :checked="showLunar" @change="setLunarPref(($event.target as HTMLInputElement).checked)">

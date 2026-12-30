@@ -167,9 +167,9 @@ onUnmounted(() => {
             <small>{{
               tx(
                 '凡有所行，皆有回响',
-                'Every action leaves an echo.',
-                '日々の歩みに、やさしい響きを。',
-                '작은 실천마다 따뜻한 울림이',
+                'Every step leaves an echo',
+                '日々の歩みに、響きを',
+                '작은 실천, 따뜻한 울림',
               )
             }}</small>
           </span>
@@ -261,17 +261,14 @@ onUnmounted(() => {
           </button>
 
           <RouterLink :to="homeMarketingPath" class="side-item">
-            <UiIcon name="next" />{{ tx('官网与客户端下载', 'Website & Download', '公式サイト・DL', '공식 사이트 · 다운로드') }}
+            <UiIcon name="next" /><span class="truncate">{{ tx('官网与客户端下载', 'Website & Download', '公式サイト・DL', '공식 사이트 · 앱') }}</span>
           </RouterLink>
-
-          <div class="nav-lang-row">
-            <LanguageSwitcher compact />
-          </div>
 
           <div class="nav-foot-actions">
             <RouterLink to="/settings" class="side-item">
-              <UiIcon name="settings" />{{ tx('设置与账号', 'Settings & Account', '設定とアカウント', '설정 및 계정') }}
+              <UiIcon name="settings" /><span class="truncate">{{ tx('设置', 'Settings', '設定', '설정') }}</span>
             </RouterLink>
+            <LanguageSwitcher icon-only up />
             <button
               class="plain-icon"
               :title="
@@ -358,7 +355,7 @@ onUnmounted(() => {
             </button>
           </div>
           <div class="px-3 pb-2">
-            <LanguageSwitcher compact />
+            <LanguageSwitcher mode="pills" show-auto compact />
           </div>
           <nav class="mobile-drawer-nav">
             <RouterLink v-for="item in navigation" :key="item.path" :to="item.path" class="side-item">

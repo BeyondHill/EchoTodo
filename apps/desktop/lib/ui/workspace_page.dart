@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1403,15 +1402,23 @@ class _WorkspacePageState extends State<WorkspacePage>
                           children: [
                             Text(
                               dtr('回响', 'EchoTodo', 'EchoTodo', 'EchoTodo'),
-                              style: Journal.brand,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Journal.brand.copyWith(
+                                fontSize: appLangNotifier.value == AppLang.zh
+                                    ? 26
+                                    : 22,
+                              ),
                             ),
                             Text(
                               dtr(
                                 '凡有所行，皆有回响',
-                                'Every action leaves an echo.',
-                                '日々の歩みに、やさしい響きを。',
-                                '작은 실천마다 따뜻한 울림이',
+                                'Every act leaves an echo',
+                                '日々の歩みに、やさしい響きを',
+                                '작은 실천마다 따뜻한 울림',
                               ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                           ],
@@ -1571,6 +1578,8 @@ class _WorkspacePageState extends State<WorkspacePage>
                               Expanded(
                                 child: Text(
                                   dtr('回响动态', 'Echo Activity', 'アクティビティ', '울림 소식'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(fontSize: 13),
                                 ),
                               ),
@@ -1729,6 +1738,8 @@ class _WorkspacePageState extends State<WorkspacePage>
                   Expanded(
                     child: Text(
                       _titles[view]!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: ink,
                         fontSize: 14,

@@ -16,15 +16,15 @@ abstract final class Journal {
   static const corners = BorderRadius.all(Radius.circular(15));
   static const highlight = Color(0xffffdc86);
   static const brand = TextStyle(
-    fontFamily: 'KaiTi',
+    fontFamily: 'Georgia',
     fontFamilyFallback: [
+      'KaiTi',
       'STKaiti',
       'Songti SC',
       'SimSun',
       'Yu Mincho',
       'Hiragino Mincho ProN',
       'Malgun Gothic',
-      'Georgia',
       'Microsoft YaHei',
       'PingFang SC',
       'serif',

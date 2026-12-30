@@ -294,6 +294,8 @@ function jumpTo(id: string) {
   gap: 9px;
   text-decoration: none;
   color: var(--ink);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .reader-brand strong {
@@ -319,6 +321,7 @@ function jumpTo(id: string) {
   color: var(--muted);
   font-size: 13.5px;
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .reader-nav a:hover {
@@ -329,6 +332,8 @@ function jumpTo(id: string) {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 
 .theme-chip {
@@ -338,6 +343,7 @@ function jumpTo(id: string) {
   padding: 5px 12px;
   border-radius: 999px;
   font-size: 12.5px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -350,6 +356,7 @@ function jumpTo(id: string) {
   font-size: 13px;
   font-weight: 600;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .breadcrumb {

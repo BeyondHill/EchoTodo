@@ -647,11 +647,10 @@ function scrollToSection(id: string) {
 
 .landing-topbar-inner {
   width: min(1160px, calc(100% - 40px));
-  min-height: 64px;
-  padding: 6px 0;
+  height: 64px;
   margin-inline: auto;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -714,6 +713,8 @@ function scrollToSection(id: string) {
   gap: 10px;
   text-decoration: none;
   color: var(--ink);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .landing-brand-text {
@@ -736,7 +737,9 @@ function scrollToSection(id: string) {
 .landing-nav-links {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .landing-nav-links button,
@@ -744,11 +747,12 @@ function scrollToSection(id: string) {
   border: none;
   background: transparent;
   color: var(--muted);
-  padding: 6px 12px;
+  padding: 6px 10px;
   border-radius: 999px;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
   text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
@@ -762,16 +766,19 @@ function scrollToSection(id: string) {
 .landing-nav-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 
 .landing-theme-btn {
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--muted);
-  padding: 6px 12px;
+  padding: 5px 11px;
   border-radius: 999px;
   font-size: 12.5px;
+  white-space: nowrap;
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s;
 }
@@ -782,15 +789,19 @@ function scrollToSection(id: string) {
 }
 
 .landing-enter-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 7px 16px;
+  display: inline-block;
+  max-width: 220px;
+  padding: 7px 15px;
   border-radius: 999px;
   background: var(--accent);
   color: var(--on-accent);
   font-size: 13px;
   font-weight: 600;
+  line-height: 1.25;
   text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: opacity 0.15s, transform 0.15s;
 }
 
@@ -865,7 +876,7 @@ function scrollToSection(id: string) {
 
 .hero-title {
   margin: 18px 0 16px;
-  font: 700 clamp(34px, 4.2vw, 50px) / 1.22 var(--font-journal);
+  font: 700 clamp(34px, 4.2vw, 48px) / 1.22 var(--font-journal);
   letter-spacing: 0.02em;
   color: var(--ink);
 }
@@ -873,9 +884,33 @@ function scrollToSection(id: string) {
 .hero-title span {
   display: block;
   margin-top: 8px;
-  font-size: clamp(22px, 2.5vw, 30px);
+  font-size: clamp(21px, 2.35vw, 28px);
   font-weight: 600;
   color: color-mix(in srgb, var(--ink) 82%, var(--muted));
+}
+
+:lang(en) .hero-title {
+  font-size: clamp(26px, 2.95vw, 36px);
+  letter-spacing: -0.01em;
+}
+
+:lang(ja) .hero-title {
+  font-size: clamp(24px, 2.8vw, 34px);
+  letter-spacing: 0;
+}
+
+:lang(ko) .hero-title {
+  font-size: clamp(23px, 2.6vw, 31.5px);
+  letter-spacing: -0.01em;
+}
+
+:lang(en) .hero-title span,
+:lang(ja) .hero-title span {
+  font-size: clamp(17px, 1.8vw, 21.5px);
+}
+
+:lang(ko) .hero-title span {
+  font-size: clamp(16px, 1.68vw, 20px);
 }
 
 .hero-desc {
@@ -883,20 +918,21 @@ function scrollToSection(id: string) {
   font-size: 15.5px;
   line-height: 1.78;
   color: var(--muted);
-  max-width: 540px;
+  max-width: 556px;
 }
 
 .hero-cta-group {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
 .cta-btn {
+  min-width: 0;
   display: inline-flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 20px;
+  gap: 11px;
+  padding: 12px 15px;
   border-radius: 14px;
   text-decoration: none;
   text-align: left;
@@ -933,20 +969,27 @@ function scrollToSection(id: string) {
 }
 
 .cta-btn-copy {
+  min-width: 0;
   display: grid;
   gap: 2px;
 }
 
 .cta-btn-copy strong {
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 700;
   line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cta-btn-copy small {
   font-size: 11.5px;
   opacity: 0.86;
   line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .hero-sub-links {
@@ -1006,7 +1049,7 @@ function scrollToSection(id: string) {
 /* Interactive Hero Stage */
 .hero-stage {
   position: relative;
-  padding: 14px 18px 20px 0;
+  padding: 14px 18px 26px 0;
 }
 
 .mock-main-window {
@@ -1037,10 +1080,15 @@ function scrollToSection(id: string) {
 
 .mock-coast-top {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
+}
+
+.mock-coast-top > div {
+  min-width: 0;
+  white-space: nowrap;
 }
 
 .mock-coast-top strong {
@@ -1054,12 +1102,16 @@ function scrollToSection(id: string) {
 }
 
 .mock-echo-chip {
+  max-width: 66%;
   padding: 3px 10px;
   border-radius: 999px;
   background: rgba(15, 30, 48, 0.52);
   border: 1px solid rgba(255, 255, 255, 0.3);
   backdrop-filter: blur(6px);
   font-size: 11px !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .mock-body {
@@ -1220,8 +1272,8 @@ function scrollToSection(id: string) {
 .mock-floating-note {
   position: absolute;
   right: -4px;
-  bottom: -6px;
-  width: 232px;
+  bottom: -4px;
+  width: 242px;
   border-radius: 14px;
   overflow: hidden;
   background: color-mix(in srgb, var(--surface) 94%, transparent);
@@ -1266,6 +1318,9 @@ function scrollToSection(id: string) {
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .mock-note-input {
@@ -1276,6 +1331,9 @@ function scrollToSection(id: string) {
   background: var(--page);
   color: var(--muted);
   font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .mock-note-caption {
@@ -1283,6 +1341,9 @@ function scrollToSection(id: string) {
   font-size: 10.5px;
   color: var(--accent);
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Sections */
@@ -1792,7 +1853,13 @@ function scrollToSection(id: string) {
   color: var(--accent);
 }
 
-@media (max-width: 920px) {
+@media (min-width: 961px) {
+  .mock-task-list li:last-child {
+    padding-right: 232px;
+  }
+}
+
+@media (max-width: 960px) {
   .landing-nav-links {
     display: none;
   }
@@ -1812,6 +1879,16 @@ function scrollToSection(id: string) {
     bottom: auto;
     width: 100%;
     margin-top: 12px;
+  }
+}
+
+@media (max-width: 620px) {
+  .hero-cta-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .landing-brand-text span,
+  .landing-theme-btn {
+    display: none;
   }
 }
 </style>
