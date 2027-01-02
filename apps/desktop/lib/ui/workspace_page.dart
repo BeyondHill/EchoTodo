@@ -25,6 +25,7 @@ import 'teams_page.dart';
 import 'window_chrome.dart';
 import 'workspace_tools.dart';
 import 'review_page.dart';
+import '../state/app_updater.dart';
 import '../state/workspace_controller.dart';
 import 'task_editor.dart';
 import 'project_editor.dart';
@@ -39,12 +40,14 @@ import 'sketch_art.dart';
 
 class WorkspacePage extends StatefulWidget {
   final WorkspaceController controller;
+  final AppUpdateController? updater;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode>? onThemeChanged;
   final ValueChanged<AppLang?>? onLanguageChanged;
   const WorkspacePage({
     super.key,
     required this.controller,
+    this.updater,
     this.themeMode = ThemeMode.system,
     this.onThemeChanged,
     this.onLanguageChanged,
@@ -352,10 +355,27 @@ class _WorkspacePageState extends State<WorkspacePage>
       await showJournalDialog<void>(
         context: context,
         reduceMotion: _controller.state.settings.reduceMotion,
-        builder: (_) => AccountDialog(controller: _controller),
+        builder: (_) => AccountDialog(
+          controller: _controller,
+          updater: widget.updater,
+        ),
       );
     } finally {
       _dialogOpen = false;
+    }
+  }
+
+  Future<void> _triggerSidebarUpdate(AppUpdateController updater) async {
+    if (updater.status == UpdateStatus.downloading) return;
+    if (updater.status != UpdateStatus.readyToInstall) {
+      final saved = await updater.downloadUpdate();
+      if (saved == null || !mounted) return;
+    }
+    final canExit = await _controller.requestClose();
+    if (!canExit) return;
+    final launched = await updater.launchDownloadedUpdate();
+    if (launched) {
+      await NativeWindowBridge.exitApp();
     }
   }
 
@@ -1707,6 +1727,142 @@ class _WorkspacePageState extends State<WorkspacePage>
               ),
               const SizedBox(height: 6),
             ],
+            if (widget.updater != null)
+              ListenableBuilder(
+                listenable: widget.updater!,
+                builder: (context, _) {
+                  final u = widget.updater!;
+                  if (!u.shouldShowBanner || u.latest == null) {
+                    return const SizedBox.shrink();
+                  }
+                  final ver = u.latest!.version;
+                  if (compact) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: IconButton(
+                        key: const Key('sidebar-update-compact'),
+                        tooltip: dtr(
+                          '发现新版本 $ver',
+                          'New version $ver available',
+                          '新バージョン $ver が利用可能',
+                          '새 버전 $ver 업데이트 가능',
+                        ),
+                        onPressed: _openAccount,
+                        icon: Icon(
+                          Icons.system_update_alt_rounded,
+                          size: 18,
+                          color: colors.primary,
+                        ),
+                      ),
+                    );
+                  }
+                  final downloading = u.status == UpdateStatus.downloading;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Container(
+                      key: const Key('sidebar-update-card'),
+                      padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+                      decoration: BoxDecoration(
+                        color: colors.primaryContainer.withValues(alpha: .55),
+                        borderRadius: Journal.corners,
+                        border: Border.all(
+                          color: colors.primary.withValues(alpha: .28),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.auto_awesome_rounded,
+                                size: 14,
+                                color: colors.primary,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  downloading
+                                      ? dtr(
+                                          '更新下载中 ${(u.downloadProgress * 100).round()}%',
+                                          'Updating ${(u.downloadProgress * 100).round()}%',
+                                          '更新ダウンロード中 ${(u.downloadProgress * 100).round()}%',
+                                          '업데이트 다운로드 ${(u.downloadProgress * 100).round()}%',
+                                        )
+                                      : dtr(
+                                          '新版本 $ver',
+                                          'Update $ver',
+                                          '新バージョン $ver',
+                                          '새 버전 $ver',
+                                        ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: colors.onPrimaryContainer,
+                                  ),
+                                ),
+                              ),
+                              if (!downloading) ...[
+                                InkWell(
+                                  key: const Key('sidebar-apply-update'),
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: _busy
+                                      ? null
+                                      : () => _triggerSidebarUpdate(u),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    child: Text(
+                                      u.status == UpdateStatus.readyToInstall
+                                          ? dtr('重启更新', 'Restart', '再起動', '재시작')
+                                          : dtr('立即更新', 'Update', '更新', '업데이트'),
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: colors.primary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                InkWell(
+                                  key: const Key('sidebar-dismiss-update'),
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: u.dismissBanner,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(2),
+                                    child: Icon(
+                                      Icons.close_rounded,
+                                      size: 14,
+                                      color: context.muted,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          if (downloading) ...[
+                            const SizedBox(height: 6),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: u.downloadProgress > 0
+                                    ? u.downloadProgress
+                                    : null,
+                                minHeight: 4,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
             const JournalRule(),
             const SizedBox(height: 12),
             Tooltip(

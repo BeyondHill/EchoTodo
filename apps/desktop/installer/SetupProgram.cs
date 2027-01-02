@@ -16,8 +16,8 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("EchoTodo Windows Desktop Installer")]
 [assembly: AssemblyCompany("EchoTodo")]
 [assembly: AssemblyProduct("EchoTodo")]
-[assembly: AssemblyVersion("0.3.0.0")]
-[assembly: AssemblyFileVersion("0.3.0.0")]
+[assembly: AssemblyVersion("0.3.1.0")]
+[assembly: AssemblyFileVersion("0.3.1.0")]
 
 namespace EchoTodoSetup
 {
@@ -231,7 +231,19 @@ namespace EchoTodoSetup
                         {
                             Directory.CreateDirectory(parent);
                         }
-                        entry.ExtractToFile(destPath, true);
+                        for (int attempt = 0; attempt < 15; attempt++)
+                        {
+                            try
+                            {
+                                entry.ExtractToFile(destPath, true);
+                                break;
+                            }
+                            catch (IOException)
+                            {
+                                if (attempt == 14) throw;
+                                System.Threading.Thread.Sleep(200);
+                            }
+                        }
                         totalBytes += entry.Length;
 
                         if (onProgress != null)
@@ -392,7 +404,7 @@ namespace EchoTodoSetup
         private readonly Button _cancelBtn;
         private bool _installing;
 
-        public SetupForm(SetupCopy copy, string version)
+        public SetupForm(SetupCopy copy, string version, string initialDir, bool autoUpgrade)
         {
             _copy = copy;
             _version = version;
@@ -463,7 +475,7 @@ namespace EchoTodoSetup
 
             _dirBox = new TextBox
             {
-                Text = InstallerOps.DefaultInstallDir(),
+                Text = string.IsNullOrWhiteSpace(initialDir) ? InstallerOps.DefaultInstallDir() : initialDir,
                 Location = new Point(24, 122),
                 Size = new Size(376, 27)
             };
@@ -542,6 +554,10 @@ namespace EchoTodoSetup
             Controls.Add(_cancelBtn);
 
             AcceptButton = _installBtn;
+            if (autoUpgrade)
+            {
+                Shown += (s, e) => OnInstall(this, EventArgs.Empty);
+            }
         }
 
         private void OnBrowse(object sender, EventArgs e)
@@ -640,6 +656,7 @@ namespace EchoTodoSetup
             bool isUninstall = false;
             bool isSilent = false;
             bool isSmokeTest = false;
+            bool isAutoUpgrade = false;
             string customDir = null;
 
             foreach (string raw in args)
@@ -648,6 +665,10 @@ namespace EchoTodoSetup
                 if (a.Equals("--uninstall", StringComparison.OrdinalIgnoreCase) || a.Equals("/uninstall", StringComparison.OrdinalIgnoreCase))
                 {
                     isUninstall = true;
+                }
+                else if (a.Equals("--auto-upgrade", StringComparison.OrdinalIgnoreCase))
+                {
+                    isAutoUpgrade = true;
                 }
                 else if (a.Equals("--smoke-test", StringComparison.OrdinalIgnoreCase))
                 {
@@ -677,7 +698,7 @@ namespace EchoTodoSetup
                 return 0;
             }
 
-            Application.Run(new SetupForm(copy, version));
+            Application.Run(new SetupForm(copy, version, customDir, isAutoUpgrade));
             return 0;
         }
     }

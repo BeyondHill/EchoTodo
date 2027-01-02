@@ -1,6 +1,6 @@
 ; EchoTodo / 回响 Windows Installer Script (Inno Setup 6)
 #ifndef MyAppVersion
-  #define MyAppVersion "0.3.0"
+  #define MyAppVersion "0.3.1"
 #endif
 #ifndef StageDir
   #define StageDir "..\dist\EchoTodo-Windows-x64"

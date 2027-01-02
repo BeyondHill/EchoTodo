@@ -3,6 +3,7 @@ import 'dart:ui' show AppExitResponse, PlatformDispatcher;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'i18n/app_locale.dart';
+import 'state/app_updater.dart';
 import 'state/workspace_controller.dart';
 import 'storage/theme_preference.dart';
 import 'storage/workspace_repository.dart';
@@ -22,6 +23,7 @@ class EchoTodoApp extends StatefulWidget {
 
 class _EchoTodoAppState extends State<EchoTodoApp> {
   WorkspaceController? _controller;
+  AppUpdateController? _updater;
   String? _startupError;
   late final ThemePreference _appearance;
   LocalePreference? _localePref;
@@ -49,6 +51,9 @@ class _EchoTodoAppState extends State<EchoTodoApp> {
     try {
       final repository = await WorkspaceRepository.desktop();
       final controller = WorkspaceController(repository);
+      final updater = AppUpdateController(
+        downloadDirectory: repository.directory,
+      );
       _appearance = ThemePreference(repository.directory);
       final localePref = LocalePreference(repository.directory);
       _localePref = localePref;
@@ -60,11 +65,16 @@ class _EchoTodoAppState extends State<EchoTodoApp> {
       appLangIsAutoNotifier.value = loadedLocale.isAuto;
       appLangNotifier.value = loadedLocale.lang;
       if (!mounted) {
+        updater.dispose();
         controller.dispose();
         await controller.close();
         return;
       }
-      setState(() => _controller = controller);
+      setState(() {
+        _controller = controller;
+        _updater = updater;
+      });
+      unawaited(updater.checkForUpdates(silent: true));
     } catch (_) {
       if (mounted) {
         setState(
@@ -82,6 +92,7 @@ class _EchoTodoAppState extends State<EchoTodoApp> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    _updater?.dispose();
     final controller = _controller;
     controller?.dispose();
     if (controller != null) unawaited(controller.close());
@@ -120,6 +131,7 @@ class _EchoTodoAppState extends State<EchoTodoApp> {
       home: _controller != null
           ? WorkspacePage(
               controller: _controller!,
+              updater: _updater,
               themeMode: _themeMode,
               onThemeChanged: (mode) {
                 setState(() => _themeMode = mode);

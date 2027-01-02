@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../domain/backup_transfer.dart';
 import '../domain/cloud_sync.dart';
 import '../i18n/app_locale.dart';
+import '../state/app_updater.dart';
 import '../state/workspace_controller.dart';
 import 'journal_theme.dart';
 import 'journal_widgets.dart';
@@ -12,7 +13,8 @@ import 'window_chrome.dart';
 
 class AccountDialog extends StatefulWidget {
   final WorkspaceController controller;
-  const AccountDialog({super.key, required this.controller});
+  final AppUpdateController? updater;
+  const AccountDialog({super.key, required this.controller, this.updater});
 
   @override
   State<AccountDialog> createState() => _AccountDialogState();
@@ -310,7 +312,11 @@ class _AccountDialogState extends State<AccountDialog> {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: Listenable.merge([_c, appLangNotifier]),
+    animation: Listenable.merge([
+      _c,
+      appLangNotifier,
+      if (widget.updater != null) widget.updater!,
+    ]),
     builder: (context, _) {
       final colors = context.palette;
       final busy = _c.authBusy || _c.loading || _c.saving;
@@ -391,6 +397,12 @@ class _AccountDialogState extends State<AccountDialog> {
                 const JournalRule(),
                 const SizedBox(height: 12),
                 _backupSection(context, busy),
+                if (widget.updater != null) ...[
+                  const SizedBox(height: 14),
+                  const JournalRule(),
+                  const SizedBox(height: 12),
+                  _updateSection(context, busy, widget.updater!),
+                ],
                 if (NativeWindowBridge.isWindows) ...[
                   const SizedBox(height: 12),
                   const JournalRule(),
@@ -978,6 +990,217 @@ class _AccountDialogState extends State<AccountDialog> {
             ),
           ),
         ],
+      ],
+    );
+  }
+
+  Future<void> _applyUpdate(AppUpdateController updater) async {
+    if (updater.status == UpdateStatus.downloading) return;
+    if (updater.status != UpdateStatus.readyToInstall) {
+      final file = await updater.downloadUpdate();
+      if (file == null || !mounted) return;
+    }
+    final canExit = await _c.requestClose();
+    if (!canExit) return;
+    final launched = await updater.launchDownloadedUpdate();
+    if (launched) {
+      if (mounted) Navigator.of(context).pop();
+      await NativeWindowBridge.exitApp();
+    }
+  }
+
+  Widget _updateSection(
+    BuildContext context,
+    bool busy,
+    AppUpdateController updater,
+  ) {
+    final colors = context.palette;
+    final latest = updater.latest;
+    final sizeSuffix = (latest != null && latest.setupSize.isNotEmpty)
+        ? ' · ${latest.setupSize}'
+        : '';
+    return Column(
+      key: const Key('account-update-section'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                dtr(
+                  '版本与更新',
+                  'Version & Updates',
+                  'バージョンと更新',
+                  '버전 및 업데이트',
+                ),
+                style: Journal.heading(16),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(99),
+                border: Border.all(color: colors.outlineVariant),
+              ),
+              child: Text(
+                'v${updater.currentVersion}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (updater.status == UpdateStatus.checking)
+          Row(
+            children: [
+              const SizedBox(
+                width: 15,
+                height: 15,
+                child: ExcludeSemantics(
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                dtr(
+                  '正在检查新版本…',
+                  'Checking for updates…',
+                  '新しいバージョンを確認中…',
+                  '새 버전을 확인하는 중…',
+                ),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          )
+        else if (updater.status == UpdateStatus.downloading) ...[
+          Text(
+            dtr(
+              '正在下载新版本 ${latest?.version ?? ''}… ${(updater.downloadProgress * 100).round()}%',
+              'Downloading ${latest?.version ?? ''}… ${(updater.downloadProgress * 100).round()}%',
+              '新しいバージョン ${latest?.version ?? ''} をダウンロード中… ${(updater.downloadProgress * 100).round()}%',
+              '새 버전 ${latest?.version ?? ''} 다운로드 중… ${(updater.downloadProgress * 100).round()}%',
+            ),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: updater.downloadProgress > 0
+                  ? updater.downloadProgress
+                  : null,
+              minHeight: 6,
+            ),
+          ),
+        ] else if (updater.hasUpdate && latest != null)
+          Container(
+            key: const Key('update-available-card'),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: colors.primaryContainer.withValues(alpha: .48),
+              borderRadius: Journal.corners,
+              border: Border.all(
+                color: colors.primary.withValues(alpha: .35),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.system_update_alt_rounded,
+                  size: 19,
+                  color: colors.primary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        dtr(
+                          '发现新版本 ${latest.version}$sizeSuffix',
+                          'New version ${latest.version} available$sizeSuffix',
+                          '新しいバージョン ${latest.version} が利用可能$sizeSuffix',
+                          '새 버전 ${latest.version} 업데이트 가능$sizeSuffix',
+                        ),
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        updater.status == UpdateStatus.readyToInstall
+                            ? dtr(
+                                '安装包已就绪，点击即可覆盖升级并自动保留本地数据',
+                                'Installer ready — click to upgrade while keeping all local data',
+                                'ダウンロード完了。ローカルデータを保持したまま更新します',
+                                '설치 파일 준비 완료 — 로컬 데이터를 유지한 채 업데이트합니다',
+                              )
+                            : dtr(
+                                '自动下载安装包并覆盖升级，本地记录与设置完整保留',
+                                'Downloads installer and upgrades seamlessly without losing local data',
+                                '自動でダウンロードして上書き更新します（データは保持されます）',
+                                '설치 파일을 받아 덮어쓰며 로컬 기록과 설정은 그대로 유지됩니다',
+                              ),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                FilledButton(
+                  key: const Key('apply-update-btn'),
+                  onPressed: busy ? null : () => _applyUpdate(updater),
+                  child: Text(
+                    updater.status == UpdateStatus.readyToInstall
+                        ? dtr('安装并重启', 'Install & Restart', '更新して再起動', '설치 및 재시작')
+                        : dtr('立即更新', 'Update Now', '今すぐ更新', '지금 업데이트'),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  updater.status == UpdateStatus.upToDate
+                      ? dtr(
+                          '当前已是最新版本（v${updater.currentVersion}）',
+                          'EchoTodo is up to date (v${updater.currentVersion})',
+                          '最新バージョン（v${updater.currentVersion}）をお使いです',
+                          '현재 최신 버전입니다 (v${updater.currentVersion})',
+                        )
+                      : updater.status == UpdateStatus.error
+                      ? dtr(
+                          '暂时无法连接更新节点，请稍后重试',
+                          'Could not reach update server; please try again later',
+                          '更新サーバーに接続できませんでした。後ほど再試行してください',
+                          '업데이트 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요',
+                        )
+                      : dtr(
+                          '启动时自动静默检查新版本，不打扰日常使用',
+                          'Silently checks for updates on startup without interrupting your flow',
+                          '起動時にバックグラウンドで更新を確認します',
+                          '시작 시 방해 없이 백그라운드에서 새 버전을 확인합니다',
+                        ),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+              const SizedBox(width: 10),
+              OutlinedButton.icon(
+                key: const Key('check-updates-btn'),
+                onPressed: busy
+                    ? null
+                    : () => updater.checkForUpdates(silent: false),
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: Text(
+                  dtr('检查更新', 'Check for Updates', '更新を確認', '업데이트 확인'),
+                ),
+              ),
+            ],
+          ),
       ],
     );
   }

@@ -74,7 +74,7 @@ const demoHabitChecked = ref(false);
 const demoDoneCount = computed(() => demoChecks.filter(Boolean).length);
 
 const manifest = ref<DownloadManifest>({
-  version: 'v0.3.0',
+  version: 'v0.3.1',
   setupUrl: '/downloads/EchoTodo-Setup-latest.exe',
   setupSize: '',
   portableUrl: '/downloads/EchoTodo-Windows-x64-latest.zip',
