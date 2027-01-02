@@ -3,11 +3,72 @@ import 'package:flutter/services.dart';
 import '../domain/models.dart';
 import '../domain/projects.dart';
 import '../domain/workspace_rules.dart';
+import '../i18n/app_locale.dart';
 import '../state/workspace_controller.dart';
 import 'journal_theme.dart';
 import 'journal_widgets.dart';
 import 'note_dialog.dart';
 import 'sketch_art.dart';
+
+String _projectTemplateName(ProjectTemplate tpl) => switch (tpl.id) {
+  'blank' => dtr('空白项目', 'Blank Project', '空白のプロジェクト', '빈 프로젝트'),
+  'product-launch' => dtr(
+    '产品开发上线',
+    'Product Launch',
+    'プロダクト開発・公開',
+    '제품 개발 및 출시',
+  ),
+  'study-sprint' => dtr(
+    '学习备考冲刺',
+    'Study & Exam Sprint',
+    '学習・試験スプリント',
+    '학습 및 시험 스프린트',
+  ),
+  'trip-event' => dtr(
+    '旅行活动筹备',
+    'Trip & Event Prep',
+    '旅行・イベント準備',
+    '여행 및 행사 준비',
+  ),
+  _ => tpl.name,
+};
+
+String _projectTemplateSummary(ProjectTemplate tpl) => switch (tpl.id) {
+  'blank' => dtr(
+    '轻装出发，自由添加阶段与步骤',
+    'Start fresh and add stages freely',
+    '自由にフェーズとステップを追加',
+    '가볍게 시작해 단계와 할 일을 자유롭게 추가',
+  ),
+  'product-launch' => dtr(
+    '需求、实现、测试与上线回响',
+    'Specs, implementation, QA, and launch',
+    '要件定義、実装、テスト、リリース',
+    '기획, 구현, 테스트 및 출시 회고',
+  ),
+  'study-sprint' => dtr(
+    '夯实基础、专项演练、复盘查漏',
+    'Foundations, targeted practice, and review',
+    '基礎固め、重点演習、復習',
+    '기초 다지기, 집중 연습, 오답 복습',
+  ),
+  'trip-event' => dtr(
+    '路线预算、预订确认、行前准备',
+    'Itinerary, bookings, and packing checklist',
+    'ルート・予算、予約確認、出発準備',
+    '일정·예산, 예약 확인, 출발 전 체크',
+  ),
+  _ => tpl.summary,
+};
+
+String _projectColorLabel(String id, String fallback) => switch (id) {
+  'ocean' => dtr('海蓝', 'Ocean', 'オーシャン', '오션 블루'),
+  'amber' => dtr('琥珀', 'Amber', 'アンバー', '앰버'),
+  'terracotta' => dtr('赤陶', 'Terracotta', 'テラコッタ', '테라코타'),
+  'sage' => dtr('青苔', 'Sage', 'セージ', '세이지 그린'),
+  'lavender' => dtr('薰衣草', 'Lavender', 'ラベンダー', '라벤더'),
+  _ => fallback,
+};
 
 class ProjectEditor extends StatefulWidget {
   final WorkspaceController controller;
@@ -128,11 +189,25 @@ class _ProjectEditorState extends State<ProjectEditor> {
     setState(() => _error = null);
     if (widget.project == null && _mode == 'team') {
       if (!widget.controller.isLoggedIn) {
-        setState(() => _error = '创建多人协作项目需要先登录云端账号');
+        setState(
+          () => _error = dtr(
+            '创建多人协作项目需要先登录云端账号',
+            'Please sign in to your cloud account to create a collaborative project',
+            '共同プロジェクトの作成にはクラウドアカウントへのログインが必要です',
+            '협업 프로젝트를 만들려면 먼저 클라우드 계정에 로그인해 주세요',
+          ),
+        );
         return;
       }
       if (_title.text.trim().isEmpty) {
-        setState(() => _error = '请填写项目名称');
+        setState(
+          () => _error = dtr(
+            '请填写项目名称',
+            'Please enter a project name',
+            'プロジェクト名を入力してください',
+            '프로젝트 이름을 입력해 주세요',
+          ),
+        );
         return;
       }
       final created = await widget.controller.teams.launchCollaborativeProject(
@@ -152,7 +227,14 @@ class _ProjectEditorState extends State<ProjectEditor> {
         setState(() => _teamResult = created);
       } else {
         setState(
-          () => _error = widget.controller.teams.error ?? '创建协作项目失败',
+          () => _error =
+              widget.controller.teams.error ??
+              dtr(
+                '创建协作项目失败',
+                'Failed to create collaborative project',
+                '共同プロジェクトの作成に失敗しました',
+                '협업 프로젝트 생성에 실패했습니다',
+              ),
         );
       }
       return;
@@ -189,7 +271,11 @@ class _ProjectEditorState extends State<ProjectEditor> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([widget.controller, widget.controller.teams]),
+    listenable: Listenable.merge([
+      widget.controller,
+      widget.controller.teams,
+      appLangNotifier,
+    ]),
     builder: (context, _) {
       final busy =
           widget.controller.saving ||
@@ -200,7 +286,15 @@ class _ProjectEditorState extends State<ProjectEditor> {
       if (_teamResult != null) {
         final res = _teamResult!;
         return AlertDialog(
-          title: Text('✨ 多人协作项目已创建', style: Journal.heading(22)),
+          title: Text(
+            dtr(
+              '✨ 多人协作项目已创建',
+              '✨ Collaborative Project Created',
+              '✨ 共同プロジェクトを作成しました',
+              '✨ 협업 프로젝트가 생성되었습니다',
+            ),
+            style: Journal.heading(22),
+          ),
           content: SizedBox(
             width: 460,
             child: Column(
@@ -208,7 +302,12 @@ class _ProjectEditorState extends State<ProjectEditor> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  '已在协作组「${res.teamName}」中创建项目。把下方 6 位邀请码发给朋友，他们在「小队 → 输入邀请码加入」即可一起认领任务与推进看板！',
+                  dtr(
+                    '已在协作组「${res.teamName}」中创建项目。把下方 6 位邀请码发给朋友，他们在「小队 → 输入邀请码加入」即可一起认领任务与推进看板！',
+                    'Created in squad “${res.teamName}”. Share the 6-digit invite code below so friends can join via “Squads → Join with Invite Code” and collaborate on the board!',
+                    '小隊「${res.teamName}」にプロジェクトを作成しました。下の6桁の招待コードを共有すると、「小隊チーム → 招待コードで参加」から一緒にタスクを進められます！',
+                    '소대 「${res.teamName}」에 프로젝트를 만들었습니다. 아래 6자리 초대 코드를 친구에게 보내면 「소대(팀) → 초대 코드로 참여」에서 함께 칸반을 진행할 수 있어요!',
+                  ),
                   style: TextStyle(fontSize: 13.5, color: context.muted),
                 ),
                 const SizedBox(height: 16),
@@ -222,7 +321,12 @@ class _ProjectEditorState extends State<ProjectEditor> {
                   child: Column(
                     children: [
                       Text(
-                        '6 位协作邀请码',
+                        dtr(
+                          '6 位协作邀请码',
+                          '6-Digit Invite Code',
+                          '6桁の招待コード',
+                          '6자리 협업 초대 코드',
+                        ),
                         style: TextStyle(fontSize: 12, color: context.muted),
                       ),
                       const SizedBox(height: 6),
@@ -248,7 +352,16 @@ class _ProjectEditorState extends State<ProjectEditor> {
                           _copied ? Icons.check_rounded : Icons.copy_rounded,
                           size: 16,
                         ),
-                        label: Text(_copied ? '已复制 ✓' : '复制邀请码'),
+                        label: Text(
+                          _copied
+                              ? dtr('已复制 ✓', 'Copied ✓', 'コピー済み ✓', '복사됨 ✓')
+                              : dtr(
+                                  '复制邀请码',
+                                  'Copy Code',
+                                  '招待コードをコピー',
+                                  '초대 코드 복사',
+                                ),
+                        ),
                       ),
                     ],
                   ),
@@ -259,7 +372,7 @@ class _ProjectEditorState extends State<ProjectEditor> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('完成'),
+              child: Text(dtr('完成', 'Done', '完了', '완료')),
             ),
             if (widget.onOpenTeamProject != null)
               FilledButton(
@@ -267,16 +380,39 @@ class _ProjectEditorState extends State<ProjectEditor> {
                   Navigator.of(context).pop();
                   widget.onOpenTeamProject!(res.teamId, res.projectId);
                 },
-                child: const Text('进入协作看板 →'),
+                child: Text(
+                  dtr(
+                    '进入协作看板 →',
+                    'Open Squad Board →',
+                    '共同ボードを開く →',
+                    '협업 보드로 이동 →',
+                  ),
+                ),
               ),
           ],
         );
       }
 
       final teamOptions = <JournalOption<String>>[
-        const JournalOption('__new__', '＋ 自动新建同名协作组并生成邀请码（推荐）'),
+        JournalOption(
+          '__new__',
+          dtr(
+            '＋ 自动新建同名协作组并生成邀请码（推荐）',
+            '＋ Auto-create a matching squad & invite code (Recommended)',
+            '＋ 同名の小隊を自動作成して招待コードを発行（推奨）',
+            '＋ 같은 이름의 소대를 자동 생성하고 초대 코드 발급 (추천)',
+          ),
+        ),
         for (final t in widget.controller.teams.teams)
-          JournalOption(t.id, '放入已有小队：${t.name}（${t.memberCount}人）'),
+          JournalOption(
+            t.id,
+            dtr(
+              '放入已有小队：${t.name}（${t.memberCount}人）',
+              'Add to existing squad: ${t.name} (${t.memberCount} members)',
+              '既存の小隊に追加：${t.name}（${t.memberCount}人）',
+              '기존 소대에 추가: ${t.name} (${t.memberCount}명)',
+            ),
+          ),
       ];
 
       final hasChanges = _hasChanges;
@@ -298,11 +434,18 @@ class _ProjectEditorState extends State<ProjectEditor> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '项目便签',
+                      dtr('项目便签', 'Project Note', 'プロジェクトメモ', '프로젝트 메모'),
                       style: TextStyle(fontSize: 10, color: context.muted),
                     ),
                     Text(
-                      widget.project == null ? '新建项目' : '项目设置',
+                      widget.project == null
+                          ? dtr('新建项目', 'New Project', '新規プロジェクト', '새 프로젝트')
+                          : dtr(
+                              '项目设置',
+                              'Project Settings',
+                              'プロジェクト設定',
+                              '프로젝트 설정',
+                            ),
                       style: Journal.heading(27),
                     ),
                   ],
@@ -320,7 +463,12 @@ class _ProjectEditorState extends State<ProjectEditor> {
                 children: [
                   if (widget.project == null) ...[
                     Text(
-                      '协作方式',
+                      dtr(
+                        '协作方式',
+                        'Collaboration Mode',
+                        'コラボレーション方式',
+                        '협업 방식',
+                      ),
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -334,14 +482,28 @@ class _ProjectEditorState extends State<ProjectEditor> {
                       children: [
                         ChoiceChip(
                           selected: _mode == 'personal',
-                          label: const Text('个人项目'),
+                          label: Text(
+                            dtr(
+                              '个人项目',
+                              'Personal Project',
+                              '個人プロジェクト',
+                              '개인 프로젝트',
+                            ),
+                          ),
                           onSelected: busy
                               ? null
                               : (_) => setState(() => _mode = 'personal'),
                         ),
                         ChoiceChip(
                           selected: _mode == 'team',
-                          label: const Text('👥 多人协作（可拉别人加入）'),
+                          label: Text(
+                            dtr(
+                              '👥 多人协作（可拉别人加入）',
+                              '👥 Squad Project (Invite others)',
+                              '👥 共同プロジェクト（メンバー招待可）',
+                              '👥 다인 협업 (멤버 초대 가능)',
+                            ),
+                          ),
                           onSelected: busy
                               ? null
                               : (_) => setState(() => _mode = 'team'),
@@ -356,14 +518,24 @@ class _ProjectEditorState extends State<ProjectEditor> {
                         padding: const EdgeInsets.only(top: 12),
                         child: !widget.controller.isLoggedIn
                             ? Text(
-                                '创建多人协作项目需要先登录云端账号（左下角账号入口）。',
+                                dtr(
+                                  '创建多人协作项目需要先登录云端账号（左下角账号入口）。',
+                                  'Sign in to your cloud account (bottom-left) to create a collaborative project.',
+                                  '共同プロジェクトを作成するにはクラウドアカウント（左下）にログインしてください。',
+                                  '협업 프로젝트를 만들려면 클라우드 계정(왼쪽 하단)에 로그인해 주세요.',
+                                ),
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   color: colors.error,
                                 ),
                               )
                             : JournalSelect<String>(
-                                label: '协作组归属',
+                                label: dtr(
+                                  '协作组归属',
+                                  'Target Squad',
+                                  '所属する小隊',
+                                  '소속 소대',
+                                ),
                                 value: teamOptions.any(
                                       (o) => o.value == _targetTeamId,
                                     )
@@ -378,7 +550,7 @@ class _ProjectEditorState extends State<ProjectEditor> {
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      '手帐模板',
+                      dtr('手帐模板', 'Starter Template', 'テンプレート', '템플릿'),
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -393,8 +565,8 @@ class _ProjectEditorState extends State<ProjectEditor> {
                         for (final tpl in projectTemplates)
                           ChoiceChip(
                             selected: _templateId == tpl.id,
-                            label: Text(tpl.name),
-                            tooltip: tpl.summary,
+                            label: Text(_projectTemplateName(tpl)),
+                            tooltip: _projectTemplateSummary(tpl),
                             onSelected: busy
                                 ? null
                                 : (_) => setState(() {
@@ -411,8 +583,13 @@ class _ProjectEditorState extends State<ProjectEditor> {
                     autofocus: true,
                     enabled: !busy,
                     maxLength: 100,
-                    decoration: const InputDecoration(
-                      labelText: '项目名称',
+                    decoration: InputDecoration(
+                      labelText: dtr(
+                        '项目名称',
+                        'Project Name',
+                        'プロジェクト名',
+                        '프로젝트 이름',
+                      ),
                       counterText: '',
                     ),
                   ),
@@ -422,11 +599,13 @@ class _ProjectEditorState extends State<ProjectEditor> {
                     enabled: !busy,
                     minLines: 2,
                     maxLines: 4,
-                    decoration: const InputDecoration(labelText: '说明'),
+                    decoration: InputDecoration(
+                      labelText: dtr('说明', 'Description', '説明', '설명'),
+                    ),
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    '主题色标',
+                    dtr('主题色标', 'Theme Color', 'テーマカラー', '테마 색상'),
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -445,7 +624,7 @@ class _ProjectEditorState extends State<ProjectEditor> {
                             radius: 6,
                             backgroundColor: Color(opt.hex),
                           ),
-                          label: Text(opt.label),
+                          label: Text(_projectColorLabel(opt.id, opt.label)),
                           onSelected: busy
                               ? null
                               : (_) => setState(() => _color = opt.id),
@@ -459,12 +638,26 @@ class _ProjectEditorState extends State<ProjectEditor> {
                         child: OutlinedButton.icon(
                           onPressed: busy ? null : () => _pickDate(true),
                           icon: const Icon(Icons.event_outlined, size: 16),
-                          label: Text(_startOn == null ? '开始日期' : '开始 $_startOn'),
+                          label: Text(
+                            _startOn == null
+                                ? dtr('开始日期', 'Start Date', '開始日', '시작일')
+                                : dtr(
+                                    '开始 $_startOn',
+                                    'Start $_startOn',
+                                    '開始 $_startOn',
+                                    '시작 $_startOn',
+                                  ),
+                          ),
                         ),
                       ),
                       if (_startOn != null)
                         IconButton(
-                          tooltip: '清空开始日期',
+                          tooltip: dtr(
+                            '清空开始日期',
+                            'Clear start date',
+                            '開始日をクリア',
+                            '시작일 지우기',
+                          ),
                           onPressed: busy
                               ? null
                               : () => setState(() => _startOn = null),
@@ -475,12 +668,26 @@ class _ProjectEditorState extends State<ProjectEditor> {
                         child: OutlinedButton.icon(
                           onPressed: busy ? null : () => _pickDate(false),
                           icon: const Icon(Icons.flag_outlined, size: 16),
-                          label: Text(_dueOn == null ? '目标截止' : '截止 $_dueOn'),
+                          label: Text(
+                            _dueOn == null
+                                ? dtr('目标截止', 'Target Due', '目標期限', '목표 마감일')
+                                : dtr(
+                                    '截止 $_dueOn',
+                                    'Due $_dueOn',
+                                    '期限 $_dueOn',
+                                    '마감 $_dueOn',
+                                  ),
+                          ),
                         ),
                       ),
                       if (_dueOn != null)
                         IconButton(
-                          tooltip: '清空截止日期',
+                          tooltip: dtr(
+                            '清空截止日期',
+                            'Clear due date',
+                            '期限日をクリア',
+                            '마감일 지우기',
+                          ),
                           onPressed: busy
                               ? null
                               : () => setState(() => _dueOn = null),
@@ -491,13 +698,25 @@ class _ProjectEditorState extends State<ProjectEditor> {
                   if (widget.project != null || _mode == 'personal') ...[
                     const SizedBox(height: 16),
                     JournalSelect<String>(
-                      label: '项目状态',
+                      label: dtr('项目状态', 'Project Status', 'ステータス', '프로젝트 상태'),
                       value: _status,
-                      options: const [
-                        JournalOption('active', '进行中'),
-                        JournalOption('paused', '暂歇'),
-                        JournalOption('completed', '已完成'),
-                        JournalOption('archived', '已归档'),
+                      options: [
+                        JournalOption(
+                          'active',
+                          dtr('进行中', 'Active', '進行中', '진행 중'),
+                        ),
+                        JournalOption(
+                          'paused',
+                          dtr('暂歇', 'Paused', '一時休止', '일시중지'),
+                        ),
+                        JournalOption(
+                          'completed',
+                          dtr('已完成', 'Completed', '完了', '완료'),
+                        ),
+                        JournalOption(
+                          'archived',
+                          dtr('已归档', 'Archived', 'アーカイブ', '보관됨'),
+                        ),
                       ],
                       onChanged: busy ? null : (v) => setState(() => _status = v),
                     ),
@@ -508,15 +727,30 @@ class _ProjectEditorState extends State<ProjectEditor> {
                     enabled: !busy,
                     minLines: 2,
                     maxLines: 5,
-                    decoration: const InputDecoration(
-                      labelText: '项目备忘 / 结项复盘（可选）',
+                    decoration: InputDecoration(
+                      labelText: dtr(
+                        '项目备忘 / 结项复盘（可选）',
+                        'Project Notes / Retrospective (Optional)',
+                        'プロジェクトメモ・振り返り（任意）',
+                        '프로젝트 메모 / 회고 (선택)',
+                      ),
                     ),
                   ),
                   const SizedBox(height: 10),
                   Text(
                     widget.project == null && _mode == 'team'
-                        ? '创建后会生成 6 位邀请码，朋友加入即可共同认领任务与看板协作。'
-                        : '归档会保留任务，可在项目管理中恢复。结束前请先处理未完成事项。',
+                        ? dtr(
+                            '创建后会生成 6 位邀请码，朋友加入即可共同认领任务与看板协作。',
+                            'Generates a 6-digit invite code after creation so friends can claim tasks and collaborate.',
+                            '作成後に6桁の招待コードが発行され、メンバーと一緒にタスクやカンバンを進められます。',
+                            '생성 후 6자리 초대 코드가 발급되며, 친구가 참여해 함께 할 일과 칸반을 진행할 수 있습니다.',
+                          )
+                        : dtr(
+                            '归档会保留任务，可在项目管理中恢复。结束前请先处理未完成事项。',
+                            'Archiving keeps all tasks and can be restored anytime from Projects. Please handle open tasks first.',
+                            'アーカイブしてもタスクは保持され、プロジェクト管理から復元できます。完了前に未完了タスクをご確認ください。',
+                            '보관해도 할 일은 유지되며 프로젝트 관리에서 복원할 수 있습니다. 종료 전 미완료 항목을 먼저 정리해 주세요.',
+                          ),
                     style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
                   ),
                   if (_error != null)
@@ -536,7 +770,7 @@ class _ProjectEditorState extends State<ProjectEditor> {
           actions: [
             TextButton(
               onPressed: busy ? null : () => Navigator.of(context).pop(),
-              child: const Text('取消'),
+              child: Text(dtr('取消', 'Cancel', 'キャンセル', '취소')),
             ),
             FilledButton(
               onPressed: busy ||
@@ -547,10 +781,15 @@ class _ProjectEditorState extends State<ProjectEditor> {
                   : _save,
               child: Text(
                 busy
-                    ? '正在保存…'
+                    ? dtr('正在保存…', 'Saving…', '保存中…', '저장 중…')
                     : (widget.project == null && _mode == 'team'
-                          ? '创建并生成邀请码'
-                          : '保存'),
+                          ? dtr(
+                              '创建并生成邀请码',
+                              'Create & Generate Code',
+                              '作成して招待コードを発行',
+                              '생성 및 초대 코드 발급',
+                            )
+                          : dtr('保存', 'Save', '保存', '저장')),
               ),
             ),
           ],

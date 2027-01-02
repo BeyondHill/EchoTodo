@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { HABIT_COLORS, HABIT_COLOR_HEX, HABIT_COLOR_LABELS } from '../domain/habits.ts';
+import { HABIT_COLORS, HABIT_COLOR_HEX } from '../domain/habits.ts';
 import type { HabitColor } from '../domain/model.ts';
 import type { TeamReward } from '../domain/teams.ts';
 import { memberDisplayName } from '../domain/teams.ts';
@@ -17,7 +17,7 @@ import { useWorkspaceI18n } from '../i18n/workspace.ts';
 const route = useRoute();
 const account = useAccount();
 const teams = useTeams();
-const { tx } = useWorkspaceI18n();
+const { tx, habitColorLabelsMap } = useWorkspaceI18n();
 const nowTick = ref(Date.now());
 let dayClock: ReturnType<typeof setInterval> | undefined;
 const today = computed(() => localDate(new Date(nowTick.value)));
@@ -178,8 +178,8 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
   const team = teams.activeTeam?.team;
   if (!team) return;
   const promptText = isDelete
-    ? `确认解散小队「${team.name}」？小队数据将不再展示。`
-    : `确认退出小队「${team.name}」？`;
+    ? tx(`确认解散小队「${team.name}」？小队数据将不再展示。`, `Disband squad “${team.name}”? Squad data will no longer be shown.`, `小隊「${team.name}」を解散しますか？データは表示されなくなります。`, `소대 「${team.name}」을(를) 해산할까요? 소대 데이터가 더 이상 표시되지 않습니다.`)
+    : tx(`确认退出小队「${team.name}」？`, `Leave squad “${team.name}”?`, `小隊「${team.name}」から退出しますか？`, `소대 「${team.name}」에서 나가시겠습니까?`);
   if (!window.confirm(promptText)) return;
   await teams.leaveOrDeleteTeam(team.id, isDelete, today.value);
 }
@@ -239,11 +239,11 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
             @click="teams.selectTeam(item.id, today)"
           >
             <span>{{ item.name }}</span>
-            <small>{{ item.memberCount }}人</small>
-            <i v-if="item.unlockedRewardCount" class="reward-dot" aria-label="有待兑现心愿"></i>
+            <small>{{ tx(`${item.memberCount}人`, `${item.memberCount}`, `${item.memberCount}人`, `${item.memberCount}명`) }}</small>
+            <i v-if="item.unlockedRewardCount" class="reward-dot" :aria-label="tx('有待兑现心愿', 'Unlocked reward ready', '交換可能なご褒美あり', '교환 가능한 보상 있음')"></i>
           </button>
           <button type="button" class="text-button" :disabled="teams.loading" @click="teams.refreshAll(today)">
-            刷新
+            {{ tx('刷新', 'Refresh', '更新', '새로고침') }}
           </button>
         </div>
 
@@ -253,7 +253,7 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
               <div>
                 <div class="team-title-row">
                   <h2>{{ teams.activeTeam.team.name }}</h2>
-                  <span class="role-badge">{{ teams.activeTeam.team.myRole === 'owner' ? '队长' : '队员' }}</span>
+                  <span class="role-badge">{{ teams.activeTeam.team.myRole === 'owner' ? tx('队长', 'Leader', 'リーダー', '리더') : tx('队员', 'Member', 'メンバー', '멤버') }}</span>
                 </div>
                 <p v-if="teams.activeTeam.team.motto" class="muted team-motto">
                   {{ teams.activeTeam.team.motto }}
@@ -265,24 +265,24 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
                   class="invite-chip"
                   @click="copyInviteCode(teams.activeTeam.team.inviteCode)"
                 >
-                  邀请码 <b>{{ teams.activeTeam.team.inviteCode }}</b> · {{ copiedCode ? '已复制' : '复制' }}
+                  {{ tx('邀请码', 'Code', '招待コード', '초대코드') }} <b>{{ teams.activeTeam.team.inviteCode }}</b> · {{ copiedCode ? tx('已复制', 'Copied', 'コピー済み', '복사됨') : tx('复制', 'Copy', 'コピー', '복사') }}
                 </button>
                 <template v-if="teams.activeTeam.team.myRole === 'owner'">
-                  <button type="button" class="text-button" @click="openCreateTeam(true)">编辑</button>
+                  <button type="button" class="text-button" @click="openCreateTeam(true)">{{ tx('编辑', 'Edit', '編集', '편집') }}</button>
                   <button
                     type="button"
                     class="text-button"
                     :disabled="teams.busy"
                     @click="teams.rotateInviteCode(teams.activeTeam.team.id, today)"
                   >
-                    刷新码
+                    {{ tx('刷新码', 'Rotate Code', 'コード再発行', '코드 재발급') }}
                   </button>
                   <button type="button" class="text-button danger-text" @click="confirmLeaveOrDelete(true)">
-                    解散
+                    {{ tx('解散', 'Disband', '解散', '해산') }}
                   </button>
                 </template>
                 <button v-else type="button" class="text-button danger-text" @click="confirmLeaveOrDelete(false)">
-                  退出小队
+                  {{ tx('退出小队', 'Leave Squad', '小隊を退出', '소대 나가기') }}
                 </button>
               </div>
             </div>
@@ -293,7 +293,7 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
                   v-if="teams.activeTeam.team.myRole === 'owner' && m.role !== 'owner'"
                   type="button"
                   class="member-kick"
-                  :aria-label="`移除 ${memberDisplayName(m)}`"
+                  :aria-label="tx(`移除 ${memberDisplayName(m)}`, `Remove ${memberDisplayName(m)}`, `${memberDisplayName(m)} を外す`, `${memberDisplayName(m)} 내보내기`)"
                   @click="teams.removeMember(teams.activeTeam.team.id, m.userId, today)"
                 >
                   ×
@@ -326,14 +326,14 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
           <section v-if="activeTab === 'habits'" class="team-section">
             <div class="section-bar">
               <span class="muted">
-                今日 {{ teams.activeTeam.team.checkedInTodayCount }} / {{ teams.activeTeam.team.memberCount }} 人已点亮 · 仅支持当天打卡，不可取消
+                {{ tx(`今日 ${teams.activeTeam.team.checkedInTodayCount} / ${teams.activeTeam.team.memberCount} 人已点亮 · 仅支持当天打卡，不可取消`, `${teams.activeTeam.team.checkedInTodayCount} / ${teams.activeTeam.team.memberCount} lit today · Same-day check-in only`, `今日 ${teams.activeTeam.team.checkedInTodayCount} / ${teams.activeTeam.team.memberCount} 人達成 · 当日のみ記録`, `오늘 ${teams.activeTeam.team.checkedInTodayCount} / ${teams.activeTeam.team.memberCount}명 인증 · 당일 인증만 가능`) }}
               </span>
               <button class="button secondary" :disabled="teams.busy" @click="habitDialogOpen = true">
-                ＋ 新建组队习惯
+                {{ tx('＋ 新建组队习惯', '+ New Squad Habit', '＋ 共同習慣を作成', '＋ 새 소대 습관') }}
               </button>
             </div>
             <p v-if="!teams.activeTeam.habits.length" class="surface empty-card muted">
-              还没有组队习惯，新建一个和搭子每天一起点亮吧。
+              {{ tx('还没有组队习惯，新建一个和搭子每天一起点亮吧。', 'No squad habits yet — create one to light up each day together.', 'まだ共同習慣がありません。仲間と毎日灯す習慣をつくりましょう。', '아직 소대 습관이 없습니다. 동료들과 매일 함께 밝힐 습관을 만들어 보세요.') }}
             </p>
             <article
               v-for="habit in teams.activeTeam.habits"
@@ -350,7 +350,7 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
                   <p v-if="habit.note" class="muted habit-note">{{ habit.note }}</p>
                 </div>
                 <div class="team-habit-actions">
-                  <span v-if="habit.myCheckedToday" class="checkin-pill done">✓ 今日已打卡</span>
+                  <span v-if="habit.myCheckedToday" class="checkin-pill done">{{ tx('✓ 今日已打卡', '✓ Checked in today', '✓ 今日達成済み', '✓ 오늘 인증 완료') }}</span>
                   <button
                     v-else
                     type="button"
@@ -358,7 +358,7 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
                     :disabled="teams.busy"
                     @click="teams.checkInHabit(teams.activeTeam.team.id, habit.id, today)"
                   >
-                    一键打卡
+                    {{ tx('一键打卡', 'Check In', 'チェックイン', '원클릭 인증') }}
                   </button>
                   <button
                     v-if="teams.activeTeam.team.myRole === 'owner' || habit.createdBy === myUserId"
@@ -367,12 +367,12 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
                     :disabled="teams.busy"
                     @click="teams.deleteHabit(teams.activeTeam.team.id, habit.id, today)"
                   >
-                    删除
+                    {{ tx('删除', 'Delete', '削除', '삭제') }}
                   </button>
                 </div>
               </div>
               <p class="muted habit-meta">
-                今日点亮 {{ habit.todayCheckins.length }} / {{ teams.activeTeam.team.memberCount }} 人 · 小队累计 {{ habit.totalCheckins }} 人次 · 我累计 {{ habit.myTotalDays }} 天
+                {{ tx(`今日点亮 ${habit.todayCheckins.length} / ${teams.activeTeam.team.memberCount} 人 · 小队累计 ${habit.totalCheckins} 人次 · 我累计 ${habit.myTotalDays} 天`, `Lit today ${habit.todayCheckins.length} / ${teams.activeTeam.team.memberCount} · Squad total ${habit.totalCheckins} · Mine ${habit.myTotalDays}d`, `今日 ${habit.todayCheckins.length} / ${teams.activeTeam.team.memberCount} 人達成 · 小隊累計 ${habit.totalCheckins} 回 · 自分 ${habit.myTotalDays} 日`, `오늘 ${habit.todayCheckins.length} / ${teams.activeTeam.team.memberCount}명 인증 · 소대 누적 ${habit.totalCheckins}회 · 나의 누적 ${habit.myTotalDays}일`) }}
               </p>
               <div v-if="habit.todayCheckins.length" class="checkin-wall">
                 <span v-for="c in habit.todayCheckins" :key="c.userId" class="checkin-member-chip">
@@ -388,7 +388,7 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
                     :disabled="c.echoedByMe || teams.busy"
                     @click="teams.echoCheckin(teams.activeTeam.team.id, habit.id, c.userId, today)"
                   >
-                    {{ c.echoedByMe ? `✨ 已回响 (${c.echoCount})` : `✨ 给个回响${c.echoCount ? ` (${c.echoCount})` : ''}` }}
+                    {{ c.echoedByMe ? tx(`✨ 已回响 (${c.echoCount})`, `✨ Echoed (${c.echoCount})`, `✨ 送信済み (${c.echoCount})`, `✨ 울림 보냄 (${c.echoCount})`) : tx(`✨ 给个回响${c.echoCount ? ` (${c.echoCount})` : ''}`, `✨ Send Echo${c.echoCount ? ` (${c.echoCount})` : ''}`, `✨ 響きを送る${c.echoCount ? ` (${c.echoCount})` : ''}`, `✨ 울림 보내기${c.echoCount ? ` (${c.echoCount})` : ''}`) }}
                   </button>
                 </span>
               </div>
@@ -409,17 +409,17 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
                 v-model="quickTaskTitle"
                 type="text"
                 maxlength="200"
-                placeholder="添加一件小队共同任务，回车保存…"
+                :placeholder="tx('添加一件小队共同任务，回车保存…', 'Add a shared squad task, press Enter to save…', '小隊の共有タスクを追加（Enterで保存）…', '소대 공동 할 일 추가 (Enter로 저장)…')"
                 :disabled="teams.busy"
               />
               <label class="claim-toggle">
                 <input v-model="quickAssignToMe" type="checkbox" />
-                <span>我来认领</span>
+                <span>{{ tx('我来认领', 'Claim for me', '自分が担当', '내가 맡기') }}</span>
               </label>
-              <button type="submit" class="button" :disabled="teams.busy || !quickTaskTitle.trim()">添加</button>
+              <button type="submit" class="button" :disabled="teams.busy || !quickTaskTitle.trim()">{{ tx('添加', 'Add', '追加', '추가') }}</button>
             </form>
             <p v-if="!teams.activeTeam.tasks.length" class="surface empty-card muted">
-              还没有共享任务。认领后的任务会自动显示在「今天」页的小队待办条里。
+              {{ tx('还没有共享任务。认领后的任务会自动显示在「今天」页的小队待办条里。', 'No shared tasks yet. Tasks you claim appear automatically in your Squad Tasks strip on Today.', '共有タスクはまだありません。担当になったタスクは「今日」画面にも表示されます。', '아직 공동 할 일이 없습니다. 내가 맡은 할 일은 「오늘」 화면의 소대 할 일 바에 자동 표시됩니다.') }}
             </p>
             <div v-else class="team-task-list">
               <article
@@ -437,12 +437,12 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
                 <div class="team-task-main">
                   <strong>{{ task.title }}</strong>
                   <div class="team-task-meta muted">
-                    <span v-if="task.projectTitle">项目：{{ task.projectTitle }}</span>
+                    <span v-if="task.projectTitle">{{ tx(`项目：${task.projectTitle}`, `Project: ${task.projectTitle}`, `プロジェクト：${task.projectTitle}`, `프로젝트: ${task.projectTitle}`) }}</span>
                     <span v-if="task.stageTitle">{{ task.stageTitle }}</span>
-                    <span v-if="task.status === 'doing'">进行中</span>
-                    <span v-if="task.assigneeName">认领：{{ task.assigneeName }}</span>
-                    <span v-if="task.status === 'done' && task.completedByName">已完成 · {{ task.completedByName }}</span>
-                    <span v-if="task.dueOn">截止 {{ task.dueOn }}</span>
+                    <span v-if="task.status === 'doing'">{{ tx('进行中', 'In Progress', '進行中', '진행 중') }}</span>
+                    <span v-if="task.assigneeName">{{ tx(`认领：${task.assigneeName}`, `Claimed: ${task.assigneeName}`, `担当：${task.assigneeName}`, `담당: ${task.assigneeName}`) }}</span>
+                    <span v-if="task.status === 'done' && task.completedByName">{{ tx(`已完成 · ${task.completedByName}`, `Done · ${task.completedByName}`, `完了 · ${task.completedByName}`, `완료 · ${task.completedByName}`) }}</span>
+                    <span v-if="task.dueOn">{{ tx(`截止 ${task.dueOn}`, `Due ${task.dueOn}`, `期限 ${task.dueOn}`, `마감 ${task.dueOn}`) }}</span>
                     <span v-else-if="task.scheduledOn">{{ task.scheduledOn }}</span>
                   </div>
                 </div>
@@ -454,7 +454,7 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
                     :disabled="teams.busy"
                     @click="teams.updateTask(teams.activeTeam.team.id, task.id, { status: task.status === 'doing' ? 'todo' : 'doing' }, today)"
                   >
-                    {{ task.status === 'doing' ? '暂停' : '开始做' }}
+                    {{ task.status === 'doing' ? tx('暂停', 'Pause', '一時停止', '일시중지') : tx('开始做', 'Start', '着手する', '시작하기') }}
                   </button>
                   <button
                     v-if="task.status !== 'done'"
@@ -463,7 +463,7 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
                     :disabled="teams.busy"
                     @click="teams.updateTask(teams.activeTeam.team.id, task.id, task.assigneeUserId === myUserId ? { unclaim: true } : { claim: true }, today)"
                   >
-                    {{ task.assigneeUserId === myUserId ? '取消认领' : '我来认领' }}
+                    {{ task.assigneeUserId === myUserId ? tx('取消认领', 'Unclaim', '担当解除', '담당 해제') : tx('我来认领', 'Claim', '担当する', '내가 맡기') }}
                   </button>
                   <button
                     v-if="teams.activeTeam.team.myRole === 'owner' || task.createdBy === myUserId"
@@ -472,7 +472,7 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
                     :disabled="teams.busy"
                     @click="teams.deleteTask(teams.activeTeam.team.id, task.id, today)"
                   >
-                    删除
+                    {{ tx('删除', 'Delete', '削除', '삭제') }}
                   </button>
                 </div>
               </article>
@@ -481,13 +481,13 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
 
           <section v-else-if="activeTab === 'rewards'" class="team-section">
             <div class="section-bar">
-              <span class="muted">全队一起攒进度，达成后兑现共同心愿</span>
+              <span class="muted">{{ tx('全队一起攒进度，达成后兑现共同心愿', 'Pool progress together across the squad and redeem shared wishes', '小隊全員で達成を積み重ねて、共同のご褒美を叶えましょう', '소대원 모두가 함께 진도를 모아 공동 소원을 달성해 보세요') }}</span>
               <button class="button secondary" :disabled="teams.busy" @click="openRewardDialog">
-                ＋ 设定小队心愿
+                {{ tx('＋ 设定小队心愿', '+ Set Squad Wish', '＋ 共同ご褒美を設定', '＋ 소대 소원 설정') }}
               </button>
             </div>
             <p v-if="!teams.activeTeam.rewards.length" class="surface empty-card muted">
-              还没有小队共同心愿。比如“全队累计点亮 30 人次 → 周末一起吃顿火锅”。
+              {{ tx('还没有小队共同心愿。比如“全队累计点亮 30 人次 → 周末一起吃顿火锅”。', 'No shared squad wishes yet — e.g. “30 total squad check-ins → Weekend hotpot dinner together!”', 'まだ共同のご褒美がありません（例：「小隊で累計30回達成 → 週末にみんなで食事会」）。', '아직 소대 공동 소원이 없습니다. 예: “소대 누적 30회 인증 → 주말에 다 같이 맛있는 식사!”') }}
             </p>
             <article
               v-for="reward in teams.activeTeam.rewards"
@@ -500,18 +500,18 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
                   <span class="reward-tag" :class="{ redeemed: reward.status === 'redeemed' }">
                     {{
                       reward.status === 'redeemed'
-                        ? `已兑现 · ${reward.redeemedOn ?? ''}`
+                        ? tx(`已兑现 · ${reward.redeemedOn ?? ''}`, `Redeemed · ${reward.redeemedOn ?? ''}`, `交換済み · ${reward.redeemedOn ?? ''}`, `교환됨 · ${reward.redeemedOn ?? ''}`)
                         : reward.unlocked
-                          ? '✨ 已达成可兑现'
-                          : '🎁 共同心愿'
+                          ? tx('✨ 已达成可兑现', '✨ Ready to Redeem', '✨ 達成・交換可能', '✨ 달성 · 교환 가능')
+                          : tx('🎁 共同心愿', '🎁 Shared Wish', '🎁 共同ご褒美', '🎁 공동 소원')
                     }}
                   </span>
                   <h3>{{ reward.title }}</h3>
                   <p class="muted habit-meta">
                     {{
                       reward.targetKind === 'tasks_done'
-                        ? `共享任务已完成 ${reward.currentCount} / ${reward.targetCount} 件`
-                        : `全队累计点亮 ${reward.currentCount} / ${reward.targetCount} 人次`
+                        ? tx(`共享任务已完成 ${reward.currentCount} / ${reward.targetCount} 件`, `Shared tasks done: ${reward.currentCount} / ${reward.targetCount}`, `共有タスク完了 ${reward.currentCount} / ${reward.targetCount} 件`, `공동 할 일 완료 ${reward.currentCount} / ${reward.targetCount}개`)
+                        : tx(`全队累计点亮 ${reward.currentCount} / ${reward.targetCount} 人次`, `Squad check-ins: ${reward.currentCount} / ${reward.targetCount}`, `小隊累計達成 ${reward.currentCount} / ${reward.targetCount} 回`, `소대 누적 인증 ${reward.currentCount} / ${reward.targetCount}회`)
                     }}
                   </p>
                   <p v-if="reward.note" class="muted habit-meta">
@@ -526,7 +526,7 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
                     :disabled="teams.busy"
                     @click="openRedeem(reward)"
                   >
-                    ✨ 兑现心愿
+                    {{ tx('✨ 兑现心愿', '✨ Redeem Wish', '✨ ご褒美を交換', '✨ 소원 교환') }}
                   </button>
                   <button
                     v-if="teams.activeTeam.team.myRole === 'owner' || reward.createdBy === myUserId"
@@ -535,7 +535,7 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
                     :disabled="teams.busy"
                     @click="teams.deleteReward(teams.activeTeam.team.id, reward.id, today)"
                   >
-                    删除
+                    {{ tx('删除', 'Delete', '削除', '삭제') }}
                   </button>
                 </div>
               </div>
@@ -549,7 +549,7 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
           </section>
 
           <section v-else class="surface team-echoes">
-            <p v-if="!teams.activeTeam.echoes.length" class="muted">小队还没有动态。</p>
+            <p v-if="!teams.activeTeam.echoes.length" class="muted">{{ tx('小队还没有动态。', 'No squad activity yet.', 'まだアクティビティはありません。', '아직 소대 활동 소식이 없습니다.') }}</p>
             <div v-for="e in teams.activeTeam.echoes" :key="e.id" class="echo-row">
               <strong>{{ e.actorName }}</strong>
               <span>{{ e.message }}</span>
@@ -561,19 +561,19 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
 
     <div v-if="createDialogOpen" class="dialog-backdrop" @click.self="createDialogOpen = false">
       <div class="surface modal-card" role="dialog" aria-modal="true">
-        <h2>{{ editingTeamId ? '编辑小队信息' : '新建回响小队' }}</h2>
+        <h2>{{ editingTeamId ? tx('编辑小队信息', 'Edit Squad Info', '小隊情報を編集', '소대 정보 편집') : tx('新建回响小队', 'Create Echo Squad', '新しい小隊を作成', '새 울림 소대 만들기') }}</h2>
         <form class="modal-form" @submit.prevent="submitTeam">
           <label class="field">
-            <span>小队名称</span>
-            <input v-model="teamName" maxlength="60" placeholder="例如：早起喝水小分队" required />
+            <span>{{ tx('小队名称', 'Squad Name', '小隊名', '소대 이름') }}</span>
+            <input v-model="teamName" maxlength="60" :placeholder="tx('例如：早起喝水小分队', 'e.g., Morning Hydration Crew', '例：朝活・白湯チーム', '예: 아침 물 마시기 소대')" required />
           </label>
           <label class="field">
-            <span>小队口号（可选）</span>
-            <textarea v-model="teamMotto" rows="2" maxlength="200" placeholder="写一句共同约定"></textarea>
+            <span>{{ tx('小队口号（可选）', 'Squad Motto (optional)', '合言葉・モットー（任意）', '소대 다짐 (선택)') }}</span>
+            <textarea v-model="teamMotto" rows="2" maxlength="200" :placeholder="tx('写一句共同约定', 'A gentle promise you share…', 'みんなの合言葉をひとこと', '함께 나누는 약속 한마디')"></textarea>
           </label>
           <div class="modal-actions">
-            <button type="button" class="button secondary" @click="createDialogOpen = false">取消</button>
-            <button type="submit" class="button" :disabled="teams.busy">保存</button>
+            <button type="button" class="button secondary" @click="createDialogOpen = false">{{ tx('取消', 'Cancel', 'キャンセル', '취소') }}</button>
+            <button type="submit" class="button" :disabled="teams.busy">{{ tx('保存', 'Save', '保存', '저장') }}</button>
           </div>
         </form>
       </div>
@@ -581,15 +581,15 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
 
     <div v-if="joinDialogOpen" class="dialog-backdrop" @click.self="joinDialogOpen = false">
       <div class="surface modal-card" role="dialog" aria-modal="true">
-        <h2>输入邀请码加入小队</h2>
+        <h2>{{ tx('输入邀请码加入小队', 'Join Squad via Invite Code', '招待コードで小隊に参加', '초대코드로 소대 참여') }}</h2>
         <form class="modal-form" @submit.prevent="submitJoin">
           <label class="field">
-            <span>6 位小队邀请码</span>
-            <input v-model="inviteCodeInput" maxlength="12" placeholder="例如：E7K9M2" required />
+            <span>{{ tx('6 位小队邀请码', '6-Character Squad Invite Code', '6桁の招待コード', '6자리 소대 초대코드') }}</span>
+            <input v-model="inviteCodeInput" maxlength="12" :placeholder="tx('例如：E7K9M2', 'e.g., E7K9M2', '例：E7K9M2', '예: E7K9M2')" required />
           </label>
           <div class="modal-actions">
-            <button type="button" class="button secondary" @click="joinDialogOpen = false">取消</button>
-            <button type="submit" class="button" :disabled="teams.busy">加入小队</button>
+            <button type="button" class="button secondary" @click="joinDialogOpen = false">{{ tx('取消', 'Cancel', 'キャンセル', '취소') }}</button>
+            <button type="submit" class="button" :disabled="teams.busy">{{ tx('加入小队', 'Join Squad', '参加する', '소대 합류') }}</button>
           </div>
         </form>
       </div>
@@ -597,14 +597,14 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
 
     <div v-if="habitDialogOpen" class="dialog-backdrop" @click.self="habitDialogOpen = false">
       <div class="surface modal-card" role="dialog" aria-modal="true">
-        <h2>新建组队习惯</h2>
+        <h2>{{ tx('新建组队习惯', 'New Squad Habit', '共同習慣を作成', '새 소대 습관 만들기') }}</h2>
         <form class="modal-form" @submit.prevent="submitHabit">
           <label class="field">
-            <span>习惯名称</span>
-            <input v-model="habitTitle" maxlength="100" placeholder="例如：早起喝温水" required />
+            <span>{{ tx('习惯名称', 'Habit Name', '習慣の名前', '습관 이름') }}</span>
+            <input v-model="habitTitle" maxlength="100" :placeholder="tx('例如：早起喝温水', 'e.g., Drink warm water in the morning', '例：朝起きたら白湯を飲む', '예: 아침 미지근한 물 마시기')" required />
           </label>
           <label class="field">
-            <span>说明（可选）</span>
+            <span>{{ tx('说明（可选）', 'Note (optional)', '説明（任意）', '설명 (선택)') }}</span>
             <input v-model="habitNote" maxlength="500" />
           </label>
           <div class="color-row">
@@ -616,12 +616,12 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
               :class="{ selected: habitColor === c }"
               @click="habitColor = c"
             >
-              {{ HABIT_COLOR_LABELS[c] }}
+              {{ habitColorLabelsMap[c] }}
             </button>
           </div>
           <div class="modal-actions">
-            <button type="button" class="button secondary" @click="habitDialogOpen = false">取消</button>
-            <button type="submit" class="button" :disabled="teams.busy">添加</button>
+            <button type="button" class="button secondary" @click="habitDialogOpen = false">{{ tx('取消', 'Cancel', 'キャンセル', '취소') }}</button>
+            <button type="submit" class="button" :disabled="teams.busy">{{ tx('添加', 'Add', '追加', '추가') }}</button>
           </div>
         </form>
       </div>
@@ -629,38 +629,38 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
 
     <div v-if="rewardDialogOpen && teams.activeTeam" class="dialog-backdrop" @click.self="rewardDialogOpen = false">
       <div class="surface modal-card" role="dialog" aria-modal="true">
-        <h2>设定小队共同心愿</h2>
+        <h2>{{ tx('设定小队共同心愿', 'Set Shared Squad Wish', '小隊の共同ご褒美を設定', '소대 공동 소원 설정') }}</h2>
         <form class="modal-form" @submit.prevent="submitReward">
           <div class="switch-row">
             <button type="button" :aria-pressed="rewardKind === 'habit_checkins'" @click="rewardKind = 'habit_checkins'">
-              全队累计打卡人次
+              {{ tx('全队累计打卡人次', 'Squad Habit Check-ins', '小隊の累計達成回数', '소대 누적 습관 인증 수') }}
             </button>
             <button type="button" :aria-pressed="rewardKind === 'tasks_done'" @click="rewardKind = 'tasks_done'">
-              共享任务完成件数
+              {{ tx('共享任务完成件数', 'Shared Tasks Completed', '共有タスクの完了件数', '공동 할 일 완료 개수') }}
             </button>
           </div>
           <label v-if="rewardKind === 'habit_checkins' && teams.activeTeam.habits.length" class="field">
-            <span>统计范围</span>
+            <span>{{ tx('统计范围', 'Scope', '集計対象', '집계 범위') }}</span>
             <select v-model="rewardHabitId">
-              <option value="">全队全部组队习惯</option>
+              <option value="">{{ tx('全队全部组队习惯', 'All squad habits', 'すべての共同習慣', '소대의 모든 공동 습관') }}</option>
               <option v-for="h in teams.activeTeam.habits" :key="h.id" :value="h.id">{{ h.title }}</option>
             </select>
           </label>
           <label class="field">
-            <span>{{ rewardKind === 'tasks_done' ? '目标完成任务件数' : '目标累计打卡人次' }}</span>
+            <span>{{ rewardKind === 'tasks_done' ? tx('目标完成任务件数', 'Target Completed Tasks', '目標の完了タスク数', '목표 완료 할 일 수') : tx('目标累计打卡人次', 'Target Cumulative Check-ins', '目標の累計達成回数', '목표 누적 인증 횟수') }}</span>
             <input v-model.number="rewardTarget" type="number" min="1" max="10000" required />
           </label>
           <label class="field">
-            <span>达成后一起兑现什么心愿？</span>
-            <input v-model="rewardTitle" maxlength="100" placeholder="例如：周末一起去吃顿火锅" required />
+            <span>{{ tx('达成后一起兑现什么心愿？', 'What shared wish will you celebrate together?', '達成したらみんなで何を叶えますか？', '달성하면 다 같이 어떤 소원을 이룰까요?') }}</span>
+            <input v-model="rewardTitle" maxlength="100" :placeholder="tx('例如：周末一起去吃顿火锅', 'e.g., Weekend hotpot dinner together', '例：週末にみんなで美味しい火鍋を食べに行く', '예: 주말에 다 같이 훠궈 먹으러 가기')" required />
           </label>
           <label class="field">
-            <span>备注（可选）</span>
+            <span>{{ tx('备注（可选）', 'Notes (optional)', 'メモ（任意）', '메모 (선택)') }}</span>
             <textarea v-model="rewardNote" rows="2" maxlength="500"></textarea>
           </label>
           <div class="modal-actions">
-            <button type="button" class="button secondary" @click="rewardDialogOpen = false">取消</button>
-            <button type="submit" class="button" :disabled="teams.busy">保存心愿</button>
+            <button type="button" class="button secondary" @click="rewardDialogOpen = false">{{ tx('取消', 'Cancel', 'キャンセル', '취소') }}</button>
+            <button type="submit" class="button" :disabled="teams.busy">{{ tx('保存心愿', 'Save Wish', 'ご褒美を保存', '소원 저장') }}</button>
           </div>
         </form>
       </div>
@@ -668,16 +668,16 @@ async function confirmLeaveOrDelete(isDelete: boolean) {
 
     <div v-if="redeemingReward" class="dialog-backdrop" @click.self="redeemingReward = null">
       <div class="surface modal-card" role="dialog" aria-modal="true">
-        <h2>✨ 兑现小队共同心愿</h2>
+        <h2>{{ tx('✨ 兑现小队共同心愿', '✨ Redeem Shared Squad Wish', '✨ 小隊の共同ご褒美を交換', '✨ 소대 공동 소원 교환') }}</h2>
         <p><strong>{{ redeemingReward.title }}</strong></p>
         <form class="modal-form" @submit.prevent="confirmRedeem">
           <label class="field">
-            <span>全队兑现感言（可选）</span>
-            <textarea v-model="redeemNote" rows="3" maxlength="500" placeholder="记录这份属于大家的回响"></textarea>
+            <span>{{ tx('全队兑现感言（可选）', 'Squad Celebration Note (optional)', 'みんなの感想メモ（任意）', '소대 교환 소감 (선택)') }}</span>
+            <textarea v-model="redeemNote" rows="3" maxlength="500" :placeholder="tx('记录这份属于大家的回响', 'Record this shared echo together…', 'みんなの達成の思い出を書き留めましょう', '모두가 함께 만든 따뜻한 울림을 기록해 보세요')"></textarea>
           </label>
           <div class="modal-actions">
-            <button type="button" class="button secondary" @click="redeemingReward = null">稍后再兑</button>
-            <button type="submit" class="button redeem-btn" :disabled="teams.busy">确认兑现</button>
+            <button type="button" class="button secondary" @click="redeemingReward = null">{{ tx('稍后再兑', 'Later', 'あとにする', '나중에 교환') }}</button>
+            <button type="submit" class="button redeem-btn" :disabled="teams.busy">{{ tx('确认兑现', 'Confirm & Redeem', '交換を確定', '교환 확정') }}</button>
           </div>
         </form>
       </div>

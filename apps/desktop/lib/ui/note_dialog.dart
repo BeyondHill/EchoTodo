@@ -1,20 +1,28 @@
 import 'package:flutter/material.dart';
+import '../i18n/app_locale.dart';
 
 /// Asks for confirmation before discarding unsaved edits when dismissing a dialog.
 Future<bool> confirmDiscardChanges(BuildContext context) async {
   final result = await showDialog<bool>(
     context: context,
     builder: (dialogCtx) => AlertDialog(
-      title: const Text('有未保存的修改'),
-      content: const Text('直接关闭会丢弃刚才编辑的内容，确认放弃并关闭吗？'),
+      title: Text(dtr('有未保存的修改', 'Unsaved Changes', '未保存の変更があります', '저장하지 않은 변경 사항')),
+      content: Text(
+        dtr(
+          '直接关闭会丢弃刚才编辑的内容，确认放弃并关闭吗？',
+          'Closing now will discard your edits. Discard and close?',
+          'このまま閉じると編集した内容が破棄されます。破棄して閉じますか？',
+          '지금 닫으면 방금 편집한 내용이 사라집니다. 변경 사항을 버리고 닫을까요?',
+        ),
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialogCtx).pop(false),
-          child: const Text('继续编辑'),
+          child: Text(dtr('继续编辑', 'Keep Editing', '編集を続ける', '계속 편집')),
         ),
         FilledButton(
           onPressed: () => Navigator.of(dialogCtx).pop(true),
-          child: const Text('放弃修改'),
+          child: Text(dtr('放弃修改', 'Discard', '変更を破棄', '변경 사항 버리기')),
         ),
       ],
     ),

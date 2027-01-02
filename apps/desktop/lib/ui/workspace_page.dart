@@ -236,7 +236,10 @@ class _WorkspacePageState extends State<WorkspacePage>
                     Row(
                       children: [
                         Expanded(
-                          child: Text('快速记一件事', style: Journal.heading(19)),
+                          child: Text(
+                            dtr('快速记一件事', 'Quick Capture', 'クイックメモ', '빠른 메모'),
+                            style: Journal.heading(19),
+                          ),
                         ),
                         Text(
                           'Alt+Shift+E',
@@ -248,8 +251,13 @@ class _WorkspacePageState extends State<WorkspacePage>
                     TextField(
                       controller: textCtrl,
                       autofocus: true,
-                      decoration: const InputDecoration(
-                        hintText: '记下此刻想做的事，回车即可保存…',
+                      decoration: InputDecoration(
+                        hintText: dtr(
+                          '记下此刻想做的事，回车即可保存…',
+                          'Jot down what’s on your mind, press Enter to save…',
+                          '今思いついたことを入力してEnterで保存…',
+                          '지금 떠오른 일을 적고 Enter를 눌러 저장…',
+                        ),
                       ),
                       onSubmitted: (_) async {
                         final t = textCtrl.text.trim();
@@ -274,14 +282,23 @@ class _WorkspacePageState extends State<WorkspacePage>
                     Row(
                       children: [
                         ChoiceChip(
-                          label: const Text('安排到今天'),
+                          label: Text(
+                            dtr('安排到今天', 'Schedule Today', '今日に予定', '오늘에 배정'),
+                          ),
                           selected: scheduleToday,
                           onSelected: (_) =>
                               setModalState(() => scheduleToday = true),
                         ),
                         const SizedBox(width: 8),
                         ChoiceChip(
-                          label: const Text('放入待安排'),
+                          label: Text(
+                            dtr(
+                              '放入待安排',
+                              'Save to Inbox',
+                              '未定ボックスへ',
+                              '대기함에 넣기',
+                            ),
+                          ),
                           selected: !scheduleToday,
                           onSelected: (_) =>
                               setModalState(() => scheduleToday = false),
@@ -306,7 +323,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                               Navigator.of(dialogCtx).pop();
                             }
                           },
-                          child: const Text('记下'),
+                          child: Text(dtr('记下', 'Save', '記録', '저장')),
                         ),
                       ],
                     ),
@@ -718,12 +735,32 @@ class _WorkspacePageState extends State<WorkspacePage>
         else
           Text(
             _layout == 'quadrants'
-                ? '按当前清单范围自动归类。'
+                ? dtr(
+                    '按当前清单范围自动归类。',
+                    'Automatically grouped within the current list scope.',
+                    '現在のリスト範囲で自動分類されます。',
+                    '현재 목록 범위 안에서 자동으로 분류됩니다.',
+                  )
                 : _layout == 'calendar' && _view == 'future'
-                ? '查看整月安排，包含完成记录。'
+                ? dtr(
+                    '查看整月安排，包含完成记录。',
+                    'View the full month’s schedule, including completed tasks.',
+                    '完了記録を含む月全体の予定を確認できます。',
+                    '완료 기록을 포함한 한 달 전체 일정을 확인합니다.',
+                  )
                 : _view == 'project'
-                ? '同一批任务，可按清单、看板、路线图或四象限查看。'
-                : '同一批任务，可按清单或四象限查看。',
+                ? dtr(
+                    '同一批任务，可按清单、看板、路线图或四象限查看。',
+                    'View the same tasks as a list, kanban board, roadmap, or matrix.',
+                    '同じタスクをリスト・カンバン・ロードマップ・4象限で切り替えられます。',
+                    '같은 할 일을 리스트, 칸반, 로드맵 또는 4사분면으로 볼 수 있습니다.',
+                  )
+                : dtr(
+                    '同一批任务，可按清单或四象限查看。',
+                    'View the same tasks as a list or priority matrix.',
+                    '同じタスクをリストまたは4象限で表示できます。',
+                    '같은 할 일을 리스트 또는 4사분면으로 볼 수 있습니다.',
+                  ),
             style: Theme.of(context).textTheme.bodySmall,
           ),
       ],
@@ -892,8 +929,18 @@ class _WorkspacePageState extends State<WorkspacePage>
                                         children: [
                                           Text(
                                             _controller.hasConflict
-                                                ? '云端已有更新，已暂停自动同步；请刷新核对后再保存。'
-                                                : '已登录云端账号，检测到本机原有记录，请先确认迁移方式。',
+                                                ? dtr(
+                                                    '云端已有更新，已暂停自动同步；请刷新核对后再保存。',
+                                                    'Cloud data has newer updates; auto-sync is paused. Please refresh and review before saving.',
+                                                    'クラウド側に新しい更新があるため自動同期を一時停止しました。更新して内容を確認してから保存してください。',
+                                                    '클라우드에 최신 변경 사항이 있어 자동 동기화가 일시 중지되었습니다. 새로고침하여 확인한 뒤 저장해 주세요.',
+                                                  )
+                                                : dtr(
+                                                    '已登录云端账号，检测到本机原有记录，请先确认迁移方式。',
+                                                    'Signed in to cloud — existing local records detected. Please confirm how to migrate them.',
+                                                    'クラウドにログインしました。ローカルの既存データが見つかったため、移行方法を確認してください。',
+                                                    '클라우드 계정에 로그인되었습니다. 기존 로컬 기록이 감지되었으니 먼저 이전 방식을 확인해 주세요.',
+                                                  ),
                                           ),
                                           TextButton(
                                             onPressed: _controller.loading
@@ -903,8 +950,18 @@ class _WorkspacePageState extends State<WorkspacePage>
                                                 : _openAccount,
                                             child: Text(
                                               _controller.hasConflict
-                                                  ? '刷新云端数据'
-                                                  : '去确认迁移',
+                                                  ? dtr(
+                                                      '刷新云端数据',
+                                                      'Refresh Cloud Data',
+                                                      'クラウドを再読み込み',
+                                                      '클라우드 새로고침',
+                                                    )
+                                                  : dtr(
+                                                      '去确认迁移',
+                                                      'Review Migration',
+                                                      '移行を確認する',
+                                                      '이전 방식 확인',
+                                                    ),
                                             ),
                                           ),
                                         ],
@@ -938,20 +995,41 @@ class _WorkspacePageState extends State<WorkspacePage>
                                         crossAxisAlignment:
                                             WrapCrossAlignment.center,
                                         children: [
-                                          const Text('今日娱乐时长预算已达到，是否继续本轮计时？'),
+                                          Text(
+                                            dtr(
+                                              '今日娱乐时长预算已达到，是否继续本轮计时？',
+                                              'Daily leisure budget reached. Continue this session?',
+                                              '今日の娯楽予算に達しました。このセッションを続けますか？',
+                                              '오늘 여가 예산에 도달했습니다. 이번 타이머를 계속할까요?',
+                                            ),
+                                          ),
                                           TextButton(
                                             onPressed: _controller.focus.saving
                                                 ? null
                                                 : _controller
                                                       .focus
                                                       .acknowledgeEntertainment,
-                                            child: const Text('确认继续'),
+                                            child: Text(
+                                              dtr(
+                                                '确认继续',
+                                                'Continue',
+                                                '続ける',
+                                                '계속하기',
+                                              ),
+                                            ),
                                           ),
                                           TextButton(
                                             onPressed: _controller.focus.saving
                                                 ? null
                                                 : _controller.focus.pause,
-                                            child: const Text('暂停休息'),
+                                            child: Text(
+                                              dtr(
+                                                '暂停休息',
+                                                'Pause for Now',
+                                                'いったん休憩',
+                                                '잠시 멈추기',
+                                              ),
+                                            ),
                                           ),
                                         ],
                                       ),
@@ -984,8 +1062,18 @@ class _WorkspacePageState extends State<WorkspacePage>
                                                 : _controller.focus.retry,
                                             child: Text(
                                               _controller.focus.ready
-                                                  ? '重试专注保存'
-                                                  : '重试专注读取',
+                                                  ? dtr(
+                                                      '重试专注保存',
+                                                      'Retry Focus Save',
+                                                      '集中の保存を再試行',
+                                                      '집중 저장 재시도',
+                                                    )
+                                                  : dtr(
+                                                      '重试专注读取',
+                                                      'Retry Focus Load',
+                                                      '集中の読み込みを再試行',
+                                                      '집중 불러오기 재시도',
+                                                    ),
                                             ),
                                           ),
                                         ],
@@ -1001,8 +1089,13 @@ class _WorkspacePageState extends State<WorkspacePage>
                                               child:
                                                   CircularProgressIndicator(),
                                             )
-                                          : const Text(
-                                              '暂时无法读取本地数据。\n原有记录未被覆盖。',
+                                          : Text(
+                                              dtr(
+                                                '暂时无法读取本地数据。\n原有记录未被覆盖。',
+                                                'Unable to read local data right now.\nExisting records were not overwritten.',
+                                                'ローカルデータを読み込めません。\n既存の記録は保護されています。',
+                                                '로컬 데이터를 일시적으로 읽을 수 없습니다.\n기존 기록은 덮어쓰이지 않았습니다.',
+                                              ),
                                               textAlign: TextAlign.center,
                                             ),
                                     ),
@@ -1516,7 +1609,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                               ),
                               if (project.status == 'paused')
                                 Text(
-                                  '暂歇',
+                                  dtr('暂歇', 'Paused', '休止', '일시중지'),
                                   style: Theme.of(context).textTheme.bodySmall,
                                 ),
                             ],
@@ -1530,8 +1623,13 @@ class _WorkspacePageState extends State<WorkspacePage>
             if (_controller.isLoggedIn) ...[
               Tooltip(
                 message: _controller.unreadInboxCount > 0
-                    ? '回响动态（${_controller.unreadInboxCount} 条未读）'
-                    : '回响动态',
+                    ? dtr(
+                        '回响动态（${_controller.unreadInboxCount} 条未读）',
+                        'Echo Activity (${_controller.unreadInboxCount} unread)',
+                        'アクティビティ（未読 ${_controller.unreadInboxCount} 件）',
+                        '울림 소식 (읽지 않음 ${_controller.unreadInboxCount}개)',
+                      )
+                    : dtr('回响动态', 'Echo Activity', 'アクティビティ', '울림 소식'),
                 child: InkWell(
                   key: const Key('echo-inbox-btn'),
                   borderRadius: Journal.corners,
@@ -1613,10 +1711,25 @@ class _WorkspacePageState extends State<WorkspacePage>
             const SizedBox(height: 12),
             Tooltip(
               message: failed
-                  ? '保存或读取失败，请检查上方错误提示（点击打开账号与云同步）'
+                  ? dtr(
+                      '保存或读取失败，请检查上方错误提示（点击打开账号与云同步）',
+                      'Save or load failed — check the error banner above (click for Account & Sync)',
+                      '保存または読み込みに失敗しました。上部のエラーを確認してください（クリックでアカウント設定）',
+                      '저장 또는 불러오기에 실패했습니다. 상단 오류 안내를 확인해 주세요 (눌러서 계정 및 동기화 열기)',
+                    )
                   : _controller.isCloudMode
-                  ? '已登录云端工作区（点击管理账号与同步）'
-                  : '数据保存在本机，点击可登录云端同步。重要事项请另留副本。',
+                  ? dtr(
+                      '已登录云端工作区（点击管理账号与同步）',
+                      'Signed in to cloud workspace (click to manage account & sync)',
+                      'クラウドワークスペースにログイン中（クリックでアカウント・同期管理）',
+                      '클라우드 워크스페이스 로그인됨 (눌러서 계정 및 동기화 관리)',
+                    )
+                  : dtr(
+                      '数据保存在本机，点击可登录云端同步。重要事项请另留副本。',
+                      'Saved locally on this device. Click to sign in for cloud sync. Keep backups of important data.',
+                      'データはこの端末に保存されています。クリックでクラウド同期にログインできます。',
+                      '데이터가 이 기기에 저장됩니다. 눌러서 클라우드 동기화에 로그인할 수 있습니다.',
+                    ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -1851,7 +1964,7 @@ class _WorkspacePageState extends State<WorkspacePage>
               onPressed: _controller.saving || _controller.loading
                   ? null
                   : _controller.reload,
-              child: const Text('重试读取'),
+              child: Text(dtr('重试读取', 'Retry Load', '再読み込み', '다시 불러오기')),
             ),
           ],
         ),
@@ -1862,23 +1975,71 @@ class _WorkspacePageState extends State<WorkspacePage>
   String? _headingSubtitle() {
     if (_view == 'project') {
       final desc = _project?.description.trim() ?? '';
-      return desc.isNotEmpty ? desc : '把阶段与任务拆细，按自己的节奏稳步推进。';
+      return desc.isNotEmpty
+          ? desc
+          : dtr(
+              '把阶段与任务拆细，按自己的节奏稳步推进。',
+              'Break stages and tasks into small steps, advancing steadily at your own pace.',
+              'フェーズとタスクを細かく分け、自分のペースで着実に進めましょう。',
+              '단계와 할 일을 세세하게 나누어 나만의 속도로 차근차근 나아가세요.',
+            );
     }
     return switch (_view) {
-      'all' => '跨日期与项目总览全局事项，按轻重缓急逐件推进。',
-      'future' => '提前安放接下来的日程与跨天计划，心里不慌。',
-      'inbox' => '先把脑海里的念头记下来，不必急着立刻排期。',
-      'focus' => '只做眼前这一件事，时间会留下安静的刻度。',
-      'projects' => '个人目标与多人协作项目统一管理，支持看板、路线图与小队共创。',
-      'habits' => '个人习惯打卡、公开大厅共练与心愿奖励，只记录每次点亮。',
-      'teams' => '好友与团队的专属空间，聚合组队打卡、协作项目、共享任务与共同心愿。',
+      'all' => dtr(
+        '跨日期与项目总览全局事项，按轻重缓急逐件推进。',
+        'Overview tasks across dates and projects, tackling them one by one by priority.',
+        '日付やプロジェクトを横断して全体を把握し、優先順に進められます。',
+        '날짜와 프로젝트를 아울러 전체 항목을 살피고 우선순위에 따라 하나씩 진행하세요.',
+      ),
+      'future' => dtr(
+        '提前安放接下来的日程与跨天计划，心里不慌。',
+        'Place upcoming schedules and multi-day plans ahead of time with peace of mind.',
+        'これからの予定や複数日の計画をあらかじめ整えて、落ち着いて臨みましょう。',
+        '다가올 일정과 여러 날의 계획을 미리 배치해 마음 편히 준비하세요.',
+      ),
+      'inbox' => dtr(
+        '先把脑海里的念头记下来，不必急着立刻排期。',
+        'Capture stray thoughts first — no rush to schedule them right away.',
+        '頭に浮かんだことをまず書き留めて、日程はあとからゆっくり決めましょう。',
+        '떠오른 생각을 먼저 적어 두세요. 당장 날짜를 정하지 않아도 괜찮습니다.',
+      ),
+      'focus' => dtr(
+        '只做眼前这一件事，时间会留下安静的刻度。',
+        'Do just the one thing in front of you; time leaves quiet marks.',
+        '目の前のひとつだけに集中すれば、時間は静かな目盛りを残してくれます。',
+        '눈앞의 한 가지 일에만 집중하면 시간이 조용한 눈금을 남깁니다.',
+      ),
+      'projects' => dtr(
+        '个人目标与多人协作项目统一管理，支持看板、路线图与小队共创。',
+        'Manage personal goals and squad projects in one place with kanban, roadmaps, and collaboration.',
+        '個人目標も共同プロジェクトも一元管理。カンバン・ロードマップ・小隊コラボに対応。',
+        '개인 목표와 다인 협업 프로젝트를 한곳에서 관리하며 칸반, 로드맵, 소대 협업을 지원합니다.',
+      ),
+      'habits' => dtr(
+        '个人习惯打卡、公开大厅共练与心愿奖励，只记录每次点亮。',
+        'Personal habits, public Habit Hall practice, and wish rewards — celebrating every check-in.',
+        '個人の習慣チェック、ハビットホールでの共習、ご褒美ウィッシュを穏やかに記録します。',
+        '개인 습관 인증, 습관 홀 함께하기와 소원 보상까지 매번 밝힌 기록만 따뜻하게 남깁니다.',
+      ),
+      'teams' => dtr(
+        '好友与团队的专属空间，聚合组队打卡、协作项目、共享任务与共同心愿。',
+        'A shared space for friends and teams with group check-ins, collaborative projects, shared tasks, and wishes.',
+        '友人やチームの専用スペース。グループ習慣・共同プロジェクト・共有タスク・共通の願いを集約。',
+        '친구와 팀을 위한 전용 공간으로 그룹 인증, 협업 프로젝트, 공유 할 일과 공동 소원을 모았습니다.',
+      ),
       _ => null,
     };
   }
 
   Widget _heading() {
     final title = _view == 'project'
-        ? _project?.title ?? '项目不存在'
+        ? _project?.title ??
+              dtr(
+                '项目不存在',
+                'Project not found',
+                'プロジェクトが見つかりません',
+                '프로젝트를 찾을 수 없음',
+              )
         : _titles[_view]!;
     final subtitle = _headingSubtitle();
     return Container(
@@ -1945,7 +2106,14 @@ class _WorkspacePageState extends State<WorkspacePage>
                         ? null
                         : () => _redeemReward(projectReward),
                     icon: const Icon(Icons.auto_awesome_rounded, size: 15),
-                    label: Text('兑现：${projectReward.title}'),
+                    label: Text(
+                      dtr(
+                        '兑现：${projectReward.title}',
+                        'Redeem: ${projectReward.title}',
+                        '引き換え：${projectReward.title}',
+                        '교환: ${projectReward.title}',
+                      ),
+                    ),
                   )
                 else
                   OutlinedButton.icon(
@@ -1953,7 +2121,14 @@ class _WorkspacePageState extends State<WorkspacePage>
                         ? null
                         : () => _openReward(reward: projectReward),
                     icon: const Icon(Icons.card_giftcard_rounded, size: 15),
-                    label: Text('完工奖励：${projectReward.title}'),
+                    label: Text(
+                      dtr(
+                        '完工奖励：${projectReward.title}',
+                        'Reward: ${projectReward.title}',
+                        '完遂ご褒美：${projectReward.title}',
+                        '완수 보상: ${projectReward.title}',
+                      ),
+                    ),
                   )
               else
                 OutlinedButton.icon(
@@ -1965,7 +2140,9 @@ class _WorkspacePageState extends State<WorkspacePage>
                           targetId: _project!.id,
                         ),
                   icon: const Icon(Icons.card_giftcard_outlined, size: 15),
-                  label: const Text('设完工奖励'),
+                  label: Text(
+                    dtr('设完工奖励', 'Set Reward', 'ご褒美を設定', '완수 보상 설정'),
+                  ),
                 ),
               OutlinedButton.icon(
                 key: const Key('project-invite-collab'),
@@ -1973,11 +2150,15 @@ class _WorkspacePageState extends State<WorkspacePage>
                     ? null
                     : () => _openInviteCollaborate(_project!),
                 icon: const Icon(Icons.person_add_alt_1_outlined, size: 15),
-                label: const Text('邀请协作'),
+                label: Text(
+                  dtr('邀请协作', 'Collaborate', '共同作業に招待', '협업 초대'),
+                ),
               ),
               OutlinedButton(
                 onPressed: _busy ? null : () => _openProject(_project),
-                child: const Text('项目设置'),
+                child: Text(
+                  dtr('项目设置', 'Settings', 'プロジェクト設定', '프로젝트 설정'),
+                ),
               ),
             ],
             if (_view != 'focus' && _view != 'teams')
@@ -1992,16 +2173,18 @@ class _WorkspacePageState extends State<WorkspacePage>
                 icon: const Icon(Icons.add, size: 16),
                 label: Text(
                   _view == 'projects'
-                      ? '新建项目'
+                      ? dtr('新建项目', 'New Project', '新規プロジェクト', '새 프로젝트')
                       : _view == 'habits'
-                      ? '新建习惯'
-                      : '添加任务',
+                      ? dtr('新建习惯', 'New Habit', '新しい習慣', '새 습관')
+                      : dtr('添加任务', 'Add Task', 'タスクを追加', '할 일 추가'),
                 ),
               ),
             if (_view == 'focus')
               TextButton(
                 onPressed: () => setState(() => _view = 'today'),
-                child: const Text('回到清单 →'),
+                child: Text(
+                  dtr('回到清单 →', 'Back to List →', 'リストへ戻る →', '목록으로 →'),
+                ),
               ),
           ],
         ),
@@ -2023,11 +2206,11 @@ class _WorkspacePageState extends State<WorkspacePage>
         : (_quickDayOverride ?? parsed.detectedDay ?? _newTaskDay);
     final tomorrow = shiftDay(_today, 1);
     final dayLabel = effectiveDay == null
-        ? '待安排'
+        ? dtr('待安排', 'Inbox', '未定ボックス', '대기함')
         : effectiveDay == _today
-        ? '今天'
+        ? dtr('今天', 'Today', '今日', '오늘')
         : effectiveDay == tomorrow
-        ? '明天'
+        ? dtr('明天', 'Tomorrow', '明日', '내일')
         : effectiveDay.substring(5);
     final hasDayAccent =
         _quickDayOverride != null || parsed.detectedDay != null;
@@ -2117,9 +2300,16 @@ class _WorkspacePageState extends State<WorkspacePage>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (completedProject)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 12),
-            child: Text('这个项目已完成。继续添加任务前，请在项目设置中恢复为“进行中”。'),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              dtr(
+                '这个项目已完成。继续添加任务前，请在项目设置中恢复为“进行中”。',
+                'This project is completed. Switch its status back to “Active” in Project Settings to add more tasks.',
+                'このプロジェクトは完了しています。タスクを追加するには、プロジェクト設定で「進行中」に戻してください。',
+                '이 프로젝트는 완료되었습니다. 할 일을 더 추가하려면 프로젝트 설정에서 상태를 “진행 중”으로 변경해 주세요.',
+              ),
+            ),
           ),
         TextField(
           key: const Key('quick-title'),
@@ -2150,10 +2340,15 @@ class _WorkspacePageState extends State<WorkspacePage>
             suffixIcon: IconButton(
               key: const Key('quick-add'),
               tooltip: effectiveDay == _today
-                  ? '加入今天'
+                  ? dtr('加入今天', 'Add to Today', '今日に追加', '오늘에 추가')
                   : effectiveDay != null
-                  ? '加入 $dayLabel'
-                  : '收进待安排',
+                  ? dtr(
+                      '加入 $dayLabel',
+                      'Add to $dayLabel',
+                      '$dayLabel に追加',
+                      '$dayLabel에 추가',
+                    )
+                  : dtr('收进待安排', 'Save to Inbox', '未定ボックスへ', '대기함에 저장'),
               onPressed: _busy || completedProject ? null : _quickAdd,
               icon: const Icon(Icons.keyboard_return_rounded, size: 18),
             ),
@@ -2186,7 +2381,12 @@ class _WorkspacePageState extends State<WorkspacePage>
                     ),
                     label: parsed.detectedDayToken != null &&
                             _quickDayOverride == null
-                        ? '已识别：$dayLabel'
+                        ? dtr(
+                            '已识别：$dayLabel',
+                            'Detected: $dayLabel',
+                            '認識：$dayLabel',
+                            '인식됨: $dayLabel',
+                          )
                         : dayLabel,
                     active: hasDayAccent,
                     onClear: hasDayAccent
@@ -2249,7 +2449,12 @@ class _WorkspacePageState extends State<WorkspacePage>
                           initialDate: initial,
                           firstDate: DateTime(2000),
                           lastDate: DateTime(2100, 12, 31),
-                          helpText: '选择安排日期',
+                          helpText: dtr(
+                            '选择安排日期',
+                            'Select Scheduled Date',
+                            '予定日を選択',
+                            '예정일 선택',
+                          ),
                         );
                         if (chosen != null && mounted) {
                           setState(() => _quickDayOverride = localDay(chosen));
@@ -2329,7 +2534,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                             JournalMenuEntry.item(
                               value: '__none__',
                               icon: Icons.person_outline_rounded,
-                              label: '个人待办',
+                              label: dtr('个人待办', 'Personal', '個人タスク', '개인 할 일'),
                               selected: pickedProject == null,
                             ),
                             const JournalMenuEntry.divider(),
@@ -2407,13 +2612,25 @@ class _WorkspacePageState extends State<WorkspacePage>
                 ),
                 const SizedBox(height: 24),
                 Text(
-                  '$_selectedOn · ${tasks.length} 件任务',
+                  dtr(
+                    '$_selectedOn · ${tasks.length} 件任务',
+                    '$_selectedOn · ${tasks.length} tasks',
+                    '$_selectedOn · ${tasks.length} 件のタスク',
+                    '$_selectedOn · 할 일 ${tasks.length}개',
+                  ),
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 if (tasks.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text('当天暂无任务，可在上方添加。'),
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      dtr(
+                        '当天暂无任务，可在上方添加。',
+                        'No tasks for this day — add one above.',
+                        'この日のタスクはありません。上から追加できます。',
+                        '이날의 할 일이 없습니다. 위에서 추가해 보세요.',
+                      ),
+                    ),
                   ),
                 ..._taskRows(tasks),
               ],
@@ -2497,15 +2714,20 @@ class _WorkspacePageState extends State<WorkspacePage>
             children: [
               SectionHeading(
                 _view == 'all'
-                    ? '全部任务'
+                    ? dtr('全部任务', 'All Tasks', 'すべてのタスク', '전체 할 일')
                     : _view == 'project'
-                    ? '项目任务'
+                    ? dtr('项目任务', 'Project Tasks', 'プロジェクトタスク', '프로젝트 할 일')
                     : _view == 'inbox'
-                    ? '待安排的事'
+                    ? dtr('待安排的事', 'Inbox', '未定ボックス', '대기함')
                     : _view == 'done'
-                    ? '完成记录'
-                    : '未来安排',
-                note: '${tasks.length} 件事',
+                    ? dtr('完成记录', 'Completed', '完了記録', '완료 기록')
+                    : dtr('未来安排', 'Upcoming', '今後の予定', '다가오는 일정'),
+                note: dtr(
+                  '${tasks.length} 件事',
+                  '${tasks.length} items',
+                  '${tasks.length} 件',
+                  '${tasks.length}개',
+                ),
               ),
               if (tasks.isEmpty)
                 Padding(
@@ -2516,16 +2738,26 @@ class _WorkspacePageState extends State<WorkspacePage>
                         reduceMotion: _controller.state.settings.reduceMotion,
                       ),
                       const SizedBox(height: 10),
-                      const Text(
-                        '这里还没有任务',
-                        style: TextStyle(
+                      Text(
+                        dtr(
+                          '这里还没有任务',
+                          'No tasks here yet',
+                          'ここにはまだタスクがありません',
+                          '아직 등록된 할 일이 없습니다',
+                        ),
+                        style: const TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        '一件一件记下，逐件完成。',
+                        dtr(
+                          '一件一件记下，逐件完成。',
+                          'Write them down one by one, finish them one by one.',
+                          '一つずつ書き留めて、一つずつ仕上げましょう。',
+                          '하나씩 적어 두고, 차근차근 끝내 보세요.',
+                        ),
                         style: TextStyle(color: context.muted),
                       ),
                     ],
@@ -2614,10 +2846,11 @@ class _WorkspacePageState extends State<WorkspacePage>
         ? _controller.state.project(projectFilter)
         : null;
     final projectLabel = projectFilter == null
-        ? '全部项目'
+        ? dtr('全部项目', 'All Projects', 'すべてのプロジェクト', '전체 프로젝트')
         : projectFilter == '__none__'
-        ? '个人待办'
-        : activeProject?.title ?? '全部项目';
+        ? dtr('个人待办', 'Personal', '個人タスク', '개인 할 일')
+        : activeProject?.title ??
+              dtr('全部项目', 'All Projects', 'すべてのプロジェクト', '전체 프로젝트');
     final hasCustomFilter =
         _allStatus != 'pending' || projectFilter != null || _allRange != 'all';
 
@@ -2719,7 +2952,7 @@ class _WorkspacePageState extends State<WorkspacePage>
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 statChip(
-                  label: '待办',
+                  label: dtr('待办', 'Open', '未完了', '할 일'),
                   count: pendingCount,
                   active: _allStatus == 'pending',
                   dotColor: colors.primary,
@@ -2727,14 +2960,14 @@ class _WorkspacePageState extends State<WorkspacePage>
                 ),
                 if (doingCount > 0)
                   statChip(
-                    label: '进行中',
+                    label: dtr('进行中', 'Doing', '進行中', '진행 중'),
                     count: doingCount,
                     active: false,
                     dotColor: const Color(0xFF5D8768),
                     onTap: () => setState(() => _allStatus = 'pending'),
                   ),
                 statChip(
-                  label: '待安排',
+                  label: dtr('待安排', 'Inbox', '未定', '대기함'),
                   count: inboxCount,
                   active: false,
                   dotColor: const Color(0xFFC68A38),
@@ -2744,7 +2977,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                   }),
                 ),
                 statChip(
-                  label: '已完成',
+                  label: dtr('已完成', 'Done', '完了', '완료됨'),
                   count: doneCount,
                   active: _allStatus == 'done',
                   dotColor: context.muted,
@@ -2769,9 +3002,12 @@ class _WorkspacePageState extends State<WorkspacePage>
                     child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      statusPill('pending', '未完成'),
-                      statusPill('all', '全部'),
-                      statusPill('done', '已完成'),
+                      statusPill(
+                        'pending',
+                        dtr('未完成', 'Open', '未完了', '미완료'),
+                      ),
+                      statusPill('all', dtr('全部', 'All', 'すべて', '전체')),
+                      statusPill('done', dtr('已完成', 'Done', '完了', '완료됨')),
                     ],
                   ),
                 ),
@@ -2787,11 +3023,11 @@ class _WorkspacePageState extends State<WorkspacePage>
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      for (final (val, text) in const [
-                        ('all', '全部时间'),
-                        ('three-days', '三日内'),
-                        ('week', '本周'),
-                        ('month', '本月'),
+                      for (final (val, text) in [
+                        ('all', dtr('全部时间', 'Any Time', '全期間', '전체 기간')),
+                        ('three-days', dtr('三日内', '3 Days', '3日以内', '3일 이내')),
+                        ('week', dtr('本周', 'This Week', '今週', '이번 주')),
+                        ('month', dtr('本月', 'This Month', '今月', '이번 달')),
                       ])
                         Material(
                           key: Key('all-range-$val'),
@@ -2861,13 +3097,23 @@ class _WorkspacePageState extends State<WorkspacePage>
                                   JournalMenuEntry.item(
                                     value: '__all__',
                                     icon: Icons.layers_outlined,
-                                    label: '全部项目',
+                                    label: dtr(
+                                      '全部项目',
+                                      'All Projects',
+                                      'すべてのプロジェクト',
+                                      '전체 프로젝트',
+                                    ),
                                     selected: projectFilter == null,
                                   ),
                                   JournalMenuEntry.item(
                                     value: '__none__',
                                     icon: Icons.person_outline_rounded,
-                                    label: '个人待办（未归属项目）',
+                                    label: dtr(
+                                      '个人待办（未归属项目）',
+                                      'Personal (No project)',
+                                      '個人タスク（プロジェクト未設定）',
+                                      '개인 할 일 (프로젝트 없음)',
+                                    ),
                                     selected: projectFilter == '__none__',
                                   ),
                                   if (_controller.state.projects.isNotEmpty)
@@ -2877,7 +3123,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                                       value: p.id,
                                       icon: Icons.circle,
                                       label: p.status == 'archived'
-                                          ? '${p.title}（已归档）'
+                                          ? '${p.title}${dtr('（已归档）', ' (Archived)', '（アーカイブ）', ' (보관됨)')}'
                                           : p.title,
                                       selected: projectFilter == p.id,
                                     ),
@@ -2970,7 +3216,10 @@ class _WorkspacePageState extends State<WorkspacePage>
                       minimumSize: Size.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    child: const Text('重置', style: TextStyle(fontSize: 12.5)),
+                    child: Text(
+                      dtr('重置', 'Reset', 'リセット', '초기화'),
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
                   ),
               ],
             ),
@@ -3015,10 +3264,15 @@ class _WorkspacePageState extends State<WorkspacePage>
         ? _controller.state.project(projectFilter)
         : null;
     final scopeTitle = projectFilter == null
-        ? '当前范围'
+        ? dtr('当前范围', 'This scope', '現在の範囲', '현재 범위')
         : projectFilter == '__none__'
-        ? '个人待办'
-        : '「${activeProject?.title ?? '所选项目'}」';
+        ? dtr('个人待办', 'Personal tasks', '個人タスク', '개인 할 일')
+        : dtr(
+            '「${activeProject?.title ?? '所选项目'}」',
+            '“${activeProject?.title ?? 'Selected project'}”',
+            '「${activeProject?.title ?? '選択中のプロジェクト'}」',
+            '「${activeProject?.title ?? '선택한 프로젝트'}」',
+          );
 
     Widget doneCollapseBar() => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3059,7 +3313,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    '已完成',
+                    dtr('已完成', 'Completed', '完了済み', '완료됨'),
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -3077,7 +3331,12 @@ class _WorkspacePageState extends State<WorkspacePage>
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
-                      '${doneTasks.length} 件',
+                      dtr(
+                        '${doneTasks.length} 件',
+                        '${doneTasks.length}',
+                        '${doneTasks.length} 件',
+                        '${doneTasks.length}개',
+                      ),
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
@@ -3087,7 +3346,9 @@ class _WorkspacePageState extends State<WorkspacePage>
                   ),
                   const Spacer(),
                   Text(
-                    _allDoneExpanded ? '收起' : '点击展开',
+                    _allDoneExpanded
+                        ? dtr('收起', 'Collapse', '折りたたむ', '접기')
+                        : dtr('点击展开', 'Expand', 'クリックで展開', '눌러서 펼치기'),
                     style: TextStyle(fontSize: 12, color: context.muted),
                   ),
                 ],
@@ -3156,31 +3417,57 @@ class _WorkspacePageState extends State<WorkspacePage>
       if (pendingTasks.isNotEmpty) {
         final groups = _groupPendingWithStages(pendingTasks);
         final sections = <(String, List<TodoTask>)>[
-          if (groups.doing.isNotEmpty) ('正在进行', groups.doing),
-          if (groups.priority.isNotEmpty) ('重要事项', groups.priority),
+          if (groups.doing.isNotEmpty)
+            (dtr('正在进行', 'In Progress', '進行中', '진행 중'), groups.doing),
+          if (groups.priority.isNotEmpty)
+            (dtr('重要事项', 'Priority', '重要タスク', '중요 항목'), groups.priority),
           if (groups.todo.isNotEmpty)
             (
-              groups.doing.isEmpty && groups.priority.isEmpty ? '待办任务' : '其余待办',
+              groups.doing.isEmpty && groups.priority.isEmpty
+                  ? dtr('待办任务', 'To Do', '未完了タスク', '할 일')
+                  : dtr('其余待办', 'Other Tasks', 'その他の未完了', '나머지 할 일'),
               groups.todo,
             ),
         ];
         for (var i = 0; i < sections.length; i++) {
           final (label, items) = sections[i];
           if (i > 0) children.add(const SizedBox(height: 14));
-          children.add(SectionHeading(label, note: '${items.length} 件事'));
+          children.add(
+            SectionHeading(
+              label,
+              note: dtr(
+                '${items.length} 件事',
+                '${items.length} items',
+                '${items.length} 件',
+                '${items.length}개',
+              ),
+            ),
+          );
           children.add(_ruledTasks(items));
         }
       } else if (doneTasks.isNotEmpty) {
         children.add(
           emptyCard(
             cardKey: const Key('all-cleared-card'),
-            title: '手头待办已全部清空',
-            message: '$scopeTitle已累计完成 ${doneTasks.length} 件事。念念不忘，必有回响，可以记下新目标，或随时展开下方回看记录。',
+            title: dtr(
+              '手头待办已全部清空',
+              'All caught up!',
+              '手元の未完了タスクはすべて片付きました',
+              '남은 할 일을 모두 비웠어요',
+            ),
+            message: dtr(
+              '$scopeTitle已累计完成 ${doneTasks.length} 件事。念念不忘，必有回响，可以记下新目标，或随时展开下方回看记录。',
+              '$scopeTitle has ${doneTasks.length} completed tasks. Add a new goal anytime, or expand below to look back.',
+              '$scopeTitleでは累計 ${doneTasks.length} 件を完了しました。新しい目標を書き留めるか、下から記録を振り返れます。',
+              '$scopeTitle에서 누적 ${doneTasks.length}개를 완료했습니다. 새 목표를 적거나 아래에서 완료 기록을 펼쳐 볼 수 있어요.',
+            ),
             actions: [
               FilledButton.icon(
                 onPressed: _busy ? null : () => _openTask(),
                 icon: const Icon(Icons.add, size: 16),
-                label: const Text('记一件新事'),
+                label: Text(
+                  dtr('记一件新事', 'New Task', '新しいタスク', '새 할 일'),
+                ),
               ),
               OutlinedButton.icon(
                 key: const Key('all-cleared-toggle-done'),
@@ -3194,8 +3481,13 @@ class _WorkspacePageState extends State<WorkspacePage>
                 ),
                 label: Text(
                   _allDoneExpanded
-                      ? '收起已完成'
-                      : '查看已完成 (${doneTasks.length})',
+                      ? dtr('收起已完成', 'Hide Completed', '完了済みを隠す', '완료 항목 접기')
+                      : dtr(
+                          '查看已完成 (${doneTasks.length})',
+                          'View Completed (${doneTasks.length})',
+                          '完了済みを表示 (${doneTasks.length})',
+                          '완료 항목 보기 (${doneTasks.length})',
+                        ),
                 ),
               ),
               OutlinedButton.icon(
@@ -3204,7 +3496,9 @@ class _WorkspacePageState extends State<WorkspacePage>
                   _projectId = null;
                 }),
                 icon: const Icon(Icons.folder_outlined, size: 16),
-                label: const Text('项目管理'),
+                label: Text(
+                  dtr('项目管理', 'Projects', 'プロジェクト', '프로젝트'),
+                ),
               ),
             ],
           ),
@@ -3212,20 +3506,51 @@ class _WorkspacePageState extends State<WorkspacePage>
       } else {
         children.add(
           emptyCard(
-            title: projectFilter != null ? '当前筛选下还没有任务' : '这里还没有任务',
+            title: projectFilter != null
+                ? dtr(
+                    '当前筛选下还没有任务',
+                    'No tasks match this filter',
+                    '現在の条件に一致するタスクはありません',
+                    '현재 필터에 해당하는 할 일이 없습니다',
+                  )
+                : dtr(
+                    '这里还没有任务',
+                    'No tasks here yet',
+                    'ここにはまだタスクがありません',
+                    '아직 등록된 할 일이 없습니다',
+                  ),
             message: projectFilter != null
-                ? '$scopeTitle暂时没有记录任务，可以切换其他项目或直接添加新任务。'
-                : '一件一件记下，逐件完成。在上方输入框按回车即可快速记录。',
+                ? dtr(
+                    '$scopeTitle暂时没有记录任务，可以切换其他项目或直接添加新任务。',
+                    'No tasks recorded in $scopeTitle yet. Switch projects or add a new task directly.',
+                    '$scopeTitleにはまだタスクがありません。他のプロジェクトに切り替えるか、新しいタスクを追加してください。',
+                    '$scopeTitle에 아직 기록된 할 일이 없습니다. 다른 프로젝트로 전환하거나 새 할 일을 추가해 보세요.',
+                  )
+                : dtr(
+                    '一件一件记下，逐件完成。在上方输入框按回车即可快速记录。',
+                    'Write them down one by one, finish them one by one. Press Enter in the box above to capture quickly.',
+                    '一つずつ書き留めて、一つずつ仕上げましょう。上の入力欄でEnterを押すと素早く追加できます。',
+                    '하나씩 적어 두고 차근차근 끝내 보세요. 위 입력창에서 Enter를 누르면 빠르게 기록됩니다.',
+                  ),
             actions: [
               FilledButton.icon(
                 onPressed: _busy ? null : () => _openTask(),
                 icon: const Icon(Icons.add, size: 16),
-                label: const Text('添加任务'),
+                label: Text(
+                  dtr('添加任务', 'Add Task', 'タスクを追加', '할 일 추가'),
+                ),
               ),
               if (projectFilter != null)
                 OutlinedButton(
                   onPressed: () => setState(() => _allProjectFilter = null),
-                  child: const Text('查看全部项目'),
+                  child: Text(
+                    dtr(
+                      '查看全部项目',
+                      'Show All Projects',
+                      'すべてのプロジェクトを表示',
+                      '전체 프로젝트 보기',
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -3235,16 +3560,38 @@ class _WorkspacePageState extends State<WorkspacePage>
         children.add(doneCollapseBar());
       }
     } else if (_allStatus == 'done') {
-      children.add(SectionHeading('已完成', note: '${doneTasks.length} 件事'));
+      children.add(
+        SectionHeading(
+          dtr('已完成', 'Completed', '完了済み', '완료됨'),
+          note: dtr(
+            '${doneTasks.length} 件事',
+            '${doneTasks.length} items',
+            '${doneTasks.length} 件',
+            '${doneTasks.length}개',
+          ),
+        ),
+      );
       if (doneTasks.isEmpty) {
         children.add(
           emptyCard(
-            title: '还没有已完成任务',
-            message: '$scopeTitle暂时还没有完成记录，先从手头的待办开始吧。',
+            title: dtr(
+              '还没有已完成任务',
+              'No completed tasks yet',
+              '完了したタスクはまだありません',
+              '아직 완료된 할 일이 없습니다',
+            ),
+            message: dtr(
+              '$scopeTitle暂时还没有完成记录，先从手头的待办开始吧。',
+              'No completed records in $scopeTitle yet — start with an open task.',
+              '$scopeTitleにはまだ完了記録がありません。手元のタスクから始めましょう。',
+              '$scopeTitle에 아직 완료 기록이 없습니다. 눈앞의 할 일부터 시작해 보세요.',
+            ),
             actions: [
               OutlinedButton(
                 onPressed: () => setState(() => _allStatus = 'pending'),
-                child: const Text('回到未完成'),
+                child: Text(
+                  dtr('回到未完成', 'View Open Tasks', '未完了に戻る', '미완료 보기'),
+                ),
               ),
             ],
           ),
@@ -3256,13 +3603,32 @@ class _WorkspacePageState extends State<WorkspacePage>
       if (pendingTasks.isEmpty && doneTasks.isEmpty) {
         children.add(
           emptyCard(
-            title: projectFilter != null ? '当前筛选下还没有任务' : '这里还没有任务',
-            message: '一件一件记下，逐件完成。',
+            title: projectFilter != null
+                ? dtr(
+                    '当前筛选下还没有任务',
+                    'No tasks match this filter',
+                    '現在の条件に一致するタスクはありません',
+                    '현재 필터에 해당하는 할 일이 없습니다',
+                  )
+                : dtr(
+                    '这里还没有任务',
+                    'No tasks here yet',
+                    'ここにはまだタスクがありません',
+                    '아직 등록된 할 일이 없습니다',
+                  ),
+            message: dtr(
+              '一件一件记下，逐件完成。',
+              'Write them down one by one, finish them one by one.',
+              '一つずつ書き留めて、一つずつ仕上げましょう。',
+              '하나씩 적어 두고, 차근차근 끝내 보세요.',
+            ),
             actions: [
               FilledButton.icon(
                 onPressed: _busy ? null : () => _openTask(),
                 icon: const Icon(Icons.add, size: 16),
-                label: const Text('添加任务'),
+                label: Text(
+                  dtr('添加任务', 'Add Task', 'タスクを追加', '할 일 추가'),
+                ),
               ),
             ],
           ),
@@ -3270,13 +3636,31 @@ class _WorkspacePageState extends State<WorkspacePage>
       } else {
         if (pendingTasks.isNotEmpty) {
           children.add(
-            SectionHeading('待办任务', note: '${pendingTasks.length} 件事'),
+            SectionHeading(
+              dtr('待办任务', 'To Do', '未完了タスク', '할 일'),
+              note: dtr(
+                '${pendingTasks.length} 件事',
+                '${pendingTasks.length} items',
+                '${pendingTasks.length} 件',
+                '${pendingTasks.length}개',
+              ),
+            ),
           );
           children.add(_ruledTasks(pendingTasks));
         }
         if (doneTasks.isNotEmpty) {
           if (pendingTasks.isNotEmpty) children.add(const SizedBox(height: 16));
-          children.add(SectionHeading('已完成', note: '${doneTasks.length} 件事'));
+          children.add(
+            SectionHeading(
+              dtr('已完成', 'Completed', '完了済み', '완료됨'),
+              note: dtr(
+                '${doneTasks.length} 件事',
+                '${doneTasks.length} items',
+                '${doneTasks.length} 件',
+                '${doneTasks.length}개',
+              ),
+            ),
+          );
           children.add(_ruledTasks(doneTasks));
         }
       }
@@ -3322,7 +3706,17 @@ class _WorkspacePageState extends State<WorkspacePage>
 
     final children = <Widget>[];
     if (pendingTasks.isNotEmpty) {
-      children.add(SectionHeading('项目任务', note: '${pendingTasks.length} 件待办'));
+      children.add(
+        SectionHeading(
+          dtr('项目任务', 'Project Tasks', 'プロジェクトタスク', '프로젝트 할 일'),
+          note: dtr(
+            '${pendingTasks.length} 件待办',
+            '${pendingTasks.length} open',
+            '未完了 ${pendingTasks.length} 件',
+            '남은 할 일 ${pendingTasks.length}개',
+          ),
+        ),
+      );
       children.add(_ruledTasks(pendingTasks));
     } else if (doneTasks.isNotEmpty) {
       children.add(
@@ -3346,14 +3740,36 @@ class _WorkspacePageState extends State<WorkspacePage>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      isCompleted ? '这个项目已圆满结项' : '本项目任务已全部完成',
+                      isCompleted
+                          ? dtr(
+                              '这个项目已圆满结项',
+                              'Project Completed!',
+                              'このプロジェクトは完遂しました',
+                              '이 프로젝트가 성공적으로 마무리되었습니다',
+                            )
+                          : dtr(
+                              '本项目任务已全部完成',
+                              'All project tasks completed!',
+                              'プロジェクトのタスクをすべて完了しました',
+                              '이 프로젝트의 할 일을 모두 완료했어요',
+                            ),
                       style: Journal.heading(19),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       isCompleted
-                          ? '共完成 ${doneTasks.length} 件事。念念不忘，必有回响，可随时展开下方回看完成记录。'
-                          : '全部 ${doneTasks.length} 件事都已推进完成！可以顺手标记项目结项，或在下方展开回看记录。',
+                          ? dtr(
+                              '共完成 ${doneTasks.length} 件事。念念不忘，必有回响，可随时展开下方回看完成记录。',
+                              'Completed ${doneTasks.length} tasks in total. Expand below anytime to revisit your progress.',
+                              '合計 ${doneTasks.length} 件を完了しました。下を展開するといつでも記録を振り返れます。',
+                              '총 ${doneTasks.length}개의 할 일을 완료했습니다. 아래를 펼쳐 언제든 완료 기록을 돌아볼 수 있어요.',
+                            )
+                          : dtr(
+                              '全部 ${doneTasks.length} 件事都已推进完成！可以顺手标记项目结项，或在下方展开回看记录。',
+                              'All ${doneTasks.length} tasks are done! Mark the project completed, or expand below to review.',
+                              '全 ${doneTasks.length} 件が完了しました！プロジェクトを完了にするか、下から記録を確認できます。',
+                              '${doneTasks.length}개의 할 일을 모두 끝냈어요! 프로젝트를 완료 처리하거나 아래에서 기록을 확인해 보세요.',
+                            ),
                       style: TextStyle(
                         fontSize: 13.5,
                         color: context.muted,
@@ -3375,7 +3791,14 @@ class _WorkspacePageState extends State<WorkspacePage>
                               Icons.celebration_outlined,
                               size: 16,
                             ),
-                            label: const Text('标记项目结项'),
+                            label: Text(
+                              dtr(
+                                '标记项目结项',
+                                'Complete Project',
+                                'プロジェクトを完了にする',
+                                '프로젝트 완료 표시',
+                              ),
+                            ),
                           ),
                         OutlinedButton.icon(
                           key: const Key('project-cleared-toggle-done'),
@@ -3390,15 +3813,32 @@ class _WorkspacePageState extends State<WorkspacePage>
                           ),
                           label: Text(
                             _projectDoneExpanded
-                                ? '收起已完成'
-                                : '查看已完成 (${doneTasks.length})',
+                                ? dtr(
+                                    '收起已完成',
+                                    'Hide Completed',
+                                    '完了済みを隠す',
+                                    '완료 항목 접기',
+                                  )
+                                : dtr(
+                                    '查看已完成 (${doneTasks.length})',
+                                    'View Completed (${doneTasks.length})',
+                                    '完了済みを表示 (${doneTasks.length})',
+                                    '완료 항목 보기 (${doneTasks.length})',
+                                  ),
                           ),
                         ),
                         if (!isCompleted)
                           OutlinedButton.icon(
                             onPressed: _busy ? null : () => _openTask(),
                             icon: const Icon(Icons.add, size: 16),
-                            label: const Text('添加新任务'),
+                            label: Text(
+                              dtr(
+                                '添加新任务',
+                                'Add Task',
+                                '新しいタスクを追加',
+                                '새 할 일 추가',
+                              ),
+                            ),
                           ),
                       ],
                     ),
@@ -3410,7 +3850,12 @@ class _WorkspacePageState extends State<WorkspacePage>
         ),
       );
     } else {
-      children.add(SectionHeading('项目任务', note: '0 件事'));
+      children.add(
+        SectionHeading(
+          dtr('项目任务', 'Project Tasks', 'プロジェクトタスク', '프로젝트 할 일'),
+          note: dtr('0 件事', '0 items', '0 件', '0개'),
+        ),
+      );
       children.add(
         Padding(
           padding: const EdgeInsets.only(top: 28, bottom: 14),
@@ -3420,12 +3865,28 @@ class _WorkspacePageState extends State<WorkspacePage>
                 reduceMotion: _controller.state.settings.reduceMotion,
               ),
               const SizedBox(height: 10),
-              const Text(
-                '这里还没有任务',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+              Text(
+                dtr(
+                  '这里还没有任务',
+                  'No tasks here yet',
+                  'ここにはまだタスクがありません',
+                  '아직 등록된 할 일이 없습니다',
+                ),
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const SizedBox(height: 6),
-              Text('一件一件记下，逐件完成。', style: TextStyle(color: context.muted)),
+              Text(
+                dtr(
+                  '一件一件记下，逐件完成。',
+                  'Write them down one by one, finish them one by one.',
+                  '一つずつ書き留めて、一つずつ仕上げましょう。',
+                  '하나씩 적어 두고, 차근차근 끝내 보세요.',
+                ),
+                style: TextStyle(color: context.muted),
+              ),
             ],
           ),
         ),
@@ -3471,7 +3932,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    '已完成',
+                    dtr('已完成', 'Completed', '完了済み', '완료됨'),
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -3489,7 +3950,12 @@ class _WorkspacePageState extends State<WorkspacePage>
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
-                      '${doneTasks.length} 件',
+                      dtr(
+                        '${doneTasks.length} 件',
+                        '${doneTasks.length}',
+                        '${doneTasks.length} 件',
+                        '${doneTasks.length}개',
+                      ),
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
@@ -3499,7 +3965,9 @@ class _WorkspacePageState extends State<WorkspacePage>
                   ),
                   const Spacer(),
                   Text(
-                    _projectDoneExpanded ? '收起' : '点击展开',
+                    _projectDoneExpanded
+                        ? dtr('收起', 'Collapse', '折りたたむ', '접기')
+                        : dtr('点击展开', 'Expand', 'クリックで展開', '눌러서 펼치기'),
                     style: TextStyle(fontSize: 12, color: context.muted),
                   ),
                 ],
@@ -3600,26 +4068,35 @@ class _WorkspacePageState extends State<WorkspacePage>
     final groups = [
       (
         'doing',
-        '正在进行',
+        dtr('正在进行', 'In Progress', '進行中', '진행 중'),
         tasks.where((t) => t.status == 'doing').toList(),
         context.palette.primary,
       ),
       (
         'priority',
-        today ? '今日重点' : '当天重点',
+        today
+            ? dtr('今日重点', 'Today’s Priority', '今日の重点', '오늘의 중점')
+            : dtr('当天重点', 'Day’s Priority', '当日の重点', '그날의 중점'),
         tasks.where((t) => t.status == 'todo' && t.important).toList(),
         Journal.highlight,
       ),
       (
         'todo',
-        today ? '今日待办' : '当天待办',
+        today
+            ? dtr('今日待办', 'Today’s Tasks', '今日のタスク', '오늘의 할 일')
+            : dtr('当天待办', 'Day’s Tasks', '当日のタスク', '그날의 할 일'),
         tasks.where((t) => t.status == 'todo' && !t.important).toList(),
         Colors.transparent,
       ),
-      ('overdue', '此前未完成', overdue, Colors.transparent),
+      (
+        'overdue',
+        dtr('此前未完成', 'Overdue', '以前の未完了', '이전 미완료'),
+        overdue,
+        Colors.transparent,
+      ),
       (
         'completed',
-        '已完成',
+        dtr('已完成', 'Completed', '完了済み', '완료됨'),
         tasks.where((t) => t.status == 'done').toList(),
         Colors.transparent,
       ),
@@ -3638,14 +4115,43 @@ class _WorkspacePageState extends State<WorkspacePage>
                   const SketchArt(kind: 'letter', width: 124),
                   const SizedBox(height: 6),
                   Text(
-                    today ? '今天还没有安排' : '这天还没有安排',
+                    today
+                        ? dtr(
+                            '今天还没有安排',
+                            'Nothing scheduled for today',
+                            '今日の予定はまだありません',
+                            '오늘 예정된 할 일이 없습니다',
+                          )
+                        : dtr(
+                            '这天还没有安排',
+                            'Nothing scheduled for this day',
+                            'この日の予定はまだありません',
+                            '이날 예정된 할 일이 없습니다',
+                          ),
                     style: Journal.heading(18),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     suggestions.isEmpty
-                        ? '在上方记下一件事，或从待安排中挑选。'
-                        : '可以从下面直接挑一件加入${today ? '今天' : '当天'}，或在上方快速记下新事。',
+                        ? dtr(
+                            '在上方记下一件事，或从待安排中挑选。',
+                            'Add a task above, or pick one from Inbox.',
+                            '上から追加するか、未定ボックスから選びましょう。',
+                            '위에서 할 일을 적거나 대기함에서 골라 보세요.',
+                          )
+                        : (today
+                              ? dtr(
+                                  '可以从下面直接挑一件加入今天，或在上方快速记下新事。',
+                                  'Pick an item below for Today, or jot a new one above.',
+                                  '下から選んで今日に追加するか、上から新しいタスクを記録できます。',
+                                  '아래에서 바로 골라 오늘에 추가하거나 위에서 새 할 일을 적어 보세요.',
+                                )
+                              : dtr(
+                                  '可以从下面直接挑一件加入当天，或在上方快速记下新事。',
+                                  'Pick an item below for this day, or jot a new one above.',
+                                  '下から選んでこの日に追加するか、上から新しいタスクを記録できます。',
+                                  '아래에서 바로 골라 이날에 추가하거나 위에서 새 할 일을 적어 보세요.',
+                                )),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   if (suggestions.isNotEmpty) ...[
@@ -3719,7 +4225,19 @@ class _WorkspacePageState extends State<WorkspacePage>
                                           MaterialTapTargetSize.shrinkWrap,
                                     ),
                                     child: Text(
-                                      today ? '加入今天' : '加入当天',
+                                      today
+                                          ? dtr(
+                                              '加入今天',
+                                              'Add to Today',
+                                              '今日に追加',
+                                              '오늘에 추가',
+                                            )
+                                          : dtr(
+                                              '加入当天',
+                                              'Add to Day',
+                                              'この日に追加',
+                                              '이날에 추가',
+                                            ),
                                       style: const TextStyle(fontSize: 12),
                                     ),
                                   ),
@@ -3734,7 +4252,14 @@ class _WorkspacePageState extends State<WorkspacePage>
                   const SizedBox(height: 6),
                   TextButton(
                     onPressed: () => setState(() => _view = 'inbox'),
-                    child: const Text('查看待安排 →'),
+                    child: Text(
+                      dtr(
+                        '查看待安排 →',
+                        'Open Inbox →',
+                        '未定ボックスを見る →',
+                        '대기함 보기 →',
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -3809,7 +4334,19 @@ class _WorkspacePageState extends State<WorkspacePage>
                         ),
                         icon: const Icon(Icons.wb_sunny_outlined, size: 14),
                         label: Text(
-                          today ? '全部顺延到今天' : '全部移到当天',
+                          today
+                              ? dtr(
+                                  '全部顺延到今天',
+                                  'Move All to Today',
+                                  'すべて今日へ順延',
+                                  '모두 오늘로 순연',
+                                )
+                              : dtr(
+                                  '全部移到当天',
+                                  'Move All to Day',
+                                  'すべてこの日へ移動',
+                                  '모두 이날로 이동',
+                                ),
                           style: const TextStyle(fontSize: 12),
                         ),
                       ),
@@ -3830,9 +4367,14 @@ class _WorkspacePageState extends State<WorkspacePage>
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           foregroundColor: context.muted,
                         ),
-                        child: const Text(
-                          '放回待安排',
-                          style: TextStyle(fontSize: 12),
+                        child: Text(
+                          dtr(
+                            '放回待安排',
+                            'Move to Inbox',
+                            '未定ボックスへ戻す',
+                            '대기함으로 이동',
+                          ),
+                          style: const TextStyle(fontSize: 12),
                         ),
                       ),
                     ],
@@ -3894,10 +4436,10 @@ class _WorkspacePageState extends State<WorkspacePage>
       anchorRect: Rect.fromLTWH(local.dx, local.dy, 0, 0),
       width: 172,
       entries: [
-        const JournalMenuEntry.item(
+        JournalMenuEntry.item(
           value: 'edit',
           icon: Icons.edit_outlined,
-          label: '编辑任务',
+          label: dtr('编辑任务', 'Edit Task', 'タスクを編集', '할 일 편집'),
         ),
         if (canAct) ...[
           JournalMenuEntry.item(
@@ -3905,39 +4447,45 @@ class _WorkspacePageState extends State<WorkspacePage>
             icon: task.status == 'doing'
                 ? Icons.pause_rounded
                 : Icons.play_arrow_rounded,
-            label: task.status == 'doing' ? '回到待办' : '开始任务',
+            label: task.status == 'doing'
+                ? dtr('回到待办', 'Back to To Do', '未着手に戻す', '할 일로 되돌리기')
+                : dtr('开始任务', 'Start Task', '着手する', '시작하기'),
           ),
           JournalMenuEntry.item(
             value: 'focus',
             icon: Icons.timer_outlined,
-            label: _controller.focus.state.active ? '查看计时' : '专注',
+            label: _controller.focus.state.active
+                ? dtr('查看计时', 'View Timer', 'タイマーを見る', '타이머 보기')
+                : dtr('专注', 'Focus', '集中する', '집중'),
           ),
           JournalMenuEntry.item(
             value: 'priority',
             icon: task.important
                 ? Icons.star_rounded
                 : Icons.star_outline_rounded,
-            label: task.important ? '取消重要' : '标记重要',
+            label: task.important
+                ? dtr('取消重要', 'Unmark Priority', '重要を解除', '중요 해제')
+                : dtr('标记重要', 'Mark Priority', '重要にする', '중요 표시'),
           ),
           const JournalMenuEntry.divider(),
           if (task.scheduledOn != _today)
-            const JournalMenuEntry.item(
+            JournalMenuEntry.item(
               value: 'today',
               icon: Icons.today_outlined,
-              label: '移到今天',
+              label: dtr('移到今天', 'Move to Today', '今日へ移動', '오늘로 이동'),
             ),
           if (task.scheduledOn != tomorrow)
-            const JournalMenuEntry.item(
+            JournalMenuEntry.item(
               value: 'tomorrow',
               icon: Icons.event_outlined,
-              label: '移到明天',
+              label: dtr('移到明天', 'Move to Tomorrow', '明日へ移動', '내일로 이동'),
             ),
         ],
         if (task.kind == 'stage')
-          const JournalMenuEntry.item(
+          JournalMenuEntry.item(
             value: 'child',
             icon: Icons.add_rounded,
-            label: '添加子任务',
+            label: dtr('添加子任务', 'Add Subtask', 'サブタスクを追加', '하위 할 일 추가'),
           ),
       ],
     );
@@ -3982,22 +4530,43 @@ class _WorkspacePageState extends State<WorkspacePage>
     final badges = <String>[
       if (task.kind == 'stage')
         progress.total == 0
-            ? '总任务'
-            : '总任务 · ${progress.completed}/${progress.total} 子任务',
+            ? dtr('总任务', 'Stage', '親タスク', '상위 할 일')
+            : dtr(
+                '总任务 · ${progress.completed}/${progress.total} 子任务',
+                'Stage · ${progress.completed}/${progress.total} subtasks',
+                '親タスク · ${progress.completed}/${progress.total} サブタスク',
+                '상위 할 일 · 하위 ${progress.completed}/${progress.total}',
+              ),
       if (task.parentId != null)
-        '↳ ${state.task(task.parentId!)?.title ?? '总任务'}',
-      const {
-            'work': '工作',
-            'study': '学习',
-            'life': '生活',
-            'entertainment': '娱乐',
-          }[task.category] ??
-          task.category,
+        '↳ ${state.task(task.parentId!)?.title ?? dtr('总任务', 'Stage', '親タスク', '상위 할 일')}',
+      switch (task.category) {
+        'work' => dtr('工作', 'Work', '仕事', '업무'),
+        'study' => dtr('学习', 'Study', '学習', '학습'),
+        'life' => dtr('生活', 'Life', '生活', '생활'),
+        'entertainment' => dtr('娱乐', 'Leisure', '娯楽', '여가'),
+        _ => task.category,
+      },
       if (task.scheduledOn != null && (!daily || task.scheduledOn != _today))
-        '安排 ${task.scheduledOn}',
-      if (task.dueOn != null) '截止 ${task.dueOn}',
+        dtr(
+          '安排 ${task.scheduledOn}',
+          'Scheduled ${task.scheduledOn}',
+          '予定 ${task.scheduledOn}',
+          '예정 ${task.scheduledOn}',
+        ),
+      if (task.dueOn != null)
+        dtr(
+          '截止 ${task.dueOn}',
+          'Due ${task.dueOn}',
+          '期限 ${task.dueOn}',
+          '마감 ${task.dueOn}',
+        ),
       if (task.reminderAt != null && task.status != 'done')
-        '提醒 ${reminderLabel(task.reminderAt!)}',
+        dtr(
+          '提醒 ${reminderLabel(task.reminderAt!)}',
+          'Remind ${reminderLabel(task.reminderAt!)}',
+          '通知 ${reminderLabel(task.reminderAt!)}',
+          '알림 ${reminderLabel(task.reminderAt!)}',
+        ),
     ];
     final colors = context.palette;
     final done = task.status == 'done';
@@ -4098,20 +4667,25 @@ class _WorkspacePageState extends State<WorkspacePage>
                                 children: [
                                   if (task.important && !actionable)
                                     _badge(
-                                      '★ 重要',
+                                      dtr('★ 重要', '★ Priority', '★ 重要', '★ 중요'),
                                       colors.secondaryContainer,
                                       colors.onSecondaryContainer,
                                     ),
                                   if (task.urgent)
                                     _badge(
-                                      '⚡ 紧急',
+                                      dtr('⚡ 紧急', '⚡ Urgent', '⚡ 緊急', '⚡ 긴급'),
                                       colors.errorContainer,
                                       colors.onErrorContainer,
                                     ),
                                   if (doing &&
                                       (!daily || task.scheduledOn != _dayOn))
                                     _badge(
-                                      '进行中',
+                                      dtr(
+                                        '进行中',
+                                        'In Progress',
+                                        '進行中',
+                                        '진행 중',
+                                      ),
                                       colors.primaryContainer,
                                       colors.onPrimaryContainer,
                                     ),
@@ -4145,7 +4719,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                           children: [
                             _miniSchedulePill(
                               key: Key('inbox-today-${task.id}'),
-                              label: '今天',
+                              label: dtr('今天', 'Today', '今日', '오늘'),
                               icon: Icons.wb_sunny_outlined,
                               primary: true,
                               onTap: () =>
@@ -4154,7 +4728,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                             const SizedBox(width: 4),
                             _miniSchedulePill(
                               key: Key('inbox-tomorrow-${task.id}'),
-                              label: '明天',
+                              label: dtr('明天', 'Tomorrow', '明日', '내일'),
                               icon: Icons.event_outlined,
                               primary: false,
                               onTap: () =>
@@ -4169,7 +4743,14 @@ class _WorkspacePageState extends State<WorkspacePage>
                         keepVisible: doing,
                         child: IconButton(
                           key: Key('activity-${task.id}'),
-                          tooltip: doing ? '回到待办' : '开始',
+                          tooltip: doing
+                              ? dtr(
+                                  '回到待办',
+                                  'Back to To Do',
+                                  '未着手に戻す',
+                                  '할 일로 되돌리기',
+                                )
+                              : dtr('开始', 'Start', '開始', '시작'),
                           onPressed: _busy ? null : () => _changeDailyTask(task),
                           icon: Icon(
                             doing
@@ -4183,8 +4764,9 @@ class _WorkspacePageState extends State<WorkspacePage>
                       hoverReveal(
                         child: IconButton(
                           key: Key('focus-${task.id}'),
-                          tooltip:
-                              _controller.focus.state.active ? '查看计时' : '专注',
+                          tooltip: _controller.focus.state.active
+                              ? dtr('查看计时', 'View Timer', 'タイマーを見る', '타이머 보기')
+                              : dtr('专注', 'Focus', '集中する', '집중'),
                           onPressed: _busy ? null : () => _openFocus(task),
                           icon: const Icon(Icons.timer_outlined, size: 19),
                         ),
@@ -4193,7 +4775,19 @@ class _WorkspacePageState extends State<WorkspacePage>
                         keepVisible: task.important,
                         child: IconButton(
                           key: Key('priority-${task.id}'),
-                          tooltip: task.important ? '取消重要' : '标记重要',
+                          tooltip: task.important
+                              ? dtr(
+                                  '取消重要',
+                                  'Unmark Priority',
+                                  '重要を解除',
+                                  '중요 해제',
+                                )
+                              : dtr(
+                                  '标记重要',
+                                  'Mark Priority',
+                                  '重要にする',
+                                  '중요 표시',
+                                ),
                           onPressed: _busy
                               ? null
                               : () => _changeDailyTask(task, priority: true),
@@ -4214,7 +4808,12 @@ class _WorkspacePageState extends State<WorkspacePage>
                         keepVisible: progress.total == 0,
                         child: IconButton(
                           key: Key('add-child-${task.id}'),
-                          tooltip: '添加子任务',
+                          tooltip: dtr(
+                            '添加子任务',
+                            'Add Subtask',
+                            'サブタスクを追加',
+                            '하위 할 일 추가',
+                          ),
                           onPressed: _busy
                               ? null
                               : () => _openTask(parent: task),
@@ -4224,7 +4823,12 @@ class _WorkspacePageState extends State<WorkspacePage>
                     hoverReveal(
                       child: Builder(
                         builder: (button) => IconButton(
-                          tooltip: '更多操作',
+                          tooltip: dtr(
+                            '更多操作',
+                            'More actions',
+                            'その他の操作',
+                            '더보기',
+                          ),
                           onPressed: _busy
                               ? null
                               : () {
@@ -4380,12 +4984,12 @@ class _WorkspacePageState extends State<WorkspacePage>
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        for (final entry in const [
-                          ('active', '进行中'),
-                          ('paused', '暂歇'),
-                          ('completed', '已完成'),
-                          ('archived', '已归档'),
-                          ('all', '全部'),
+                        for (final entry in [
+                          ('active', dtr('进行中', 'Active', '進行中', '진행 중')),
+                          ('paused', dtr('暂歇', 'Paused', '一時休止', '일시중지')),
+                          ('completed', dtr('已完成', 'Completed', '完了', '완료')),
+                          ('archived', dtr('已归档', 'Archived', 'アーカイブ', '보관됨')),
+                          ('all', dtr('全部', 'All', 'すべて', '전체')),
                         ])
                           ChoiceChip(
                             label: Text('${entry.$2} ${counts[entry.$1] ?? 0}'),
@@ -4408,8 +5012,13 @@ class _WorkspacePageState extends State<WorkspacePage>
                                 _controller.state.settings.reduceMotion,
                           ),
                           const SizedBox(height: 10),
-                          const Text(
-                            '暂无项目。可以从手帐模板快速建一个，或先记录独立待办。',
+                          Text(
+                            dtr(
+                              '暂无项目。可以从手帐模板快速建一个，或先记录独立待办。',
+                              'No projects yet. Create one quickly from a starter template, or jot down standalone tasks first.',
+                              'まだプロジェクトがありません。テンプレートから素早く作成するか、個人タスクから始めましょう。',
+                              '아직 프로젝트가 없습니다. 템플릿으로 빠르게 만들거나 개인 할 일부터 기록해 보세요.',
+                            ),
                             textAlign: TextAlign.center,
                           ),
                         ],
@@ -4420,7 +5029,12 @@ class _WorkspacePageState extends State<WorkspacePage>
                       padding: const EdgeInsets.symmetric(vertical: 28),
                       child: Center(
                         child: Text(
-                          '当前状态下还没有项目',
+                          dtr(
+                            '当前状态下还没有项目',
+                            'No projects with this status',
+                            'このステータスのプロジェクトはありません',
+                            '현재 상태에 해당하는 프로젝트가 없습니다',
+                          ),
                           style: TextStyle(color: context.muted),
                         ),
                       ),
@@ -4430,8 +5044,18 @@ class _WorkspacePageState extends State<WorkspacePage>
                   if (_controller.isLoggedIn && teamProjects.isNotEmpty) ...[
                     const SizedBox(height: 20),
                     SectionHeading(
-                      '小队协作项目',
-                      note: '${teamProjects.length} 个',
+                      dtr(
+                        '小队协作项目',
+                        'Squad Projects',
+                        '小隊の共同プロジェクト',
+                        '소대 협업 프로젝트',
+                      ),
+                      note: dtr(
+                        '${teamProjects.length} 个',
+                        '${teamProjects.length}',
+                        '${teamProjects.length} 件',
+                        '${teamProjects.length}개',
+                      ),
                     ),
                     const SizedBox(height: 8),
                     for (final item in teamProjects)
@@ -4485,7 +5109,12 @@ class _WorkspacePageState extends State<WorkspacePage>
                                       ),
                                     ),
                                     Text(
-                                      '${item.project.doneTasks} / ${item.project.totalTasks} 完成',
+                                      dtr(
+                                        '${item.project.doneTasks} / ${item.project.totalTasks} 完成',
+                                        '${item.project.doneTasks} / ${item.project.totalTasks} done',
+                                        '${item.project.doneTasks} / ${item.project.totalTasks} 完了',
+                                        '${item.project.doneTasks} / ${item.project.totalTasks} 완료',
+                                      ),
                                       style: TextStyle(
                                         fontSize: 12,
                                         color: context.muted,
@@ -4528,10 +5157,20 @@ class _WorkspacePageState extends State<WorkspacePage>
             project.status == 'archived'
         ? null
         : health.daysRemaining! < 0
-        ? '逾期 ${health.daysRemaining!.abs()} 天'
+        ? dtr(
+            '逾期 ${health.daysRemaining!.abs()} 天',
+            '${health.daysRemaining!.abs()}d overdue',
+            '${health.daysRemaining!.abs()}日超過',
+            '${health.daysRemaining!.abs()}일 지남',
+          )
         : health.daysRemaining == 0
-        ? '今天截止'
-        : '剩 ${health.daysRemaining} 天';
+        ? dtr('今天截止', 'Due today', '今日が期限', '오늘 마감')
+        : dtr(
+            '剩 ${health.daysRemaining} 天',
+            '${health.daysRemaining}d left',
+            '残り ${health.daysRemaining} 日',
+            '${health.daysRemaining}일 남음',
+          );
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: InkWell(
@@ -4559,7 +5198,8 @@ class _WorkspacePageState extends State<WorkspacePage>
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
-                      projectStatusLabels[project.status] ?? '进行中',
+                      projectStatusLabels[project.status] ??
+                          dtr('进行中', 'Active', '進行中', '진행 중'),
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -4591,14 +5231,24 @@ class _WorkspacePageState extends State<WorkspacePage>
                     ),
                   ),
                   IconButton(
-                    tooltip: '邀请别人一起做',
+                    tooltip: dtr(
+                      '邀请别人一起做',
+                      'Invite collaborators',
+                      'メンバーを招待して共同作業',
+                      '함께할 멤버 초대',
+                    ),
                     onPressed: _busy
                         ? null
                         : () => _openInviteCollaborate(project),
                     icon: const Icon(Icons.person_add_alt_1_outlined, size: 19),
                   ),
                   IconButton(
-                    tooltip: '设定完工奖励',
+                    tooltip: dtr(
+                      '设定完工奖励',
+                      'Set completion reward',
+                      '完遂ご褒美を設定',
+                      '완수 보상 설정',
+                    ),
                     onPressed: _busy
                         ? null
                         : () => _openReward(
@@ -4608,7 +5258,12 @@ class _WorkspacePageState extends State<WorkspacePage>
                     icon: const Icon(Icons.card_giftcard_outlined, size: 19),
                   ),
                   IconButton(
-                    tooltip: '项目设置',
+                    tooltip: dtr(
+                      '项目设置',
+                      'Project settings',
+                      'プロジェクト設定',
+                      '프로젝트 설정',
+                    ),
                     onPressed: _busy ? null : () => _openProject(project),
                     icon: const Icon(Icons.tune, size: 19),
                   ),
@@ -4628,22 +5283,42 @@ class _WorkspacePageState extends State<WorkspacePage>
                 spacing: 10,
                 children: [
                   Text(
-                    '${health.done} / ${health.total} 件完成',
+                    dtr(
+                      '${health.done} / ${health.total} 件完成',
+                      '${health.done} / ${health.total} done',
+                      '${health.done} / ${health.total} 件完了',
+                      '${health.done} / ${health.total}개 완료',
+                    ),
                     style: TextStyle(fontSize: 12, color: context.muted),
                   ),
                   if (health.stagesTotal > 0)
                     Text(
-                      '${health.stagesDone}/${health.stagesTotal} 阶段',
+                      dtr(
+                        '${health.stagesDone}/${health.stagesTotal} 阶段',
+                        '${health.stagesDone}/${health.stagesTotal} stages',
+                        '${health.stagesDone}/${health.stagesTotal} フェーズ',
+                        '${health.stagesDone}/${health.stagesTotal} 단계',
+                      ),
                       style: TextStyle(fontSize: 12, color: context.muted),
                     ),
                   if (health.focusMinutes > 0)
                     Text(
-                      '专注 ${health.focusMinutes} 分钟',
+                      dtr(
+                        '专注 ${health.focusMinutes} 分钟',
+                        '${health.focusMinutes}m focused',
+                        '集中 ${health.focusMinutes} 分',
+                        '집중 ${health.focusMinutes}분',
+                      ),
                       style: TextStyle(fontSize: 12, color: context.muted),
                     ),
                   if (health.overdue > 0)
                     Text(
-                      '${health.overdue} 逾期',
+                      dtr(
+                        '${health.overdue} 逾期',
+                        '${health.overdue} overdue',
+                        '期限超過 ${health.overdue}',
+                        '${health.overdue}개 지연',
+                      ),
                       style: const TextStyle(
                         fontSize: 12,
                         color: Color(0xFFC06A4B),
@@ -4668,7 +5343,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                   child: Row(
                     children: [
                       Text(
-                        '下一步',
+                        dtr('下一步', 'Next', '次の一歩', '다음 단계'),
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,

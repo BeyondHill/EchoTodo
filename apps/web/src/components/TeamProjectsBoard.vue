@@ -8,6 +8,7 @@ import {
   projectColorHex,
   templateInitialTeamTasks,
 } from '../domain/projects.ts';
+import { useWorkspaceI18n } from '../i18n/workspace.ts';
 import { useTeams } from '../state/useTeams.ts';
 import UiIcon from './UiIcon.vue';
 
@@ -19,13 +20,9 @@ const props = defineProps<{
 }>();
 
 const teams = useTeams();
+const { tx, projectStatusMap, projectColorLabelsMap, projectTemplatesMap } = useWorkspaceI18n();
 
-const statusLabels: Record<TeamProjectStatus, string> = {
-  active: '进行中',
-  paused: '暂歇',
-  completed: '已完成',
-  archived: '已归档',
-};
+const statusLabels = computed(() => projectStatusMap.value);
 
 const selectedProjectId = ref<string | null>(props.initialProjectId ?? null);
 const stageFilter = ref<string>('all');
@@ -76,7 +73,7 @@ const memberWorkload = computed(() => {
   const map = new Map<string, { name: string; active: number; done: number }>();
   for (const t of projectTasks.value) {
     const key = t.assigneeUserId ?? 'unassigned';
-    const name = t.assigneeName ?? '待认领';
+    const name = t.assigneeName ?? tx('待认领', 'Unclaimed', '未担当', '미지정');
     const cur = map.get(key) ?? { name, active: 0, done: 0 };
     if (t.status === 'done') cur.done++;
     else cur.active++;
@@ -172,7 +169,7 @@ async function submitProject() {
 }
 
 async function confirmDeleteProject(project: TeamProject) {
-  if (!window.confirm(`确认删除协作项目「${project.title}」？关联的任务会保留在小队共享任务中。`)) return;
+  if (!window.confirm(tx(`确认删除协作项目「${project.title}」？关联的任务会保留在小队共享任务中。`, `Delete squad project “${project.title}”? Linked tasks will remain in your squad’s shared tasks.`, `共同プロジェクト「${project.title}」を削除しますか？関連タスクは小隊の共有タスクに残ります。`, `협업 프로젝트 「${project.title}」을(를) 삭제할까요? 연결된 할 일은 소대 공동 할 일에 유지됩니다.`))) return;
   const ok = await teams.deleteProject(props.detail.team.id, project.id, props.today);
   if (ok && selectedProjectId.value === project.id) {
     selectedProjectId.value = null;
@@ -254,14 +251,14 @@ async function saveNotes() {
   <section class="team-projects-wrap">
     <template v-if="!activeProject">
       <div class="section-bar">
-        <span class="muted">和小队成员一起推进长期项目，用 3 列看板协作分工</span>
+        <span class="muted">{{ tx('和小队成员一起推进长期项目，用 3 列看板协作分工', 'Advance long-term goals with your squad on a shared 3-column Kanban board', '小隊メンバーと3列カンバンで長期プロジェクトを分担・進行します', '소대 멤버들과 3열 칸반 보드로 장기 프로젝트를 함께 분담하고 진행합니다') }}</span>
         <button class="button secondary" :disabled="teams.busy" @click="openCreateProject">
-          <UiIcon name="plus" /><span>新建协作项目</span>
+          <UiIcon name="plus" /><span>{{ tx('新建协作项目', 'New Squad Project', '共同プロジェクトを作成', '새 협업 프로젝트') }}</span>
         </button>
       </div>
 
       <p v-if="!detail.projects.length" class="surface empty-card muted">
-        小队还没有协作项目。新建一个项目（支持套用模板），把目标拆成大家可认领的任务吧。
+        {{ tx('小队还没有协作项目。新建一个项目（支持套用模板），把目标拆成大家可认领的任务吧。', 'No squad projects yet. Create one (templates supported) and break your goal into claimable tasks.', 'まだ共同プロジェクトがありません。テンプレートから作成して、みんなが担当できるタスクに分けましょう。', '아직 협업 프로젝트가 없습니다. 템플릿으로 새 프로젝트를 만들고 멤버들이 맡을 수 있는 할 일로 나누어 보세요.') }}
       </p>
 
       <div v-else class="tp-grid">
@@ -274,19 +271,19 @@ async function saveNotes() {
         >
           <div class="tp-card-head">
             <span class="tp-status">{{ statusLabels[proj.status] }}</span>
-            <span v-if="proj.dueOn" class="muted tp-due">截止 {{ proj.dueOn.slice(5) }}</span>
+            <span v-if="proj.dueOn" class="muted tp-due">{{ tx(`截止 ${proj.dueOn.slice(5)}`, `Due ${proj.dueOn.slice(5)}`, `期限 ${proj.dueOn.slice(5)}`, `마감 ${proj.dueOn.slice(5)}`) }}</span>
           </div>
           <h3>{{ proj.title }}</h3>
           <p v-if="proj.description" class="muted tp-desc">{{ proj.description }}</p>
           <div class="tp-stats muted">
-            <span>{{ proj.doneTasks }} / {{ proj.totalTasks }} 完成</span>
-            <span v-if="proj.doingTasks">{{ proj.doingTasks }} 进行中</span>
-            <span v-if="proj.overdueTasks" class="overdue-text">{{ proj.overdueTasks }} 逾期</span>
+            <span>{{ tx(`${proj.doneTasks} / ${proj.totalTasks} 完成`, `${proj.doneTasks} / ${proj.totalTasks} done`, `${proj.doneTasks} / ${proj.totalTasks} 完了`, `${proj.doneTasks} / ${proj.totalTasks} 완료`) }}</span>
+            <span v-if="proj.doingTasks">{{ tx(`${proj.doingTasks} 进行中`, `${proj.doingTasks} in progress`, `${proj.doingTasks} 進行中`, `${proj.doingTasks} 진행 중`) }}</span>
+            <span v-if="proj.overdueTasks" class="overdue-text">{{ tx(`${proj.overdueTasks} 逾期`, `${proj.overdueTasks} overdue`, `${proj.overdueTasks} 超過`, `${proj.overdueTasks} 지연`) }}</span>
           </div>
           <progress :max="proj.totalTasks || 1" :value="proj.doneTasks"></progress>
           <div class="tp-card-actions" @click.stop>
-            <button type="button" class="text-button" @click="selectedProjectId = proj.id">进入看板</button>
-            <button type="button" class="text-button" @click="openEditProject(proj)">编辑</button>
+            <button type="button" class="text-button" @click="selectedProjectId = proj.id">{{ tx('进入看板', 'Open Board', 'カンバンを開く', '칸반 열기') }}</button>
+            <button type="button" class="text-button" @click="openEditProject(proj)">{{ tx('编辑', 'Edit', '編集', '편집') }}</button>
             <button
               v-if="detail.team.myRole === 'owner' || proj.createdBy === myUserId"
               type="button"
@@ -294,7 +291,7 @@ async function saveNotes() {
               :disabled="teams.busy"
               @click="confirmDeleteProject(proj)"
             >
-              删除
+              {{ tx('删除', 'Delete', '削除', '삭제') }}
             </button>
           </div>
         </article>
@@ -304,13 +301,13 @@ async function saveNotes() {
     <template v-else>
       <div class="surface tp-detail-head" :style="{ '--proj-accent': projectColorHex(activeProject.color) }">
         <div class="tp-detail-top">
-          <button type="button" class="text-button" @click="selectedProjectId = null">← 返回项目列表</button>
+          <button type="button" class="text-button" @click="selectedProjectId = null">{{ tx('← 返回项目列表', '← Back to Projects', '← 一覧へ戻る', '← 프로젝트 목록으로') }}</button>
           <div class="tp-detail-actions">
             <button type="button" class="button secondary" @click="copyTeamInviteCode">
-              👥 邀请成员 · {{ detail.team.inviteCode }}（{{ copiedInvite ? '已复制' : '复制' }}）
+              {{ tx(`👥 邀请成员 · ${detail.team.inviteCode}（${copiedInvite ? '已复制' : '复制'}）`, `👥 Invite · ${detail.team.inviteCode} (${copiedInvite ? 'Copied' : 'Copy'})`, `👥 メンバー招待 · ${detail.team.inviteCode}（${copiedInvite ? 'コピー済み' : 'コピー'}）`, `👥 멤버 초대 · ${detail.team.inviteCode} (${copiedInvite ? '복사됨' : '복사'})`) }}
             </button>
             <button type="button" class="button secondary" :disabled="teams.busy" @click="openEditProject(activeProject)">
-              项目设置
+              {{ tx('项目设置', 'Project Settings', 'プロジェクト設定', '프로젝트 설정') }}
             </button>
             <button
               v-if="detail.team.myRole === 'owner' || activeProject.createdBy === myUserId"
@@ -319,7 +316,7 @@ async function saveNotes() {
               :disabled="teams.busy"
               @click="confirmDeleteProject(activeProject)"
             >
-              删除项目
+              {{ tx('删除项目', 'Delete Project', 'プロジェクトを削除', '프로젝트 삭제') }}
             </button>
           </div>
         </div>
@@ -329,16 +326,16 @@ async function saveNotes() {
         </div>
         <p v-if="activeProject.description" class="muted tp-detail-desc">{{ activeProject.description }}</p>
         <div class="tp-detail-meta muted">
-          <span>进度 {{ activeProject.doneTasks }} / {{ activeProject.totalTasks }}</span>
-          <span v-if="activeProject.doingTasks">进行中 {{ activeProject.doingTasks }}</span>
-          <span v-if="activeProject.overdueTasks" class="overdue-text">逾期 {{ activeProject.overdueTasks }}</span>
+          <span>{{ tx(`进度 ${activeProject.doneTasks} / ${activeProject.totalTasks}`, `Progress ${activeProject.doneTasks} / ${activeProject.totalTasks}`, `進捗 ${activeProject.doneTasks} / ${activeProject.totalTasks}`, `진행도 ${activeProject.doneTasks} / ${activeProject.totalTasks}`) }}</span>
+          <span v-if="activeProject.doingTasks">{{ tx(`进行中 ${activeProject.doingTasks}`, `${activeProject.doingTasks} in progress`, `進行中 ${activeProject.doingTasks}`, `진행 중 ${activeProject.doingTasks}`) }}</span>
+          <span v-if="activeProject.overdueTasks" class="overdue-text">{{ tx(`逾期 ${activeProject.overdueTasks}`, `${activeProject.overdueTasks} overdue`, `超過 ${activeProject.overdueTasks}`, `지연 ${activeProject.overdueTasks}`) }}</span>
           <span v-if="activeProject.startOn || activeProject.dueOn">
-            时间 {{ activeProject.startOn ?? '未定' }} → {{ activeProject.dueOn ?? '未定' }}
+            {{ tx(`时间 ${activeProject.startOn ?? '未定'} → ${activeProject.dueOn ?? '未定'}`, `Timeline ${activeProject.startOn ?? 'TBD'} → ${activeProject.dueOn ?? 'TBD'}`, `期間 ${activeProject.startOn ?? '未定'} → ${activeProject.dueOn ?? '未定'}`, `기간 ${activeProject.startOn ?? '미정'} → ${activeProject.dueOn ?? '미정'}`) }}
           </span>
         </div>
         <div v-if="memberWorkload.length" class="workload-row">
           <span v-for="w in memberWorkload" :key="w.name" class="workload-chip">
-            {{ w.name }}：{{ w.active }} 待办 · {{ w.done }} 已完
+            {{ tx(`${w.name}：${w.active} 待办 · ${w.done} 已完`, `${w.name}: ${w.active} open · ${w.done} done`, `${w.name}：未完 ${w.active} · 完了 ${w.done}`, `${w.name}: 진행 ${w.active} · 완료 ${w.done}`) }}
           </span>
         </div>
       </div>
@@ -348,7 +345,7 @@ async function saveNotes() {
           v-model="newTaskTitle"
           type="text"
           maxlength="200"
-          placeholder="给这个协作项目添加一件任务…"
+          :placeholder="tx('给这个协作项目添加一件任务…', 'Add a task to this squad project…', 'この共同プロジェクトにタスクを追加…', '이 협업 프로젝트에 할 일 추가…')"
           :disabled="teams.busy"
         />
         <input
@@ -356,15 +353,15 @@ async function saveNotes() {
           type="text"
           maxlength="60"
           class="stage-input"
-          placeholder="阶段标签（可选）"
+          :placeholder="tx('阶段标签（可选）', 'Stage tag (optional)', 'フェーズ名（任意）', '단계 태그 (선택)')"
           :disabled="teams.busy"
         />
-        <input v-model="newTaskDue" type="date" class="date-input" aria-label="截止日期" :disabled="teams.busy" />
+        <input v-model="newTaskDue" type="date" class="date-input" :aria-label="tx('截止日期', 'Due date', '期限日', '마감일')" :disabled="teams.busy" />
         <label class="claim-toggle">
           <input v-model="newTaskAssignMe" type="checkbox" />
-          <span>我来认领</span>
+          <span>{{ tx('我来认领', 'Claim for me', '自分が担当', '내가 맡기') }}</span>
         </label>
-        <button type="submit" class="button" :disabled="teams.busy || !newTaskTitle.trim()">添加</button>
+        <button type="submit" class="button" :disabled="teams.busy || !newTaskTitle.trim()">{{ tx('添加', 'Add', '追加', '추가') }}</button>
       </form>
 
       <div v-if="stageOptions.length" class="stage-filter-row">
@@ -374,7 +371,7 @@ async function saveNotes() {
           :class="{ active: stageFilter === 'all' }"
           @click="stageFilter = 'all'"
         >
-          全部阶段
+          {{ tx('全部阶段', 'All Stages', 'すべてのフェーズ', '전체 단계') }}
         </button>
         <button
           v-for="st in stageOptions"
@@ -391,9 +388,9 @@ async function saveNotes() {
       <div class="team-kanban">
         <section
           v-for="col in [
-            { id: 'todo' as TeamTaskStatus, label: '待办', items: kanbanCols.todo },
-            { id: 'doing' as TeamTaskStatus, label: '进行中', items: kanbanCols.doing },
-            { id: 'done' as TeamTaskStatus, label: '已完成', items: kanbanCols.done },
+            { id: 'todo' as TeamTaskStatus, label: tx('待办', 'To Do', '未着手', '할 일'), items: kanbanCols.todo },
+            { id: 'doing' as TeamTaskStatus, label: tx('进行中', 'In Progress', '進行中', '진행 중'), items: kanbanCols.doing },
+            { id: 'done' as TeamTaskStatus, label: tx('已完成', 'Done', '完了', '완료'), items: kanbanCols.done },
           ]"
           :key="col.id"
           class="surface team-kanban-col"
@@ -402,7 +399,7 @@ async function saveNotes() {
             <strong>{{ col.label }}</strong>
             <span class="muted">{{ col.items.length }}</span>
           </header>
-          <p v-if="!col.items.length" class="muted tk-empty">暂无任务</p>
+          <p v-if="!col.items.length" class="muted tk-empty">{{ tx('暂无任务', 'No tasks', 'タスクなし', '할 일 없음') }}</p>
           <article
             v-for="task in col.items"
             :key="task.id"
@@ -413,9 +410,9 @@ async function saveNotes() {
             <div class="tk-tags">
               <span v-if="task.stageTitle" class="tk-tag">{{ task.stageTitle }}</span>
               <span v-if="task.assigneeName" class="tk-tag assignee">{{ task.assigneeName }}</span>
-              <span v-else class="tk-tag">未认领</span>
+              <span v-else class="tk-tag">{{ tx('未认领', 'Unclaimed', '未担当', '미지정') }}</span>
               <span v-if="task.dueOn" class="tk-tag" :class="{ overdue: isOverdue(task) }">
-                截止 {{ task.dueOn.slice(5) }}
+                {{ tx(`截止 ${task.dueOn.slice(5)}`, `Due ${task.dueOn.slice(5)}`, `期限 ${task.dueOn.slice(5)}`, `마감 ${task.dueOn.slice(5)}`) }}
               </span>
             </div>
             <div class="tk-actions">
@@ -426,7 +423,7 @@ async function saveNotes() {
                 :disabled="teams.busy"
                 @click="toggleClaim(task)"
               >
-                {{ task.assigneeUserId === myUserId ? '取消认领' : '我来认领' }}
+                {{ task.assigneeUserId === myUserId ? tx('取消认领', 'Unclaim', '担当解除', '담당 해제') : tx('我来认领', 'Claim', '担当する', '내가 맡기') }}
               </button>
               <button
                 v-if="col.id !== 'todo'"
@@ -435,7 +432,7 @@ async function saveNotes() {
                 :disabled="teams.busy"
                 @click="moveTaskStatus(task, 'todo')"
               >
-                待办
+                {{ tx('待办', 'To Do', '未着手', '할 일') }}
               </button>
               <button
                 v-if="col.id !== 'doing'"
@@ -444,7 +441,7 @@ async function saveNotes() {
                 :disabled="teams.busy"
                 @click="moveTaskStatus(task, 'doing')"
               >
-                进行中
+                {{ tx('进行中', 'Doing', '進行中', '진행 중') }}
               </button>
               <button
                 v-if="col.id !== 'done'"
@@ -453,7 +450,7 @@ async function saveNotes() {
                 :disabled="teams.busy"
                 @click="moveTaskStatus(task, 'done')"
               >
-                完成 ✓
+                {{ tx('完成 ✓', 'Done ✓', '完了 ✓', '완료 ✓') }}
               </button>
               <button
                 v-if="detail.team.myRole === 'owner' || task.createdBy === myUserId"
@@ -462,7 +459,7 @@ async function saveNotes() {
                 :disabled="teams.busy"
                 @click="teams.deleteTask(detail.team.id, task.id, today)"
               >
-                删
+                {{ tx('删', 'Del', '削除', '삭제') }}
               </button>
             </div>
           </article>
@@ -471,21 +468,21 @@ async function saveNotes() {
 
       <section class="surface tp-notes-box">
         <div class="tp-notes-head">
-          <strong>项目备忘 & 协作复盘</strong>
+          <strong>{{ tx('项目备忘 & 协作复盘', 'Squad Project Notes & Retrospective', 'プロジェクトメモ・振り返り', '프로젝트 메모 & 협업 회고') }}</strong>
           <button
             type="button"
             class="button secondary"
             :disabled="teams.busy || notesDraft === activeProject.notes"
             @click="saveNotes"
           >
-            保存备忘
+            {{ tx('保存备忘', 'Save Notes', 'メモを保存', '메모 저장') }}
           </button>
         </div>
         <textarea
           v-model="notesDraft"
           rows="3"
           maxlength="10000"
-          placeholder="记录共同约定、会议纪要、资源链接或结项感想…"
+          :placeholder="tx('记录共同约定、会议纪要、资源链接或结项感想…', 'Jot down shared agreements, meeting notes, links, or retrospective thoughts…', '約束事やミーティングメモ、共有リンク、振り返りを記録…', '공동 약속, 회의록, 참고 링크나 마무리 소감을 기록하세요…')"
           :disabled="teams.busy"
         ></textarea>
       </section>
@@ -493,10 +490,10 @@ async function saveNotes() {
 
     <div v-if="projectModalOpen" class="dialog-backdrop" @click.self="projectModalOpen = false">
       <div class="surface modal-card tp-modal" role="dialog" aria-modal="true">
-        <h2>{{ editingProject ? '编辑协作项目' : '新建小队协作项目' }}</h2>
+        <h2>{{ editingProject ? tx('编辑协作项目', 'Edit Squad Project', '共同プロジェクトを編集', '협업 프로젝트 편집') : tx('新建小队协作项目', 'New Squad Project', '共同プロジェクトを作成', '새 소대 협업 프로젝트') }}</h2>
         <form class="modal-form" @submit.prevent="submitProject">
           <div v-if="!editingProject" class="field">
-            <span>选择模板（可选）</span>
+            <span>{{ tx('选择模板（可选）', 'Choose a Template (optional)', 'テンプレート（任意）', '템플릿 선택 (선택)') }}</span>
             <div class="tp-tpl-grid">
               <button
                 v-for="tpl in PROJECT_TEMPLATES"
@@ -506,17 +503,17 @@ async function saveNotes() {
                 :class="{ selected: pTemplate === tpl.id }"
                 @click="pickTemplate(tpl.id)"
               >
-                <strong>{{ tpl.name }}</strong>
-                <small>{{ tpl.summary }}</small>
+                <strong>{{ projectTemplatesMap[tpl.id]?.name ?? tpl.name }}</strong>
+                <small>{{ projectTemplatesMap[tpl.id]?.summary ?? tpl.summary }}</small>
               </button>
             </div>
           </div>
           <label class="field">
-            <span>项目名称</span>
-            <input v-model="pTitle" maxlength="120" required placeholder="例如：秋季露营筹备、v2.0 联合上线" />
+            <span>{{ tx('项目名称', 'Project Title', 'プロジェクト名', '프로젝트 이름') }}</span>
+            <input v-model="pTitle" maxlength="120" required :placeholder="tx('例如：秋季露营筹备、v2.0 联合上线', 'e.g., Autumn Camping Trip, v2.0 Launch', '例：秋キャンプ企画、v2.0 共同リリース', '예: 가을 캠핑 준비, v2.0 공동 출시')" />
           </label>
           <label class="field">
-            <span>项目说明（可选）</span>
+            <span>{{ tx('项目说明（可选）', 'Description (optional)', '説明（任意）', '프로젝트 설명 (선택)') }}</span>
             <textarea v-model="pDesc" rows="2" maxlength="2000"></textarea>
           </label>
           <div class="color-row">
@@ -528,35 +525,35 @@ async function saveNotes() {
               :class="{ selected: pColor === c.id }"
               @click="pColor = c.id"
             >
-              {{ c.label }}
+              {{ projectColorLabelsMap[c.id] ?? c.label }}
             </button>
           </div>
           <div class="tp-date-row">
             <label class="field">
-              <span>开始日期</span>
+              <span>{{ tx('开始日期', 'Start Date', '開始日', '시작일') }}</span>
               <input v-model="pStartOn" type="date" />
             </label>
             <label class="field">
-              <span>目标截止</span>
+              <span>{{ tx('目标截止', 'Target Due Date', '目標期限', '목표 마감일') }}</span>
               <input v-model="pDueOn" type="date" />
             </label>
           </div>
           <label v-if="editingProject" class="field">
-            <span>项目状态</span>
+            <span>{{ tx('项目状态', 'Project Status', 'プロジェクト状態', '프로젝트 상태') }}</span>
             <select v-model="pStatus">
-              <option value="active">进行中</option>
-              <option value="paused">暂歇</option>
-              <option value="completed">已完成</option>
-              <option value="archived">已归档</option>
+              <option value="active">{{ statusLabels.active }}</option>
+              <option value="paused">{{ statusLabels.paused }}</option>
+              <option value="completed">{{ statusLabels.completed }}</option>
+              <option value="archived">{{ statusLabels.archived }}</option>
             </select>
           </label>
           <label class="field">
-            <span>项目备忘（可选）</span>
+            <span>{{ tx('项目备忘（可选）', 'Project Notes (optional)', 'プロジェクトメモ（任意）', '프로젝트 메모 (선택)') }}</span>
             <textarea v-model="pNotes" rows="2" maxlength="10000"></textarea>
           </label>
           <div class="modal-actions">
-            <button type="button" class="button secondary" @click="projectModalOpen = false">取消</button>
-            <button type="submit" class="button" :disabled="teams.busy">保存</button>
+            <button type="button" class="button secondary" @click="projectModalOpen = false">{{ tx('取消', 'Cancel', 'キャンセル', '취소') }}</button>
+            <button type="submit" class="button" :disabled="teams.busy">{{ tx('保存', 'Save', '保存', '저장') }}</button>
           </div>
         </form>
       </div>

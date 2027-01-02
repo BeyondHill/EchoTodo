@@ -1,7 +1,24 @@
 import 'package:flutter/material.dart';
 import '../domain/models.dart';
 import '../domain/planning.dart';
+import '../i18n/app_locale.dart';
 import 'journal_theme.dart';
+
+String _quadrantTitle(String key, String fallback) => switch (key) {
+  'do' => dtr('重要且紧急', 'Important & Urgent', '重要かつ緊急', '중요하고 긴급함'),
+  'plan' => dtr('重要不紧急', 'Important, Not Urgent', '重要だが緊急でない', '중요하지만 급하지 않음'),
+  'handle' => dtr('紧急不重要', 'Urgent, Not Important', '緊急だが重要でない', '긴급하지만 덜 중요함'),
+  'defer' => dtr('不重要不紧急', 'Neither Urgent nor Important', '重要でも緊急でもない', '덜 중요하고 급하지 않음'),
+  _ => fallback,
+};
+
+String _quadrantHint(String key) => switch (key) {
+  'do' => dtr('优先处理', 'Tackle first', '最優先で取り組む', '우선 처리'),
+  'plan' => dtr('留时间，持续推进', 'Set aside time and make steady progress', '時間を確保して着実に進める', '시간을 두고 꾸준히 추진'),
+  'handle' => dtr('集中处理，减少打断', 'Batch together to reduce interruptions', 'まとめて片付け、中断を減らす', '모아서 처리해 흐름 끊김 줄이기'),
+  'defer' => dtr('默认归类，可稍后判断', 'Default bucket — decide later', '既定の分類・あとで判断', '기본 분류 · 나중에 판단'),
+  _ => '',
+};
 
 class TaskQuadrants extends StatelessWidget {
   final List<TodoTask> tasks;
@@ -75,12 +92,17 @@ class TaskQuadrants extends StatelessWidget {
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
-                                    entry.value,
+                                    _quadrantTitle(entry.key, entry.value),
                                     style: Journal.heading(17),
                                   ),
                                 ),
                                 Text(
-                                  '${group.length} 件',
+                                  dtr(
+                                    '${group.length} 件',
+                                    '${group.length} items',
+                                    '${group.length} 件',
+                                    '${group.length}개',
+                                  ),
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: context.muted,
@@ -90,12 +112,7 @@ class TaskQuadrants extends StatelessWidget {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              const {
-                                'do': '优先处理',
-                                'plan': '留时间，持续推进',
-                                'handle': '集中处理，减少打断',
-                                'defer': '默认归类，可稍后判断',
-                              }[entry.key]!,
+                              _quadrantHint(entry.key),
                               style: TextStyle(
                                 fontSize: 12,
                                 color: context.muted,
@@ -105,7 +122,7 @@ class TaskQuadrants extends StatelessWidget {
                               Padding(
                                 padding: const EdgeInsets.all(24),
                                 child: Text(
-                                  '拖动任务到这里',
+                                  dtr('拖动任务到这里', 'Drag tasks here', 'ここにタスクをドラッグ', '여기로 할 일을 끌어오세요'),
                                   style: Theme.of(context).textTheme.bodySmall,
                                 ),
                               ),
@@ -128,9 +145,14 @@ class TaskQuadrants extends StatelessWidget {
                                             child: Text(task.title),
                                           ),
                                         ),
-                                        child: const Tooltip(
-                                          message: '拖到其他象限',
-                                          child: Padding(
+                                        child: Tooltip(
+                                          message: dtr(
+                                            '拖到其他象限',
+                                            'Drag to another quadrant',
+                                            '他の象限へドラッグ',
+                                            '다른 사분면으로 이동',
+                                          ),
+                                          child: const Padding(
                                             padding: EdgeInsets.all(8),
                                             child: Icon(
                                               Icons.drag_indicator,
@@ -142,7 +164,12 @@ class TaskQuadrants extends StatelessWidget {
                                       const Spacer(),
                                       PopupMenuButton<String>(
                                         key: Key('move-${task.id}'),
-                                        tooltip: '移到象限',
+                                        tooltip: dtr(
+                                          '移到象限',
+                                          'Move to quadrant',
+                                          '象限を移動',
+                                          '사분면 이동',
+                                        ),
                                         enabled: !busy,
                                         onSelected: (value) =>
                                             onMove(task, value),
@@ -151,7 +178,9 @@ class TaskQuadrants extends StatelessWidget {
                                               in quadrantTitles.entries)
                                             PopupMenuItem(
                                               value: e.key,
-                                              child: Text(e.value),
+                                              child: Text(
+                                                _quadrantTitle(e.key, e.value),
+                                              ),
                                             ),
                                         ],
                                         icon: const Icon(

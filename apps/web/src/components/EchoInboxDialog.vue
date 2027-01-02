@@ -3,11 +3,13 @@ import { onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { localDate } from '../domain/views.ts';
 import type { EchoInboxItem } from '../domain/journal.ts';
+import { useWorkspaceI18n } from '../i18n/workspace.ts';
 import { useJournal } from '../state/useJournal.ts';
 
 const emit = defineEmits<{ close: [] }>();
 const router = useRouter();
 const journal = useJournal();
+const { tx, fmtClock } = useWorkspaceI18n();
 
 onMounted(() => {
   void journal.refreshInbox(localDate()).then(() => {
@@ -22,8 +24,8 @@ function formatWhen(iso: string): string {
   if (Number.isNaN(d.getTime())) return '';
   const today = localDate();
   const day = localDate(d);
-  const hm = d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
-  return day === today ? `今天 ${hm}` : `${day.slice(5)} ${hm}`;
+  const hm = fmtClock(d.getTime());
+  return day === today ? tx(`今天 ${hm}`, `Today ${hm}`, `今日 ${hm}`, `오늘 ${hm}`) : `${day.slice(5)} ${hm}`;
 }
 
 function openItem(item: EchoInboxItem) {
@@ -47,31 +49,31 @@ function openItem(item: EchoInboxItem) {
     <div class="surface modal-card inbox-modal" role="dialog" aria-modal="true" aria-labelledby="echo-inbox-title">
       <header class="inbox-head">
         <div>
-          <p class="eyebrow">念念不忘，必有回响</p>
-          <h2 id="echo-inbox-title">回响动态</h2>
+          <p class="eyebrow">{{ tx('念念不忘，必有回响', 'EVERY ACTION LEAVES AN ECHO', '日々の歩みに、やさしい響きを', '작은 실천마다 따뜻한 울림이') }}</p>
+          <h2 id="echo-inbox-title">{{ tx('回响动态', 'Echo Activity', 'アクティビティ', '울림 소식') }}</h2>
         </div>
-        <button type="button" class="plain-icon" aria-label="关闭" @click="emit('close')">×</button>
+        <button type="button" class="plain-icon" :aria-label="tx('关闭', 'Close', '閉じる', '닫기')" @click="emit('close')">×</button>
       </header>
 
       <p class="muted inbox-sub">
         <template v-if="journal.todayReceivedCount > 0">
-          今天收到 <strong>{{ journal.todayReceivedCount }}</strong> 份来自伙伴的温暖回响与同行动态。
+          {{ tx(`今天收到 ${journal.todayReceivedCount} 份来自伙伴的温暖回响与同行动态。`, `Received ${journal.todayReceivedCount} warm echoes and squad updates today.`, `今日は仲間から ${journal.todayReceivedCount} 件の響きと近況が届いています。`, `오늘 동료들로부터 ${journal.todayReceivedCount}건의 따뜻한 울림과 소식이 도착했습니다.`) }}
         </template>
         <template v-else>
-          安静汇总打卡大厅收到的回响与小队伙伴动态，不打扰你的专注节奏。
+          {{ tx('安静汇总打卡大厅收到的回响与小队伙伴动态，不打扰你的专注节奏。', 'Quietly gathers echoes from Habit Hall and updates from your Squads without interrupting your focus.', '公開ホールで届いた響きや小隊の近況を静かにまとめます。', '집중 흐름을 방해하지 않도록 습관 홀의 울림과 소대 소식을 조용히 모아 둡니다.') }}
         </template>
       </p>
 
       <p v-if="journal.inboxError" class="form-error" role="alert">{{ journal.inboxError }}</p>
-      <div v-if="journal.inboxLoading && !journal.inboxItems.length" class="loading-state">正在读取回响动态…</div>
+      <div v-if="journal.inboxLoading && !journal.inboxItems.length" class="loading-state">{{ tx('正在读取回响动态…', 'Loading Echo Activity…', 'アクティビティを読み込み中…', '울림 소식을 불러오는 중…') }}</div>
       <div v-else-if="!journal.inboxItems.length" class="inbox-empty muted">
-        暂时还没有新的动态。加入公开打卡或小队后，伙伴送来的回响会安静停在这里。
+        {{ tx('暂时还没有新的动态。加入公开打卡或小队后，伙伴送来的回响会安静停在这里。', 'No activity yet. Once you join a Habit Hall routine or a Squad, warm echoes from companions will rest quietly here.', 'まだ新しいアクティビティはありません。公開ホールや小隊に参加すると、仲間からの響きがここに届きます。', '아직 새로운 소식이 없습니다. 습관 홀이나 소대에 참여하면 동료들의 따뜻한 울림이 이곳에 머무릅니다.') }}
       </div>
       <ul v-else class="inbox-list">
         <li v-for="item in journal.inboxItems" :key="item.id">
           <button type="button" class="inbox-row" @click="openItem(item)">
             <span class="inbox-tag" :class="item.source">
-              {{ item.source === 'hall_echo' ? '大厅回响' : item.title || '小队动态' }}
+              {{ item.source === 'hall_echo' ? tx('大厅回响', 'Hall Echo', 'ホールの響き', '홀 울림') : item.title || tx('小队动态', 'Squad Update', '小隊の近況', '소대 소식') }}
             </span>
             <div class="inbox-copy">
               <strong>{{ item.actorName }}</strong>

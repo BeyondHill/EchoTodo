@@ -1,7 +1,7 @@
-import { SITE_ORIGIN } from './content/articles.ts';
 import { LOCALE_LIST, LOCALE_MAP } from './i18n/core.ts';
 import type { AppLocale } from './i18n/core.ts';
-import { MARKETING_COPY } from './i18n/marketing.ts';
+
+const SITE_ORIGIN = 'https://echotodo.pdurl.cn';
 
 export interface PageSeoMeta {
   title: string;
@@ -12,13 +12,6 @@ export interface PageSeoMeta {
   locale?: AppLocale;
   alternates?: Partial<Record<AppLocale, string>>;
 }
-
-export const DEFAULT_HOME_SEO: PageSeoMeta = {
-  ...MARKETING_COPY['zh-CN'].seo.home,
-  canonicalPath: '/',
-  ogType: 'website',
-  locale: 'zh-CN',
-};
 
 function upsertMeta(attrName: 'name' | 'property', attrValue: string, content: string) {
   if (typeof document === 'undefined') return;

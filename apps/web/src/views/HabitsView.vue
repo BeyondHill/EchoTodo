@@ -3,23 +3,18 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { Habit, HabitColor, HabitFrequency, HabitStatus, Reward, RewardTargetKind } from '../domain/model.ts';
 import type { PublicHabitCategory, PublicHabitSummary } from '../domain/hall.ts';
-import { HALL_CATEGORIES, HALL_CATEGORY_LABELS } from '../domain/hall.ts';
+import { HALL_CATEGORIES } from '../domain/hall.ts';
 import {
   HABIT_COLORS,
   HABIT_COLOR_HEX,
-  HABIT_COLOR_LABELS,
-  HABIT_FREQUENCY_LABELS,
-  HABIT_STATUS_LABELS,
   checkInHabit,
   createHabit,
   dailyHabitSummary,
   deleteHabit,
-  habitFrequencyCaption,
   habitMonthCount,
   habitWeekCount,
   habitWeekGoal,
   isHabitCheckedOn,
-  nextHabitMilestoneHint,
   recentCheckinDays,
   upsertHabit,
 } from '../domain/habits.ts';
@@ -47,7 +42,16 @@ const router = useRouter();
 const account = useAccount();
 const hall = useHabitHall();
 const store = useWorkspace();
-const { tx } = useWorkspaceI18n();
+const {
+  tx,
+  hallCategoryLabelsMap,
+  habitColorLabelsMap,
+  habitFrequencyLabelsMap,
+  habitStatusLabelsMap,
+  fmtHabitFrequencyCaption,
+  fmtNextHabitMilestoneHint,
+  fmtRewardProgress,
+} = useWorkspaceI18n();
 const nowTick = ref(Date.now());
 let dayClock: ReturnType<typeof setInterval> | undefined;
 const today = computed(() => localDate(new Date(nowTick.value)));
@@ -147,7 +151,7 @@ function openRewardDialog(options?: { reward?: Reward | null; kind?: RewardTarge
 
 async function removeRewardItem(reward: Reward) {
   if (store.saving) return;
-  if (!window.confirm(`确认删除心愿奖励「${reward.title}」？`)) return;
+  if (!window.confirm(tx(`确认删除心愿奖励「${reward.title}」？`, `Delete wish reward “${reward.title}”?`, `ご褒美「${reward.title}」を削除しますか？`, `소원 보상 「${reward.title}」을(를) 삭제할까요?`))) return;
   try {
     await store.mutate((state) => deleteReward(state, reward.id));
   } catch {
@@ -184,7 +188,7 @@ async function saveHabit() {
     const base = editingHabit.value;
     if (!base && draftPublic.value) {
       if (!account.user) {
-        formError.value = '发布到打卡大厅需要先登录云端账号';
+        formError.value = tx('发布到打卡大厅需要先登录云端账号', 'Sign in to your cloud account first to publish to Habit Hall', 'ハビットホールへの公開にはクラウドアカウントへのログインが必要です', '습관 홀에 공개하려면 먼저 클라우드 계정에 로그인해야 합니다');
         return;
       }
       const created = await hall.createHabit({
@@ -197,7 +201,7 @@ async function saveHabit() {
         day: today.value,
       });
       if (!created) {
-        formError.value = hall.error || '发布公开打卡失败，请稍后重试';
+        formError.value = hall.error || tx('发布公开打卡失败，请稍后重试', 'Failed to publish routine. Please try again.', '公開習慣の作成に失敗しました。再試行してください', '공개 습관 등록에 실패했습니다. 잠시 후 다시 시도해 주세요');
         return;
       }
       editorOpen.value = false;
@@ -226,7 +230,7 @@ async function saveHabit() {
     editorOpen.value = false;
     editingHabit.value = null;
   } catch (e) {
-    formError.value = e instanceof Error ? e.message : '保存失败，请稍后重试';
+    formError.value = e instanceof Error ? e.message : tx('保存失败，请稍后重试', 'Failed to save. Please try again.', '保存に失敗しました。再試行してください', '저장에 실패했습니다. 다시 시도해 주세요');
   }
 }
 
@@ -255,7 +259,7 @@ async function setHabitStatus(habit: Habit, status: HabitStatus) {
 
 async function removeHabit(habit: Habit) {
   if (store.saving) return;
-  if (!window.confirm(`确认删除「${habit.title}」及其 ${habit.checkins.length} 天打卡记录？`)) return;
+  if (!window.confirm(tx(`确认删除「${habit.title}」及其 ${habit.checkins.length} 天打卡记录？`, `Delete “${habit.title}” and its ${habit.checkins.length} check-in days?`, `「${habit.title}」と ${habit.checkins.length} 日分の記録を削除しますか？`, `「${habit.title}」과(와) ${habit.checkins.length}일간의 인증 기록을 삭제할까요?`))) return;
   try {
     await store.mutate((state) => deleteHabit(state, habit.id));
   } catch {
@@ -420,9 +424,9 @@ async function removeHabit(habit: Habit) {
             <div class="habit-title-row">
               <span class="habit-dot" aria-hidden="true"></span>
               <h2>{{ habit.title }}</h2>
-              <span class="habit-tag">{{ habitFrequencyCaption(habit) }}</span>
+              <span class="habit-tag">{{ fmtHabitFrequencyCaption(habit) }}</span>
               <span v-if="habit.status !== 'active'" class="habit-tag muted-tag">
-                {{ HABIT_STATUS_LABELS[habit.status] }}
+                {{ habitStatusLabelsMap[habit.status] }}
               </span>
             </div>
             <p v-if="habit.note" class="muted habit-note">{{ habit.note }}</p>
@@ -432,7 +436,7 @@ async function removeHabit(habit: Habit) {
               v-if="habit.status === 'active' && isHabitCheckedOn(habit, today)"
               class="checkin-btn checked readonly"
             >
-              ✓ 今日已打卡
+              {{ tx('✓ 今日已打卡', '✓ Checked in today', '✓ 今日達成済み', '✓ 오늘 인증 완료') }}
             </span>
             <button
               v-else-if="habit.status === 'active'"
@@ -441,7 +445,7 @@ async function removeHabit(habit: Habit) {
               :disabled="store.saving"
               @click="checkInToday(habit)"
             >
-              <span>一键打卡</span>
+              <span>{{ tx('一键打卡', 'Check In', 'チェックイン', '원클릭 인증') }}</span>
             </button>
             <button
               type="button"
@@ -449,9 +453,9 @@ async function removeHabit(habit: Habit) {
               :disabled="store.saving"
               @click="openRewardDialog({ kind: 'habit', targetId: habit.id })"
             >
-              设奖励
+              {{ tx('设奖励', 'Set Reward', 'ご褒美を設定', '보상 설정') }}
             </button>
-            <button type="button" class="text-button" :disabled="store.saving" @click="openEditor(habit)">编辑</button>
+            <button type="button" class="text-button" :disabled="store.saving" @click="openEditor(habit)">{{ tx('编辑', 'Edit', '編集', '편집') }}</button>
             <button
               v-if="habit.status === 'active'"
               type="button"
@@ -459,7 +463,7 @@ async function removeHabit(habit: Habit) {
               :disabled="store.saving"
               @click="setHabitStatus(habit, 'paused')"
             >
-              暂歇
+              {{ tx('暂歇', 'Pause', '休止', '일시중지') }}
             </button>
             <button
               v-else
@@ -468,22 +472,22 @@ async function removeHabit(habit: Habit) {
               :disabled="store.saving"
               @click="setHabitStatus(habit, 'active')"
             >
-              恢复
+              {{ tx('恢复', 'Resume', '再開', '재개') }}
             </button>
             <button type="button" class="text-button danger-text" :disabled="store.saving" @click="removeHabit(habit)">
-              删除
+              {{ tx('删除', 'Delete', '削除', '삭제') }}
             </button>
           </div>
         </header>
 
-        <div class="footprint-grid" role="group" :aria-label="`${habit.title} 近14天打卡足迹`">
+        <div class="footprint-grid" role="group" :aria-label="tx(`${habit.title} 近14天打卡足迹`, `${habit.title} last 14 days`, `${habit.title} 直近14日間の足跡`, `${habit.title} 최근 14일 발자국`)">
           <template v-for="day in recentDays" :key="day">
             <button
               v-if="day === today && habit.status === 'active' && !isHabitCheckedOn(habit, day)"
               type="button"
               class="footprint-day today"
               :disabled="store.saving"
-              :title="`${day}（今天）· 未打卡（点击打卡）`"
+              :title="tx(`${day}（今天）· 未打卡（点击打卡）`, `${day} (Today) · Click to check in`, `${day}（今日）· クリックで達成`, `${day} (오늘) · 클릭하여 인증`)"
               @click="checkInToday(habit)"
             >
               <span class="footprint-box" aria-hidden="true"></span>
@@ -493,7 +497,7 @@ async function removeHabit(habit: Habit) {
               v-else
               class="footprint-day readonly"
               :class="{ checked: isHabitCheckedOn(habit, day), today: day === today }"
-              :title="`${day}${day === today ? '（今天）' : ''} · ${isHabitCheckedOn(habit, day) ? '已打卡' : '未打卡（不支持补卡）'}`"
+              :title="`${day}${day === today ? tx('（今天）', ' (Today)', '（今日）', ' (오늘)') : ''} · ${isHabitCheckedOn(habit, day) ? tx('已打卡', 'Checked in', '達成済み', '인증됨') : tx('未打卡（不支持补卡）', 'Not checked in (same-day only)', '未達成（過去日の補填不可）', '미인증 (당일 인증만 지원)')}`"
             >
               <span class="footprint-box" aria-hidden="true">{{ isHabitCheckedOn(habit, day) ? '✓' : '' }}</span>
               <small>{{ Number(day.slice(8)) }}</small>
@@ -512,10 +516,10 @@ async function removeHabit(habit: Habit) {
         />
 
         <footer class="habit-metrics">
-          <strong class="metric-accent">累计回响 {{ habit.checkins.length }} 天</strong>
-          <span>本周 {{ habitWeekCount(habit, today) }} / {{ habitWeekGoal(habit) }} 天</span>
-          <span>本月 {{ habitMonthCount(habit, today) }} 天</span>
-          <span>{{ nextHabitMilestoneHint(habit.checkins.length) }}</span>
+          <strong class="metric-accent">{{ tx(`累计回响 ${habit.checkins.length} 天`, `${habit.checkins.length} cumulative days`, `累計 ${habit.checkins.length} 日達成`, `누적 울림 ${habit.checkins.length}일`) }}</strong>
+          <span>{{ tx(`本周 ${habitWeekCount(habit, today)} / ${habitWeekGoal(habit)} 天`, `This week ${habitWeekCount(habit, today)} / ${habitWeekGoal(habit)}d`, `今週 ${habitWeekCount(habit, today)} / ${habitWeekGoal(habit)} 日`, `이번 주 ${habitWeekCount(habit, today)} / ${habitWeekGoal(habit)}일`) }}</span>
+          <span>{{ tx(`本月 ${habitMonthCount(habit, today)} 天`, `This month ${habitMonthCount(habit, today)}d`, `今月 ${habitMonthCount(habit, today)} 日`, `이번 달 ${habitMonthCount(habit, today)}일`) }}</span>
+          <span>{{ fmtNextHabitMilestoneHint(habit.checkins.length) }}</span>
         </footer>
       </article>
     </div>
@@ -524,30 +528,30 @@ async function removeHabit(habit: Habit) {
     <template v-else>
       <section v-if="!allRewards.length" class="surface habits-empty">
         <img src="../assets/sprout.svg" width="52" height="52" alt="" aria-hidden="true" />
-        <h2>还没有设定心愿奖励</h2>
+        <h2>{{ tx('还没有设定心愿奖励', 'No wish rewards yet', 'ご褒美はまだ設定されていません', '아직 설정된 소원 보상이 없습니다') }}</h2>
         <p class="muted">
-          给坚持打卡的习惯或正在推进的项目，留一份达成后的小犒劳。进度会随真实打卡和项目完成自动解锁，兑现后收入回响纪念册。
+          {{ tx('给坚持打卡的习惯或正在推进的项目，留一份达成后的小犒劳。进度会随真实打卡和项目完成自动解锁，兑现后收入回响纪念册。', 'Attach a small treat to a habit or project you care about. Progress unlocks automatically from real check-ins and completions, then rests in your Echo Milestones.', '続けている習慣やプロジェクトに、達成後の小さなご褒美を設定しましょう。実際の達成で自動的に解放され、交換すると記念帳に残ります。', '꾸준히 하는 습관이나 진행 중인 프로젝트에 작은 선물을 걸어 보세요. 실제 인증과 완료에 따라 자동으로 열리며 교환 후 기념첩에 보관됩니다.') }}
         </p>
         <button class="button mt-4" :disabled="store.saving" @click="openRewardDialog()">
-          <UiIcon name="plus" /><span>设定第一个心愿奖励</span>
+          <UiIcon name="plus" /><span>{{ tx('设定第一个心愿奖励', 'Set Your First Wish Reward', '最初のご褒美を設定', '첫 소원 보상 설정하기') }}</span>
         </button>
       </section>
 
       <div v-else class="rewards-sections">
         <section v-if="unlockedRewards.length" class="reward-group">
           <header class="reward-group-head">
-            <h2>✨ 待兑现 <small>{{ unlockedRewards.length }}</small></h2>
-            <p class="muted">目标已真实达成，好好犒劳一下自己吧。</p>
+            <h2>{{ tx('✨ 待兑现', '✨ Ready to Redeem', '✨ 交換可能', '✨ 교환 가능') }} <small>{{ unlockedRewards.length }}</small></h2>
+            <p class="muted">{{ tx('目标已真实达成，好好犒劳一下自己吧。', 'You’ve genuinely earned these — treat yourself!', '目標を達成しました。自分にご褒美を贈りましょう。', '목표를 달성했습니다. 나에게 기분 좋은 선물을 주세요.') }}</p>
           </header>
           <div class="rewards-list">
             <article v-for="reward in unlockedRewards" :key="reward.id" class="surface reward-card unlocked">
               <div class="reward-card-main">
                 <div class="reward-card-title-row">
-                  <span class="reward-kind-tag">{{ reward.targetKind === 'habit' ? '习惯打卡' : '项目完成' }}</span>
+                  <span class="reward-kind-tag">{{ reward.targetKind === 'habit' ? tx('习惯打卡', 'Habit', '習慣チェック', '습관 인증') : tx('项目完成', 'Project', 'プロジェクト完了', '프로젝트 완료') }}</span>
                   <h3>{{ reward.title }}</h3>
                 </div>
                 <p class="muted reward-card-meta">
-                  关联「{{ rewardProgress(store.state, reward).targetName }}」 · {{ rewardProgress(store.state, reward).label }}
+                  {{ tx(`关联「${fmtRewardProgress(store.state, reward).targetName}」 · ${fmtRewardProgress(store.state, reward).label}`, `Linked to “${fmtRewardProgress(store.state, reward).targetName}” · ${fmtRewardProgress(store.state, reward).label}`, `「${fmtRewardProgress(store.state, reward).targetName}」 · ${fmtRewardProgress(store.state, reward).label}`, `「${fmtRewardProgress(store.state, reward).targetName}」 연결 · ${fmtRewardProgress(store.state, reward).label}`) }}
                 </p>
                 <p v-if="reward.note" class="muted reward-card-note">{{ reward.note }}</p>
               </div>
@@ -558,7 +562,7 @@ async function removeHabit(habit: Habit) {
                   :disabled="store.saving"
                   @click="redeemingReward = reward"
                 >
-                  ✨ 兑现奖励
+                  {{ tx('✨ 兑现奖励', '✨ Redeem', '✨ ご褒美を交換', '✨ 보상 교환') }}
                 </button>
                 <button
                   type="button"
@@ -566,7 +570,7 @@ async function removeHabit(habit: Habit) {
                   :disabled="store.saving"
                   @click="openRewardDialog({ reward })"
                 >
-                  编辑
+                  {{ tx('编辑', 'Edit', '編集', '편집') }}
                 </button>
               </div>
             </article>
@@ -575,23 +579,23 @@ async function removeHabit(habit: Habit) {
 
         <section v-if="pendingRewards.length" class="reward-group">
           <header class="reward-group-head">
-            <h2>🌱 正在蓄力 <small>{{ pendingRewards.length }}</small></h2>
-            <p class="muted">每一次真实打卡和项目推进，都在靠近这份回响。</p>
+            <h2>{{ tx('🌱 正在蓄力', '🌱 In Progress', '🌱 積み重ね中', '🌱 차곡차곡 모으는 중') }} <small>{{ pendingRewards.length }}</small></h2>
+            <p class="muted">{{ tx('每一次真实打卡和项目推进，都在靠近这份回响。', 'Every genuine check-in and completed step brings this wish closer.', '毎日の達成と前進が、このご褒美につながっています。', '매번의 진솔한 인증과 전진이 이 소원에 가까워집니다.') }}</p>
           </header>
           <div class="rewards-list">
             <article v-for="reward in pendingRewards" :key="reward.id" class="surface reward-card">
               <div class="reward-card-main">
                 <div class="reward-card-title-row">
-                  <span class="reward-kind-tag">{{ reward.targetKind === 'habit' ? '习惯打卡' : '项目完成' }}</span>
+                  <span class="reward-kind-tag">{{ reward.targetKind === 'habit' ? tx('习惯打卡', 'Habit', '習慣チェック', '습관 인증') : tx('项目完成', 'Project', 'プロジェクト完了', '프로젝트 완료') }}</span>
                   <h3>{{ reward.title }}</h3>
                 </div>
                 <p class="muted reward-card-meta">
-                  关联「{{ rewardProgress(store.state, reward).targetName }}」 · {{ rewardProgress(store.state, reward).label }}
+                  {{ tx(`关联「${fmtRewardProgress(store.state, reward).targetName}」 · ${fmtRewardProgress(store.state, reward).label}`, `Linked to “${fmtRewardProgress(store.state, reward).targetName}” · ${fmtRewardProgress(store.state, reward).label}`, `「${fmtRewardProgress(store.state, reward).targetName}」 · ${fmtRewardProgress(store.state, reward).label}`, `「${fmtRewardProgress(store.state, reward).targetName}」 연결 · ${fmtRewardProgress(store.state, reward).label}`) }}
                 </p>
                 <div class="reward-progress-bar" aria-hidden="true">
                   <div
                     class="reward-progress-fill"
-                    :style="{ width: `${Math.round(rewardProgress(store.state, reward).ratio * 100)}%` }"
+                    :style="{ width: `${Math.round(fmtRewardProgress(store.state, reward).ratio * 100)}%` }"
                   ></div>
                 </div>
                 <p v-if="reward.note" class="muted reward-card-note">{{ reward.note }}</p>
@@ -603,7 +607,7 @@ async function removeHabit(habit: Habit) {
                   :disabled="store.saving"
                   @click="openRewardDialog({ reward })"
                 >
-                  编辑
+                  {{ tx('编辑', 'Edit', '編集', '편집') }}
                 </button>
                 <button
                   type="button"
@@ -611,7 +615,7 @@ async function removeHabit(habit: Habit) {
                   :disabled="store.saving"
                   @click="removeRewardItem(reward)"
                 >
-                  删除
+                  {{ tx('删除', 'Delete', '削除', '삭제') }}
                 </button>
               </div>
             </article>
@@ -620,18 +624,18 @@ async function removeHabit(habit: Habit) {
 
         <section v-if="redeemedRewards.length" class="reward-group">
           <header class="reward-group-head">
-            <h2>🏅 已兑现的回响 <small>{{ redeemedRewards.length }}</small></h2>
-            <p class="muted">已自动收入每日回顾的「回响纪念册」。</p>
+            <h2>{{ tx('🏅 已兑现的回响', '🏅 Redeemed Wishes', '🏅 交換済みのご褒美', '🏅 교환 완료된 울림') }} <small>{{ redeemedRewards.length }}</small></h2>
+            <p class="muted">{{ tx('已自动收入每日回顾的「回响纪念册」。', 'Saved automatically to Echo Milestones in Daily Review.', '毎日の振り返りの「響きの記念帳」に保存されています。', '일일 회고의 「울림 기념첩」에 자동으로 보관되었습니다.') }}</p>
           </header>
           <div class="rewards-list">
             <article v-for="reward in redeemedRewards" :key="reward.id" class="surface reward-card redeemed">
               <div class="reward-card-main">
                 <div class="reward-card-title-row">
-                  <span class="reward-kind-tag redeemed-tag">已兑现 · {{ reward.redeemedOn }}</span>
+                  <span class="reward-kind-tag redeemed-tag">{{ tx(`已兑现 · ${reward.redeemedOn}`, `Redeemed · ${reward.redeemedOn}`, `交換済み · ${reward.redeemedOn}`, `교환됨 · ${reward.redeemedOn}`) }}</span>
                   <h3>{{ reward.title }}</h3>
                 </div>
                 <p class="muted reward-card-meta">
-                  来自「{{ rewardProgress(store.state, reward).targetName }}」 · {{ rewardProgress(store.state, reward).label }}
+                  {{ tx(`来自「${fmtRewardProgress(store.state, reward).targetName}」 · ${fmtRewardProgress(store.state, reward).label}`, `From “${fmtRewardProgress(store.state, reward).targetName}” · ${fmtRewardProgress(store.state, reward).label}`, `「${fmtRewardProgress(store.state, reward).targetName}」より · ${fmtRewardProgress(store.state, reward).label}`, `「${fmtRewardProgress(store.state, reward).targetName}」 · ${fmtRewardProgress(store.state, reward).label}`) }}
                 </p>
                 <p v-if="reward.note" class="muted reward-card-note">“{{ reward.note }}”</p>
               </div>
@@ -642,7 +646,7 @@ async function removeHabit(habit: Habit) {
                   :disabled="store.saving"
                   @click="removeRewardItem(reward)"
                 >
-                  删除
+                  {{ tx('删除', 'Delete', '削除', '삭제') }}
                 </button>
               </div>
             </article>
@@ -652,42 +656,42 @@ async function removeHabit(habit: Habit) {
     </template>
 
     <div v-if="editorOpen" class="dialog-backdrop" @click.self="closeEditor">
-      <div class="surface habit-dialog" role="dialog" aria-modal="true" :aria-label="editingHabit ? '编辑习惯' : '新建习惯'">
+      <div class="surface habit-dialog" role="dialog" aria-modal="true" :aria-label="editingHabit ? tx('编辑习惯', 'Edit Habit', '習慣を編集', '습관 편집') : tx('新建习惯', 'New Habit', '新しい習慣', '새 습관')">
         <header class="habit-dialog-head">
           <div>
-            <p class="eyebrow">日常小习惯</p>
-            <h2>{{ editingHabit ? '编辑习惯' : '新建习惯' }}</h2>
+            <p class="eyebrow">{{ tx('日常小习惯', 'DAILY RITUAL', '日々の小さな習慣', '일상의 작은 습관') }}</p>
+            <h2>{{ editingHabit ? tx('编辑习惯', 'Edit Habit', '習慣を編集', '습관 편집') : tx('新建习惯', 'New Habit', '新しい習慣', '새 습관') }}</h2>
           </div>
-          <button type="button" class="plain-icon" aria-label="关闭" @click="closeEditor">
+          <button type="button" class="plain-icon" :aria-label="tx('关闭', 'Close', '閉じる', '닫기')" @click="closeEditor">
             <UiIcon name="close" />
           </button>
         </header>
 
         <form class="habit-form" @submit.prevent="saveHabit">
           <label class="field">
-            <span>习惯名称</span>
+            <span>{{ tx('习惯名称', 'Habit Name', '習慣の名前', '습관 이름') }}</span>
             <input
               v-model="draftTitle"
               type="text"
               maxlength="100"
-              placeholder="例如：早起喝一杯温水、阅读 15 分钟"
+              :placeholder="tx('例如：早起喝一杯温水、阅读 15 分钟', 'e.g., Morning glass of warm water, Read 15 minutes', '例：朝起きたら白湯を飲む、15分読書する', '예: 아침 미지근한 물 한 잔, 독서 15분')"
               :disabled="store.saving"
               required
             />
           </label>
           <label class="field">
-            <span>一句初心（可选）</span>
+            <span>{{ tx('一句初心（可选）', 'Gentle Intention (optional)', 'ひとことメモ（任意）', '다짐 한 줄 (선택)') }}</span>
             <textarea
               v-model="draftNote"
               rows="2"
               maxlength="500"
-              placeholder="写一句温柔提醒自己的话"
+              :placeholder="tx('写一句温柔提醒自己的话', 'A gentle reminder for yourself…', '自分へのやさしいひとことを書き留めましょう', '나에게 건네는 다정한 한마디를 적어 보세요')"
               :disabled="store.saving"
             ></textarea>
           </label>
 
           <div class="field">
-            <span>手帐色标</span>
+            <span>{{ tx('手帐色标', 'Journal Color', 'テーマカラー', '다이어리 색상') }}</span>
             <div class="color-swatches">
               <button
                 v-for="color in HABIT_COLORS"
@@ -699,13 +703,13 @@ async function removeHabit(habit: Habit) {
                 :disabled="store.saving"
                 @click="draftColor = color"
               >
-                <i aria-hidden="true"></i>{{ HABIT_COLOR_LABELS[color] }}
+                <i aria-hidden="true"></i>{{ habitColorLabelsMap[color] }}
               </button>
             </div>
           </div>
 
           <div v-if="!editingHabit" class="field">
-            <span>可见范围</span>
+            <span>{{ tx('可见范围', 'Visibility', '公開範囲', '공개 범위') }}</span>
             <div class="switch-row">
               <button
                 type="button"
@@ -713,7 +717,7 @@ async function removeHabit(habit: Habit) {
                 :disabled="store.saving || hall.busy"
                 @click="draftPublic = false"
               >
-                仅自己打卡（私密）
+                {{ tx('仅自己打卡（私密）', 'Personal Only (Private)', '自分のみ（非公開）', '나만 인증 (비공개)') }}
               </button>
               <button
                 type="button"
@@ -721,17 +725,17 @@ async function removeHabit(habit: Habit) {
                 :disabled="store.saving || hall.busy"
                 @click="draftPublic = true"
               >
-                公开到打卡大厅（大家一起做）
+                {{ tx('公开到打卡大厅（大家一起做）', 'Publish to Habit Hall (Together)', '公開ホールで仲間と続ける', '습관 홀에 공개 (함께하기)') }}
               </button>
             </div>
             <small v-if="draftPublic && !account.user" class="muted">
-              需要登录云端账号才能发布到打卡大厅，可先前往 <RouterLink to="/settings" class="text-button">设置与账号</RouterLink> 登录。
+              {{ tx('需要登录云端账号才能发布到打卡大厅，可先前往 ', 'Sign in to publish to Habit Hall — visit ', 'ホールへの公開にはログインが必要です。先に ', '습관 홀에 공개하려면 클라우드 계정 로그인이 필요합니다. 먼저 ') }}<RouterLink to="/settings" class="text-button">{{ tx('设置与账号', 'Settings & Account', '設定とアカウント', '설정 및 계정') }}</RouterLink>{{ tx(' 登录。', ' first.', ' からログインしてください。', '에서 로그인해 주세요.') }}
             </small>
           </div>
 
           <template v-if="!editingHabit && draftPublic">
             <div class="field">
-              <span>大厅分类</span>
+              <span>{{ tx('大厅分类', 'Hall Category', 'ホールのカテゴリ', '홀 카테고리') }}</span>
               <div class="target-days">
                 <button
                   v-for="cat in HALL_CATEGORIES"
@@ -742,25 +746,25 @@ async function removeHabit(habit: Habit) {
                   :disabled="hall.busy"
                   @click="draftCategory = cat"
                 >
-                  {{ HALL_CATEGORY_LABELS[cat] }}
+                  {{ hallCategoryLabelsMap[cat] }}
                 </button>
               </div>
             </div>
             <div class="field">
-              <span>人数上限</span>
+              <span>{{ tx('人数上限', 'Member Limit', '定員', '정원 제한') }}</span>
               <div class="switch-row">
-                <button type="button" :aria-pressed="draftMaxMembers === 50" :disabled="hall.busy" @click="draftMaxMembers = 50">50 人</button>
-                <button type="button" :aria-pressed="draftMaxMembers === 100" :disabled="hall.busy" @click="draftMaxMembers = 100">100 人</button>
-                <button type="button" :aria-pressed="draftMaxMembers === 0" :disabled="hall.busy" @click="draftMaxMembers = 0">不限人数</button>
+                <button type="button" :aria-pressed="draftMaxMembers === 50" :disabled="hall.busy" @click="draftMaxMembers = 50">{{ tx('50 人', '50', '50 人', '50명') }}</button>
+                <button type="button" :aria-pressed="draftMaxMembers === 100" :disabled="hall.busy" @click="draftMaxMembers = 100">{{ tx('100 人', '100', '100 人', '100명') }}</button>
+                <button type="button" :aria-pressed="draftMaxMembers === 0" :disabled="hall.busy" @click="draftMaxMembers = 0">{{ tx('不限人数', 'Unlimited', '上限なし', '인원 무제한') }}</button>
               </div>
             </div>
           </template>
 
           <div v-if="!draftPublic" class="field">
-            <span>打卡节奏</span>
+            <span>{{ tx('打卡节奏', 'Cadence', 'ペース', '인증 빈도') }}</span>
             <div class="switch-row">
               <button
-                v-for="(label, freq) in HABIT_FREQUENCY_LABELS"
+                v-for="(label, freq) in habitFrequencyLabelsMap"
                 :key="freq"
                 type="button"
                 :aria-pressed="draftFrequency === freq"
@@ -773,7 +777,7 @@ async function removeHabit(habit: Habit) {
           </div>
 
           <div v-if="!draftPublic && draftFrequency === 'weekly'" class="field">
-            <span>每周目标天数</span>
+            <span>{{ tx('每周目标天数', 'Weekly Goal (Days)', '週の目標日数', '주간 목표 일수') }}</span>
             <div class="target-days">
               <button
                 v-for="n in 7"
@@ -784,16 +788,16 @@ async function removeHabit(habit: Habit) {
                 :disabled="store.saving"
                 @click="draftWeeklyTarget = n"
               >
-                {{ n }} 天
+                {{ tx(`${n} 天`, `${n}d`, `${n}日`, `${n}일`) }}
               </button>
             </div>
           </div>
 
           <div v-if="editingHabit" class="field">
-            <span>状态</span>
+            <span>{{ tx('状态', 'Status', '状態', '상태') }}</span>
             <div class="switch-row">
               <button
-                v-for="(label, status) in HABIT_STATUS_LABELS"
+                v-for="(label, status) in habitStatusLabelsMap"
                 :key="status"
                 type="button"
                 :aria-pressed="draftStatus === status"
@@ -808,9 +812,9 @@ async function removeHabit(habit: Habit) {
           <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
 
           <div class="habit-dialog-actions">
-            <button type="button" class="button secondary" :disabled="store.saving || hall.busy" @click="closeEditor">取消</button>
+            <button type="button" class="button secondary" :disabled="store.saving || hall.busy" @click="closeEditor">{{ tx('取消', 'Cancel', 'キャンセル', '취소') }}</button>
             <button type="submit" class="button" :disabled="store.saving || hall.busy">
-              {{ store.saving || hall.busy ? '保存中…' : !editingHabit && draftPublic ? '发布到打卡大厅' : '保存' }}
+              {{ store.saving || hall.busy ? tx('保存中…', 'Saving…', '保存中…', '저장 중…') : !editingHabit && draftPublic ? tx('发布到打卡大厅', 'Publish to Habit Hall', '公開ホールに投稿', '습관 홀에 게시') : tx('保存', 'Save', '保存', '저장') }}
             </button>
           </div>
         </form>

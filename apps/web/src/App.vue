@@ -1,12 +1,7 @@
 <script setup lang="ts">
-import { ConfigProvider } from 'tdesign-vue-next';
-import SearchDialog from './components/SearchDialog.vue';
-import EchoInboxDialog from './components/EchoInboxDialog.vue';
-import TaskReminders from './components/TaskReminders.vue';
-import TaskForm from './components/TaskForm.vue';
 import LanguageSwitcher from './components/LanguageSwitcher.vue';
 import type { Task } from './domain/model.ts';
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useWorkspace } from './state/useWorkspace.ts';
 import { selectTasks, localDate } from './domain/views.ts';
@@ -15,15 +10,20 @@ import { projectColorHex } from './domain/projects.ts';
 import UiIcon from './components/UiIcon.vue';
 import type { IconName } from './components/UiIcon.vue';
 import { startTheme, useTheme } from './state/useTheme.ts';
-import FocusBar from './components/FocusBar.vue';
-import EntertainmentNotice from './components/EntertainmentNotice.vue';
 import { usePomodoro } from './state/usePomodoro.ts';
 import { useAccount } from './state/useAccount.ts';
 import { useTeams } from './state/useTeams.ts';
 import { useHabitHall } from './state/useHabitHall.ts';
 import { useJournal } from './state/useJournal.ts';
-import { tdesignLocaleFor } from './i18n/tdesignLocale.ts';
 import { useWorkspaceI18n } from './i18n/workspace.ts';
+
+const TdConfigProvider = defineAsyncComponent(() => import('./components/TdConfigProvider.vue'));
+const SearchDialog = defineAsyncComponent(() => import('./components/SearchDialog.vue'));
+const EchoInboxDialog = defineAsyncComponent(() => import('./components/EchoInboxDialog.vue'));
+const TaskReminders = defineAsyncComponent(() => import('./components/TaskReminders.vue'));
+const TaskForm = defineAsyncComponent(() => import('./components/TaskForm.vue'));
+const FocusBar = defineAsyncComponent(() => import('./components/FocusBar.vue'));
+const EntertainmentNotice = defineAsyncComponent(() => import('./components/EntertainmentNotice.vue'));
 
 const store = useWorkspace();
 const account = useAccount();
@@ -33,7 +33,6 @@ const journal = useJournal();
 const route = useRoute();
 const focus = usePomodoro();
 const { locale, tx, homeMarketingPath } = useWorkspaceI18n();
-const tdGlobalConfig = computed(() => tdesignLocaleFor(locale.value));
 
 const searching = ref(false);
 const inboxOpen = ref(false);
@@ -152,9 +151,9 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <ConfigProvider :global-config="tdGlobalConfig">
-    <RouterView v-if="isLanding" />
-    <div v-else class="app-shell sketch-shell" :class="{ 'reduce-motion': store.state.settings.reduceMotion }">
+  <RouterView v-if="isLanding" />
+  <TdConfigProvider v-else :locale="locale">
+    <div class="app-shell sketch-shell" :class="{ 'reduce-motion': store.state.settings.reduceMotion }">
       <aside class="desktop-nav">
         <RouterLink
           to="/today"
@@ -448,7 +447,7 @@ onUnmounted(() => {
       <EchoInboxDialog v-if="inboxOpen && account.user" @close="inboxOpen = false" />
       <TaskForm v-if="editing" :task="editing" :projects="store.state.projects" @close="editing = undefined" @saved="editing = undefined" />
     </div>
-  </ConfigProvider>
+  </TdConfigProvider>
 </template>
 
 <style scoped>

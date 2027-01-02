@@ -50,9 +50,12 @@ Map<String, dynamic> _tokensJson(
   'accessToken': access,
   'refreshToken': refresh,
   'tokenType': 'Bearer',
-  'accessExpiresAt': (accessExp ?? DateTime.utc(2027, 1, 1)).toIso8601String(),
+  'accessExpiresAt':
+      (accessExp ?? DateTime.now().toUtc().add(const Duration(hours: 2)))
+          .toIso8601String(),
   'refreshExpiresAt':
-      (refreshExp ?? DateTime.utc(2027, 2, 1)).toIso8601String(),
+      (refreshExp ?? DateTime.now().toUtc().add(const Duration(days: 30)))
+          .toIso8601String(),
 };
 
 Map<String, dynamic> _snapshotJson(

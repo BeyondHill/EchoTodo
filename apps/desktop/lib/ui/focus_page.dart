@@ -7,6 +7,7 @@ import 'note_dialog.dart';
 import '../domain/models.dart';
 import '../domain/focus.dart';
 import '../domain/workspace_rules.dart';
+import '../i18n/app_locale.dart';
 import '../state/workspace_controller.dart';
 
 class FocusPage extends StatefulWidget {
@@ -47,7 +48,7 @@ class _FocusPageState extends State<FocusPage> {
       context: context,
       reduceMotion: widget.controller.state.settings.reduceMotion,
       builder: (context) => AlertDialog(
-        title: const Text('自己的节奏'),
+        title: Text(dtr('自己的节奏', 'Your Own Pace', '自分のペース', '나만의 리듬')),
         content: SizedBox(
           width: 340,
           child: SingleChildScrollView(
@@ -60,13 +61,23 @@ class _FocusPageState extends State<FocusPage> {
                 TextFormField(
                   controller: work,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: '专注时长（1–180 分钟）',
+                  decoration: InputDecoration(
+                    labelText: dtr(
+                      '专注时长（1–180 分钟）',
+                      'Focus duration (1–180 min)',
+                      '集中時間（1〜180分）',
+                      '집중 시간 (1~180분)',
+                    ),
                   ),
                   validator: (s) {
                     final n = int.tryParse(s ?? '');
                     return n == null || n < 1 || n > 180
-                        ? '请输入 1–180 的整数'
+                        ? dtr(
+                            '请输入 1–180 的整数',
+                            'Enter an integer from 1 to 180',
+                            '1〜180の整数を入力してください',
+                            '1~180 사이의 정수를 입력해 주세요',
+                          )
                         : null;
                   },
                 ),
@@ -74,10 +85,24 @@ class _FocusPageState extends State<FocusPage> {
                 TextFormField(
                   controller: rest,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: '休息时长（1–60 分钟）'),
+                  decoration: InputDecoration(
+                    labelText: dtr(
+                      '休息时长（1–60 分钟）',
+                      'Break duration (1–60 min)',
+                      '休憩時間（1〜60分）',
+                      '휴식 시간 (1~60분)',
+                    ),
+                  ),
                   validator: (s) {
                     final n = int.tryParse(s ?? '');
-                    return n == null || n < 1 || n > 60 ? '请输入 1–60 的整数' : null;
+                    return n == null || n < 1 || n > 60
+                        ? dtr(
+                            '请输入 1–60 的整数',
+                            'Enter an integer from 1 to 60',
+                            '1〜60の整数を入力してください',
+                            '1~60 사이의 정수를 입력해 주세요',
+                          )
+                        : null;
                   },
                 ),
                 const SizedBox(height: 16),
@@ -85,14 +110,29 @@ class _FocusPageState extends State<FocusPage> {
                   key: const Key('entertainment-budget-input'),
                   controller: entertainment,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: '每日娱乐预算（0–720 分钟）',
-                    helperText: '达到 80% 温和提醒，达到 100% 询问继续或暂停',
+                  decoration: InputDecoration(
+                    labelText: dtr(
+                      '每日娱乐预算（0–720 分钟）',
+                      'Daily leisure budget (0–720 min)',
+                      '1日の娯楽予算（0〜720分）',
+                      '일일 여가 예산 (0~720분)',
+                    ),
+                    helperText: dtr(
+                      '达到 80% 温和提醒，达到 100% 询问继续或暂停',
+                      'Gentle nudge at 80%; asks to continue or pause at 100%',
+                      '80%でやさしく通知、100%で継続か一時停止を確認',
+                      '80% 도달 시 부드럽게 알림, 100% 도달 시 계속 또는 일시정지 확인',
+                    ),
                   ),
                   validator: (s) {
                     final n = int.tryParse(s ?? '');
                     return n == null || n < 0 || n > 720
-                        ? '请输入 0–720 的整数'
+                        ? dtr(
+                            '请输入 0–720 的整数',
+                            'Enter an integer from 0 to 720',
+                            '0〜720の整数を入力してください',
+                            '0~720 사이의 정수를 입력해 주세요',
+                          )
                         : null;
                   },
                 ),
@@ -104,7 +144,7 @@ class _FocusPageState extends State<FocusPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
+            child: Text(dtr('取消', 'Cancel', 'キャンセル', '취소')),
           ),
           FilledButton(
             onPressed: () {
@@ -116,7 +156,7 @@ class _FocusPageState extends State<FocusPage> {
                 ));
               }
             },
-            child: const Text('保存'),
+            child: Text(dtr('保存', 'Save', '保存', '저장')),
           ),
         ],
       ),
@@ -148,7 +188,7 @@ class _FocusPageState extends State<FocusPage> {
   Widget build(BuildContext context) {
     final focus = widget.controller.focus;
     return ListenableBuilder(
-      listenable: focus,
+      listenable: Listenable.merge([focus, appLangNotifier]),
       builder: (context, _) {
         final state = focus.state, session = focus.state.session;
         final active = state.active;
@@ -227,10 +267,10 @@ class _FocusPageState extends State<FocusPage> {
                 runSpacing: 8,
                 children: [
                   ViewSwitch(
-                    options: const {
-                      'focus': '倒计时',
-                      'countup': '正计时',
-                      'break': '短休息',
+                    options: {
+                      'focus': dtr('倒计时', 'Countdown', 'カウントダウン', '카운트다운'),
+                      'countup': dtr('正计时', 'Stopwatch', 'カウントアップ', '스톱워치'),
+                      'break': dtr('短休息', 'Short Break', '小休憩', '짧은 휴식'),
                     },
                     value: mode,
                     enabled: !busy && !active,
@@ -279,7 +319,7 @@ class _FocusPageState extends State<FocusPage> {
                                   ),
                                 ),
                                 child: Text(
-                                  '$mins分',
+                                  dtr('$mins分', '${mins}m', '$mins分', '$mins분'),
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: currentPresetMinutes == mins
@@ -303,10 +343,23 @@ class _FocusPageState extends State<FocusPage> {
                   constraints: const BoxConstraints(maxWidth: 380),
                   child: JournalSelect<String>(
                     key: ValueKey('focus-task-${selected?.id ?? "free"}'),
-                    label: '这轮准备做什么',
+                    label: dtr(
+                      '这轮准备做什么',
+                      'What to focus on',
+                      'このセッションで取り組むこと',
+                      '이번 세션에 할 일',
+                    ),
                     value: selected?.id ?? '',
                     options: [
-                      const JournalOption('', '不关联任务 · 独立专注'),
+                      JournalOption(
+                        '',
+                        dtr(
+                          '不关联任务 · 独立专注',
+                          'No linked task · Free focus',
+                          'タスク未指定・自由集中',
+                          '연결된 할 일 없음 · 자유 집중',
+                        ),
+                      ),
                       for (final task in tasks)
                         JournalOption(task.id, task.title),
                     ],
@@ -320,12 +373,23 @@ class _FocusPageState extends State<FocusPage> {
                 Column(
                   children: [
                     Text(
-                      mode == 'break' ? '留一点空白' : '正在做的事',
+                      mode == 'break'
+                          ? dtr('留一点空白', 'Take a breather', 'ひと息つく時間', '잠시 여백 두기')
+                          : dtr('正在做的事', 'Focusing on', '取り組んでいること', '집중하고 있는 일'),
                       style: TextStyle(fontSize: 12, color: context.muted),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      mode == 'break' ? '喝口水，活动一下' : session?.title ?? '独立专注',
+                      mode == 'break'
+                          ? dtr(
+                              '喝口水，活动一下',
+                              'Sip some water and stretch',
+                              'お水を飲んで、少しストレッチ',
+                              '물 한 모금 마시고 가볍게 스트레칭해요',
+                            )
+                          : (session?.title == null || session!.title == '独立专注'
+                                ? dtr('独立专注', 'Free Focus', '自由集中', '자유 집중')
+                                : session.title),
                       style: const TextStyle(
                         fontSize: 15.5,
                         fontWeight: FontWeight.w500,
@@ -378,13 +442,28 @@ class _FocusPageState extends State<FocusPage> {
                           const SizedBox(height: 4),
                           Text(
                             session?.status == 'paused'
-                                ? '已暂停'
+                                ? dtr('已暂停', 'Paused', '一時停止中', '일시정지됨')
                                 : session?.status == 'completed' &&
                                       session?.mode == mode
-                                ? '这一轮已结束'
+                                ? dtr(
+                                    '这一轮已结束',
+                                    'Session finished',
+                                    'このセッションは終了しました',
+                                    '이번 세션이 끝났습니다',
+                                  )
                                 : active
-                                ? '只做眼前这一件事'
-                                : '准备好了，就开始吧。',
+                                ? dtr(
+                                    '只做眼前这一件事',
+                                    'Just this one thing right now',
+                                    '目の前のひとつだけに集中',
+                                    '지금 눈앞의 이 한 가지에만',
+                                  )
+                                : dtr(
+                                    '准备好了，就开始吧。',
+                                    'Whenever you’re ready, begin.',
+                                    '準備ができたら始めましょう。',
+                                    '준비가 되면 시작해 보세요.',
+                                  ),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: active ? FontWeight.w600 : null,
@@ -412,10 +491,15 @@ class _FocusPageState extends State<FocusPage> {
                       icon: const Icon(Icons.play_arrow_rounded, size: 18),
                       label: Text(
                         mode == 'break'
-                            ? '开始休息'
+                            ? dtr('开始休息', 'Start Break', '休憩を始める', '휴식 시작')
                             : mode == 'countup'
-                            ? '开始正计时'
-                            : '开始专注',
+                            ? dtr(
+                                '开始正计时',
+                                'Start Stopwatch',
+                                'カウントアップ開始',
+                                '스톱워치 시작',
+                              )
+                            : dtr('开始专注', 'Start Focus', '集中を始める', '집중 시작'),
                       ),
                     ),
                   if (active) ...[
@@ -432,12 +516,23 @@ class _FocusPageState extends State<FocusPage> {
                             : Icons.play_arrow_rounded,
                         size: 18,
                       ),
-                      label: Text(session.status == 'running' ? '暂停' : '继续'),
+                      label: Text(
+                        session.status == 'running'
+                            ? dtr('暂停', 'Pause', '一時停止', '일시정지')
+                            : dtr('继续', 'Resume', '再開', '계속'),
+                      ),
                     ),
                     OutlinedButton(
                       key: const Key('focus-stop'),
                       onPressed: busy ? null : () => focus.stop(),
-                      child: const Text('结束这一轮'),
+                      child: Text(
+                        dtr(
+                          '结束这一轮',
+                          'End Session',
+                          'このセッションを終了',
+                          '이번 세션 종료',
+                        ),
+                      ),
                     ),
                   ],
                 ],
@@ -469,7 +564,12 @@ class _FocusPageState extends State<FocusPage> {
                     runSpacing: 8,
                     children: [
                       Text(
-                        '✦ 本轮专注已完成',
+                        dtr(
+                          '✦ 本轮专注已完成',
+                          '✦ Focus session complete',
+                          '✦ セッション完了',
+                          '✦ 이번 집중 세션 완료',
+                        ),
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
@@ -497,7 +597,12 @@ class _FocusPageState extends State<FocusPage> {
                           ),
                           icon: const Icon(Icons.check_rounded, size: 15),
                           label: Text(
-                            '顺手完成「${linkedCompletedTask.title}」',
+                            dtr(
+                              '顺手完成「${linkedCompletedTask.title}」',
+                              'Mark “${linkedCompletedTask.title}” done',
+                              '「${linkedCompletedTask.title}」を完了にする',
+                              '「${linkedCompletedTask.title}」 완료 표시',
+                            ),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -513,7 +618,14 @@ class _FocusPageState extends State<FocusPage> {
                           visualDensity: VisualDensity.compact,
                         ),
                         icon: const Icon(Icons.coffee_outlined, size: 15),
-                        label: Text('休息 ${state.breakMinutes} 分钟'),
+                        label: Text(
+                          dtr(
+                            '休息 ${state.breakMinutes} 分钟',
+                            'Break ${state.breakMinutes}m',
+                            '${state.breakMinutes} 分休憩する',
+                            '${state.breakMinutes}분 휴식',
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -521,7 +633,12 @@ class _FocusPageState extends State<FocusPage> {
               ],
               const SizedBox(height: 12),
               Text(
-                '切换页面继续计时，重启可恢复。退出应用后没有系统提醒。',
+                dtr(
+                  '切换页面继续计时，重启可恢复。退出应用后没有系统提醒。',
+                  'Timer keeps running across tabs and restores on reopen. No system alerts while app is closed.',
+                  'ページを切り替えても計測は続き、再起動時も復元されます。アプリ終了中はシステム通知されません。',
+                  '화면을 전환해도 타이머가 유지되며 재실행 시 복원됩니다. 앱 종료 후에는 시스템 알림이 울리지 않습니다.',
+                ),
                 style: TextStyle(fontSize: 11.5, color: context.muted),
                 textAlign: TextAlign.center,
               ),
@@ -549,7 +666,10 @@ class _FocusPageState extends State<FocusPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('今天的计时', style: Journal.heading(16)),
+                  Text(
+                    dtr('今天的计时', 'Today’s Sessions', '今日の記録', '오늘의 기록'),
+                    style: Journal.heading(16),
+                  ),
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -565,7 +685,7 @@ class _FocusPageState extends State<FocusPage> {
                               ),
                             ),
                             Text(
-                              '计时记录',
+                              dtr('计时记录', 'Sessions', 'セッション数', '세션 수'),
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: context.muted,
@@ -586,7 +706,7 @@ class _FocusPageState extends State<FocusPage> {
                               ),
                             ),
                             Text(
-                              '累计分钟',
+                              dtr('累计分钟', 'Total Minutes', '合計（分）', '누적 분'),
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: context.muted,
@@ -600,7 +720,12 @@ class _FocusPageState extends State<FocusPage> {
                   const SizedBox(height: 10),
                   Text(
                     key: const Key('entertainment-budget-summary'),
-                    '今日娱乐：$entUsedMin / $budgetMinutes 分钟${ent.level == EntertainmentBudgetLevel.near ? '（已达 80%，剩余约 $entRemainMin 分钟）' : ent.level == EntertainmentBudgetLevel.reached ? '（已达今日预算）' : ''}',
+                    dtr(
+                      '今日娱乐：$entUsedMin / $budgetMinutes 分钟${ent.level == EntertainmentBudgetLevel.near ? '（已达 80%，剩余约 $entRemainMin 分钟）' : ent.level == EntertainmentBudgetLevel.reached ? '（已达今日预算）' : ''}',
+                      'Leisure today: $entUsedMin / $budgetMinutes min${ent.level == EntertainmentBudgetLevel.near ? ' (80% used, ~$entRemainMin min left)' : ent.level == EntertainmentBudgetLevel.reached ? ' (budget reached)' : ''}',
+                      '今日の娯楽：$entUsedMin / $budgetMinutes 分${ent.level == EntertainmentBudgetLevel.near ? '（80%到達・残り約 $entRemainMin 分）' : ent.level == EntertainmentBudgetLevel.reached ? '（本日の予算に到達）' : ''}',
+                      '오늘 여가: $entUsedMin / $budgetMinutes분${ent.level == EntertainmentBudgetLevel.near ? ' (80% 도달, 약 $entRemainMin분 남음)' : ent.level == EntertainmentBudgetLevel.reached ? ' (오늘 예산 도달)' : ''}',
+                    ),
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: ent.level == EntertainmentBudgetLevel.normal
@@ -628,9 +753,14 @@ class _FocusPageState extends State<FocusPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            '今日娱乐预算已达到，是否继续本轮计时？',
-                            style: TextStyle(
+                          Text(
+                            dtr(
+                              '今日娱乐预算已达到，是否继续本轮计时？',
+                              'Daily leisure budget reached. Continue this session?',
+                              '今日の娯楽予算に達しました。このセッションを続けますか？',
+                              '오늘 여가 예산에 도달했습니다. 이번 타이머를 계속할까요?',
+                            ),
+                            style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                             ),
@@ -645,12 +775,21 @@ class _FocusPageState extends State<FocusPage> {
                                 onPressed: busy
                                     ? null
                                     : () => focus.acknowledgeEntertainment(),
-                                child: const Text('确认继续'),
+                                child: Text(
+                                  dtr('确认继续', 'Continue', '続ける', '계속하기'),
+                                ),
                               ),
                               OutlinedButton(
                                 key: const Key('entertainment-pause'),
                                 onPressed: busy ? null : () => focus.pause(),
-                                child: const Text('先暂停休息'),
+                                child: Text(
+                                  dtr(
+                                    '先暂停休息',
+                                    'Pause for Now',
+                                    'いったん休憩',
+                                    '잠시 멈추기',
+                                  ),
+                                ),
                               ),
                             ],
                           ),
@@ -660,7 +799,12 @@ class _FocusPageState extends State<FocusPage> {
                   ],
                   const SizedBox(height: 8),
                   Text(
-                    '倒计时到时、正计时结束后计入记录；娱乐提前结束也记录实际时长。',
+                    dtr(
+                      '倒计时到时、正计时结束后计入记录；娱乐提前结束也记录实际时长。',
+                      'Logged when countdown finishes or stopwatch stops; leisure sessions also log actual time if ended early.',
+                      'カウントダウン完了またはカウントアップ終了時に記録されます。娯楽は途中終了でも実時間が記録されます。',
+                      '카운트다운 종료 또는 스톱워치 종료 시 기록되며, 여가 활동은 일찍 종료해도 실제 시간이 기록됩니다.',
+                    ),
                     style: TextStyle(fontSize: 11.5, color: context.muted),
                   ),
                 ],
@@ -678,7 +822,10 @@ class _FocusPageState extends State<FocusPage> {
                   Row(
                     children: [
                       Expanded(
-                        child: Text('自己的节奏', style: Journal.heading(16)),
+                        child: Text(
+                          dtr('自己的节奏', 'Your Own Pace', '自分のペース', '나만의 리듬'),
+                          style: Journal.heading(16),
+                        ),
                       ),
                       OutlinedButton(
                         onPressed: busy || active ? null : _settings,
@@ -689,9 +836,9 @@ class _FocusPageState extends State<FocusPage> {
                             vertical: 4,
                           ),
                         ),
-                        child: const Text(
-                          '调整时长',
-                          style: TextStyle(fontSize: 12),
+                        child: Text(
+                          dtr('调整时长', 'Adjust', '時間を調整', '시간 조정'),
+                          style: const TextStyle(fontSize: 12),
                         ),
                       ),
                     ],
@@ -711,7 +858,7 @@ class _FocusPageState extends State<FocusPage> {
                               ),
                             ),
                             Text(
-                              '专注（分）',
+                              dtr('专注（分）', 'Focus (min)', '集中（分）', '집중(분)'),
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: context.muted,
@@ -732,7 +879,7 @@ class _FocusPageState extends State<FocusPage> {
                               ),
                             ),
                             Text(
-                              '休息（分）',
+                              dtr('休息（分）', 'Break (min)', '休憩（分）', '휴식(분)'),
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: context.muted,
@@ -753,7 +900,7 @@ class _FocusPageState extends State<FocusPage> {
                               ),
                             ),
                             Text(
-                              '娱乐预算',
+                              dtr('娱乐预算', 'Leisure Cap', '娯楽予算', '여가 예산'),
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: context.muted,
@@ -766,7 +913,19 @@ class _FocusPageState extends State<FocusPage> {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    active ? '本轮进行中，结束后可调整时长。' : '下一轮使用保存的时长，不会自动连开。',
+                    active
+                        ? dtr(
+                            '本轮进行中，结束后可调整时长。',
+                            'Session in progress — adjust durations after it ends.',
+                            'セッション進行中です。終了後に時間を調整できます。',
+                            '세션 진행 중입니다. 종료 후 시간을 조정할 수 있습니다.',
+                          )
+                        : dtr(
+                            '下一轮使用保存的时长，不会自动连开。',
+                            'Next session uses saved durations; sessions never auto-chain.',
+                            '次のセッションから適用されます（自動連続開始はしません）。',
+                            '다음 세션부터 저장된 시간이 적용되며 자동으로 연속 시작되지 않습니다.',
+                          ),
                     style: TextStyle(fontSize: 11.5, color: context.muted),
                   ),
                 ],
@@ -812,11 +971,18 @@ class _FocusPageState extends State<FocusPage> {
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const JournalTitle('番茄钟'),
+                                    JournalTitle(
+                                      dtr('番茄钟', 'Pomodoro', 'ポモドーロ', '뽀모도로'),
+                                    ),
                                     Padding(
                                       padding: const EdgeInsets.only(top: 5),
                                       child: Text(
-                                        '只做眼前这一件事，时间会留下安静的刻度。',
+                                        dtr(
+                                          '只做眼前这一件事，时间会留下安静的刻度。',
+                                          'Do just the one thing in front of you; time leaves quiet marks.',
+                                          '目の前のひとつだけに集中すれば、時間は静かな目盛りを残してくれます。',
+                                          '눈앞의 한 가지 일에만 집중하면 시간이 조용한 눈금을 남깁니다.',
+                                        ),
                                         style: TextStyle(
                                           fontSize: 13,
                                           color: context.muted,
@@ -828,7 +994,14 @@ class _FocusPageState extends State<FocusPage> {
                                 if (widget.onBack != null)
                                   TextButton(
                                     onPressed: widget.onBack,
-                                    child: const Text('回到清单 →'),
+                                    child: Text(
+                                      dtr(
+                                        '回到清单 →',
+                                        'Back to List →',
+                                        'リストへ戻る →',
+                                        '목록으로 →',
+                                      ),
+                                    ),
                                   ),
                               ],
                             ),
@@ -852,14 +1025,25 @@ class _FocusPageState extends State<FocusPage> {
                                     onPressed: focus.loading || focus.saving
                                         ? null
                                         : focus.retry,
-                                    child: Text(focus.ready ? '重试保存' : '重试读取'),
+                                    child: Text(
+                                      focus.ready
+                                          ? dtr('重试保存', 'Retry Save', '再保存', '다시 저장')
+                                          : dtr('重试读取', 'Retry Load', '再読み込み', '다시 불러오기'),
+                                    ),
                                   ),
                                 ],
                               ),
                             ),
                           ),
                         if (!focus.ready)
-                          const Text('专注数据暂时无法读取，原记录未覆盖。')
+                          Text(
+                            dtr(
+                              '专注数据暂时无法读取，原记录未覆盖。',
+                              'Focus data cannot be read right now. Existing records were not overwritten.',
+                              '集中データを読み込めません。既存の記録は保護されています。',
+                              '집중 데이터를 일시적으로 읽을 수 없습니다. 기존 기록은 덮어쓰이지 않았습니다.',
+                            ),
+                          )
                         else ...[
                           LayoutBuilder(
                             builder: (context, box) => box.maxWidth > 780
@@ -894,13 +1078,23 @@ class _FocusPageState extends State<FocusPage> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 SectionHeading(
-                                  '今日记录',
+                                  dtr(
+                                    '今日记录',
+                                    'Today’s Log',
+                                    '今日の記録',
+                                    '오늘의 기록',
+                                  ),
                                   note: localDay(focus.now()),
                                 ),
                                 const SizedBox(height: 8),
                                 if (records.isEmpty)
                                   Text(
-                                    '还没有完成的专注轮次，先从一件小事开始。',
+                                    dtr(
+                                      '还没有完成的专注轮次，先从一件小事开始。',
+                                      'No completed sessions yet — start with one small thing.',
+                                      'まだ完了したセッションはありません。小さなことから始めましょう。',
+                                      '아직 완료한 집중 세션이 없습니다. 작은 일 하나부터 시작해 보세요.',
+                                    ),
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: context.muted,
@@ -910,14 +1104,32 @@ class _FocusPageState extends State<FocusPage> {
                                   _recordRow(record),
                                 if (previous.isNotEmpty) ...[
                                   const SizedBox(height: 14),
-                                  const SectionHeading('此前记录', note: '最近 30 条'),
+                                  SectionHeading(
+                                    dtr(
+                                      '此前记录',
+                                      'Earlier Log',
+                                      '以前の記録',
+                                      '이전 기록',
+                                    ),
+                                    note: dtr(
+                                      '最近 30 条',
+                                      'Last 30',
+                                      '直近 30 件',
+                                      '최근 30개',
+                                    ),
+                                  ),
                                   const SizedBox(height: 8),
                                   for (final record in previous)
                                     _recordRow(record, showDate: true),
                                 ],
                                 const SizedBox(height: 8),
                                 Text(
-                                  '计时不代表持续投入，也不会自动勾选任务。正计时暂停期间不累计时长。',
+                                  dtr(
+                                    '计时不代表持续投入，也不会自动勾选任务。正计时暂停期间不累计时长。',
+                                    'Timers don’t auto-complete tasks, and paused stopwatch time isn’t counted.',
+                                    'タイマー終了でタスクが自動完了することはありません。一時停止中の時間は加算されません。',
+                                    '타이머가 끝난다고 할 일이 자동 완료되지는 않으며, 일시정지 중에는 시간이 누적되지 않습니다.',
+                                  ),
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     color: context.muted,
@@ -956,11 +1168,21 @@ class _FocusPageState extends State<FocusPage> {
               ),
               const SizedBox(width: 14),
               Expanded(
-                child: Text(record.title, style: const TextStyle(fontSize: 12)),
+                child: Text(
+                  record.title == '独立专注'
+                      ? dtr('独立专注', 'Free Focus', '自由集中', '자유 집중')
+                      : record.title,
+                  style: const TextStyle(fontSize: 12),
+                ),
               ),
               const SizedBox(width: 14),
               Text(
-                '${(record.durationMs / 60000).round()} 分钟',
+                dtr(
+                  '${(record.durationMs / 60000).round()} 分钟',
+                  '${(record.durationMs / 60000).round()} min',
+                  '${(record.durationMs / 60000).round()} 分',
+                  '${(record.durationMs / 60000).round()}분',
+                ),
                 style: const TextStyle(fontSize: 12),
               ),
               const SizedBox(width: 14),

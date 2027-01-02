@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../domain/hall.dart';
 import '../domain/planner.dart';
+import '../i18n/app_locale.dart';
 import '../state/workspace_controller.dart';
 import 'habits_page.dart';
 import 'journal_theme.dart';
@@ -106,7 +107,7 @@ class _HabitHallPanelState extends State<HabitHallPanel> {
     final colors = context.palette;
     final dark = colors.brightness == Brightness.dark;
     return ListenableBuilder(
-      listenable: hall,
+      listenable: Listenable.merge([hall, appLangNotifier]),
       builder: (context, _) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -116,9 +117,9 @@ class _HabitHallPanelState extends State<HabitHallPanel> {
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                _catChip(context, '', '全部'),
+                _catChip(context, '', dtr('全部', 'All', 'すべて', '전체')),
                 for (final c in hallCategories)
-                  _catChip(context, c, hallCategoryLabels[c] ?? c),
+                  _catChip(context, c, localizedHallCategoryLabel(c)),
               ],
             ),
             const SizedBox(height: 12),
@@ -131,10 +132,15 @@ class _HabitHallPanelState extends State<HabitHallPanel> {
                       key: const Key('hall-search-input'),
                       controller: _search,
                       onChanged: _onSearchChanged,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         isDense: true,
-                        prefixIcon: Icon(Icons.search_rounded, size: 18),
-                        hintText: '搜索公开打卡，例如：早起、背单词、跑步…',
+                        prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                        hintText: dtr(
+                          '搜索公开打卡，例如：早起、背单词、跑步…',
+                          'Search public habits, e.g. morning, vocab, running…',
+                          '公開習慣を検索（例：早起き、英単語、ランニング…）',
+                          '공개 습관 검색 (예: 아침 기상, 영단어, 러닝…)',
+                        ),
                       ),
                     ),
                   ),
@@ -143,7 +149,7 @@ class _HabitHallPanelState extends State<HabitHallPanel> {
                 OutlinedButton.icon(
                   onPressed: hall.loading ? null : _reload,
                   icon: const Icon(Icons.refresh_rounded, size: 16),
-                  label: const Text('刷新'),
+                  label: Text(dtr('刷新', 'Refresh', '更新', '새로고침')),
                 ),
                 const SizedBox(width: 8),
                 FilledButton.icon(
@@ -155,7 +161,19 @@ class _HabitHallPanelState extends State<HabitHallPanel> {
                       : widget.onOpenAccount,
                   icon: const Icon(Icons.public_rounded, size: 16),
                   label: Text(
-                    widget.controller.isLoggedIn ? '发起公开打卡' : '登录后发起',
+                    widget.controller.isLoggedIn
+                        ? dtr(
+                            '发起公开打卡',
+                            'Start Public Habit',
+                            '公開習慣を始める',
+                            '공개 습관 시작',
+                          )
+                        : dtr(
+                            '登录后发起',
+                            'Sign in to start',
+                            'ログインして作成',
+                            '로그인 후 시작',
+                          ),
                   ),
                 ),
               ],
@@ -166,10 +184,10 @@ class _HabitHallPanelState extends State<HabitHallPanel> {
               runSpacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                for (final entry in const [
-                  ('active', '今日活跃'),
-                  ('members', '参与最多'),
-                  ('newest', '最新发布'),
+                for (final entry in [
+                  ('active', dtr('今日活跃', 'Active Today', '今日アクティブ', '오늘 활발')),
+                  ('members', dtr('参与最多', 'Most Joined', '参加者順', '참여자 많은 순')),
+                  ('newest', dtr('最新发布', 'Newest', '新着順', '최신순')),
                 ])
                   ChoiceChip(
                     label: Text(entry.$2, style: const TextStyle(fontSize: 12)),
@@ -183,7 +201,10 @@ class _HabitHallPanelState extends State<HabitHallPanel> {
                   ),
                 if (widget.controller.isLoggedIn)
                   FilterChip(
-                    label: const Text('只看我已加入', style: TextStyle(fontSize: 12)),
+                    label: Text(
+                      dtr('只看我已加入', 'Joined only', '参加中のみ', '내가 참여한 습관만'),
+                      style: const TextStyle(fontSize: 12),
+                    ),
                     selected: _joinedOnly,
                     visualDensity: VisualDensity.compact,
                     onSelected: (v) {
@@ -206,13 +227,20 @@ class _HabitHallPanelState extends State<HabitHallPanel> {
                   children: [
                     Expanded(
                       child: Text(
-                        '当前以游客身份浏览大厅；登录后即可一键加入公开打卡，或发起公开打卡与大家一起坚持。',
+                        dtr(
+                          '当前以游客身份浏览大厅；登录后即可一键加入公开打卡，或发起公开打卡与大家一起坚持。',
+                          'Browsing Habit Hall as a guest. Sign in to join public habits or start one together with others.',
+                          'ゲストとしてホールを閲覧中です。ログインすると公開習慣への参加や作成ができます。',
+                          '현재 게스트로 홀을 둘러보고 있습니다. 로그인하면 공개 습관에 참여하거나 직접 개설해 함께 실천할 수 있습니다.',
+                        ),
                         style: TextStyle(fontSize: 12.5, color: colors.onSurface),
                       ),
                     ),
                     TextButton(
                       onPressed: widget.onOpenAccount,
-                      child: const Text('登录账号 →'),
+                      child: Text(
+                        dtr('登录账号 →', 'Sign in →', 'ログイン →', '로그인 →'),
+                      ),
                     ),
                   ],
                 ),
@@ -237,9 +265,18 @@ class _HabitHallPanelState extends State<HabitHallPanel> {
             ],
             const SizedBox(height: 14),
             if (hall.loading && hall.hallItems.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 42),
-                child: Center(child: Text('正在逛打卡大厅…')),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 42),
+                child: Center(
+                  child: Text(
+                    dtr(
+                      '正在逛打卡大厅…',
+                      'Loading Habit Hall…',
+                      'ハビットホールを読み込み中…',
+                      '습관 홀을 불러오는 중…',
+                    ),
+                  ),
+                ),
               )
             else if (hall.hallItems.isEmpty)
               Padding(
@@ -251,16 +288,26 @@ class _HabitHallPanelState extends State<HabitHallPanel> {
                           widget.controller.state.settings.reduceMotion,
                     ),
                     const SizedBox(height: 10),
-                    const Text(
-                      '大厅里暂时还没有这类公开打卡',
-                      style: TextStyle(
+                    Text(
+                      dtr(
+                        '大厅里暂时还没有这类公开打卡',
+                        'No public habits found here yet',
+                        'この条件の公開習慣はまだありません',
+                        '아직 해당하는 공개 습관이 없습니다',
+                      ),
+                      style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '发起第一个公开打卡，让同频伙伴一起点亮每天的小坚持吧。',
+                      dtr(
+                        '发起第一个公开打卡，让同频伙伴一起点亮每天的小坚持吧。',
+                        'Start the first public habit and invite kindred spirits to check in together.',
+                        '最初の公開習慣を始めて、仲間と一緒に毎日の小さな継続を灯しましょう。',
+                        '첫 공개 습관을 시작해 결이 맞는 동료들과 매일 작은 실천을 밝혀 보세요.',
+                      ),
                       style: TextStyle(color: context.muted),
                     ),
                   ],
@@ -365,6 +412,10 @@ class _HallCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.palette;
     final accent = habitAccentColor(item.color, colors.brightness);
+    final ownerName = localizedHallDisplayName(
+      item.ownerNickname,
+      item.ownerUsername,
+    );
     return Paper(
       key: Key('hall-card-${item.id}'),
       shadow: false,
@@ -388,7 +439,7 @@ class _HallCard extends StatelessWidget {
                   border: Border.all(color: colors.outlineVariant),
                 ),
                 child: Text(
-                  hallCategoryLabels[item.category] ?? '其他',
+                  localizedHallCategoryLabel(item.category),
                   style: TextStyle(fontSize: 11, color: context.muted),
                 ),
               ),
@@ -404,7 +455,9 @@ class _HallCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    item.isOwner ? '我发起的' : '已加入',
+                    item.isOwner
+                        ? dtr('我发起的', 'Started by me', '自分が作成', '내가 시작함')
+                        : dtr('已加入', 'Joined', '参加中', '참여 중'),
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
@@ -415,7 +468,7 @@ class _HallCard extends StatelessWidget {
               ],
               const Spacer(),
               Text(
-                hallCapacityText(item.memberCount, item.maxMembers),
+                localizedHallCapacityText(item.memberCount, item.maxMembers),
                 style: TextStyle(fontSize: 11.5, color: context.muted),
               ),
             ],
@@ -442,16 +495,31 @@ class _HallCard extends StatelessWidget {
             runSpacing: 4,
             children: [
               Text(
-                '发起人：${hallDisplayName(item.ownerNickname, item.ownerUsername)}',
+                dtr(
+                  '发起人：$ownerName',
+                  'By: $ownerName',
+                  '作成者：$ownerName',
+                  '개설자: $ownerName',
+                ),
                 style: TextStyle(fontSize: 12, color: context.muted),
               ),
               Text(
-                '今日 ${item.checkedInTodayCount} 人点亮',
+                dtr(
+                  '今日 ${item.checkedInTodayCount} 人点亮',
+                  '${item.checkedInTodayCount} lit today',
+                  '今日 ${item.checkedInTodayCount} 人が達成',
+                  '오늘 ${item.checkedInTodayCount}명 달성',
+                ),
                 style: TextStyle(fontSize: 12, color: accent),
               ),
               if (item.joined)
                 Text(
-                  '我已坚持 ${item.myTotalDays} 天',
+                  dtr(
+                    '我已坚持 ${item.myTotalDays} 天',
+                    'My total: ${item.myTotalDays}d',
+                    '自分の累計 ${item.myTotalDays} 日',
+                    '내 누적 ${item.myTotalDays}일',
+                  ),
                   style: TextStyle(fontSize: 12, color: context.muted),
                 ),
             ],
@@ -473,7 +541,12 @@ class _HallCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
-                          '✓ 今日已打卡',
+                          dtr(
+                            '✓ 今日已打卡',
+                            '✓ Checked Today',
+                            '✓ 今日達成済み',
+                            '✓ 오늘 체크인 완료',
+                          ),
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
@@ -491,7 +564,10 @@ class _HallCard extends StatelessWidget {
                           shape: const StadiumBorder(),
                         ),
                         onPressed: busy ? null : onCheckIn,
-                        child: const Text('一键打卡', style: TextStyle(fontSize: 12.5)),
+                        child: Text(
+                          dtr('一键打卡', 'Check in', '記録する', '체크인'),
+                          style: const TextStyle(fontSize: 12.5),
+                        ),
                       )
               else
                 FilledButton(
@@ -503,7 +579,9 @@ class _HallCard extends StatelessWidget {
                   ),
                   onPressed: busy || item.isFull ? null : onJoin,
                   child: Text(
-                    item.isFull ? '人数已满' : '加入一起打卡',
+                    item.isFull
+                        ? dtr('人数已满', 'Full', '満員', '인원 마감')
+                        : dtr('加入一起打卡', 'Join Habit', '参加して一緒に記録', '함께 체크인 참여'),
                     style: const TextStyle(fontSize: 12.5),
                   ),
                 ),
@@ -511,7 +589,12 @@ class _HallCard extends StatelessWidget {
               TextButton(
                 onPressed: busy ? null : onOpenWall,
                 child: Text(
-                  '点亮墙 (${item.checkedInTodayCount})',
+                  dtr(
+                    '点亮墙 (${item.checkedInTodayCount})',
+                    'Echo Wall (${item.checkedInTodayCount})',
+                    '達成ウォール (${item.checkedInTodayCount})',
+                    '달성 월 (${item.checkedInTodayCount})',
+                  ),
                   style: const TextStyle(fontSize: 12.5),
                 ),
               ),
@@ -544,13 +627,22 @@ class _HallDetailDialog extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520, maxHeight: 620),
         child: ListenableBuilder(
-          listenable: hall,
+          listenable: Listenable.merge([hall, appLangNotifier]),
           builder: (context, _) {
             final detail = hall.activeDetail;
             if (detail == null || detail.habit.id != habitId) {
-              return const Padding(
-                padding: EdgeInsets.all(28),
-                child: Center(child: Text('打卡详情已关闭')),
+              return Padding(
+                padding: const EdgeInsets.all(28),
+                child: Center(
+                  child: Text(
+                    dtr(
+                      '打卡详情已关闭',
+                      'Habit details closed',
+                      '習慣の詳細を閉じました',
+                      '습관 상세가 닫혔습니다',
+                    ),
+                  ),
+                ),
               );
             }
             final item = detail.habit;
@@ -570,7 +662,7 @@ class _HallDetailDialog extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '${hallCategoryLabels[item.category] ?? '其他'} · ${item.isPublic ? '公开大厅' : '仅成员可见'}',
+                              '${localizedHallCategoryLabel(item.category)} · ${item.isPublic ? dtr('公开大厅', 'Public Hall', '公開ホール', '공개 홀') : dtr('仅成员可见', 'Members Only', 'メンバーのみ', '멤버만 공개')}',
                               style: TextStyle(fontSize: 12, color: context.muted),
                             ),
                             const SizedBox(height: 4),
@@ -603,15 +695,28 @@ class _HallDetailDialog extends StatelessWidget {
                       runSpacing: 6,
                       children: [
                         Text(
-                          hallCapacityText(item.memberCount, item.maxMembers),
+                          localizedHallCapacityText(
+                            item.memberCount,
+                            item.maxMembers,
+                          ),
                           style: TextStyle(fontSize: 12.5, color: context.muted),
                         ),
                         Text(
-                          '今日 ${item.checkedInTodayCount} 人点亮',
+                          dtr(
+                            '今日 ${item.checkedInTodayCount} 人点亮',
+                            '${item.checkedInTodayCount} lit today',
+                            '今日 ${item.checkedInTodayCount} 人が達成',
+                            '오늘 ${item.checkedInTodayCount}명 달성',
+                          ),
                           style: TextStyle(fontSize: 12.5, color: accent),
                         ),
                         Text(
-                          '累计 ${item.totalCheckins} 次打卡',
+                          dtr(
+                            '累计 ${item.totalCheckins} 次打卡',
+                            '${item.totalCheckins} total check-ins',
+                            '累計 ${item.totalCheckins} 回達成',
+                            '누적 체크인 ${item.totalCheckins}회',
+                          ),
                           style: TextStyle(fontSize: 12.5, color: context.muted),
                         ),
                       ],
@@ -627,7 +732,12 @@ class _HallDetailDialog extends StatelessWidget {
                         item.checkedInToday
                             ? Chip(
                                 label: Text(
-                                  '✓ 今日已点亮（不可取消）',
+                                  dtr(
+                                    '✓ 今日已点亮（不可取消）',
+                                    '✓ Lit today (permanent)',
+                                    '✓ 今日達成済み（取消不可）',
+                                    '✓ 오늘 달성 완료 (취소 불가)',
+                                  ),
                                   style: TextStyle(color: accent, fontSize: 12.5),
                                 ),
                                 backgroundColor: accent.withValues(alpha: .14),
@@ -641,7 +751,14 @@ class _HallDetailDialog extends StatelessWidget {
                                 onPressed: hall.busy
                                     ? null
                                     : () => unawaited(hall.checkIn(item.id, today)),
-                                child: const Text('一键打卡 · 点亮今日'),
+                                child: Text(
+                                  dtr(
+                                    '一键打卡 · 点亮今日',
+                                    'Check in · Light up today',
+                                    'ワンタップ記録 · 今日を灯す',
+                                    '원클릭 체크인 · 오늘 밝히기',
+                                  ),
+                                ),
                               )
                       else
                         FilledButton(
@@ -654,7 +771,16 @@ class _HallDetailDialog extends StatelessWidget {
                                   }
                                   unawaited(hall.joinHabit(item.id, today));
                                 },
-                          child: Text(item.isFull ? '人数已满' : '加入一起打卡'),
+                          child: Text(
+                            item.isFull
+                                ? dtr('人数已满', 'Full', '満員', '인원 마감')
+                                : dtr(
+                                    '加入一起打卡',
+                                    'Join Habit',
+                                    '参加して一緒に記録',
+                                    '함께 체크인 참여',
+                                  ),
+                          ),
                         ),
                       if (item.joined && item.isOwner) ...[
                         TextButton(
@@ -674,7 +800,9 @@ class _HallDetailDialog extends StatelessWidget {
                                     ),
                                   );
                                 },
-                          child: const Text('编辑信息'),
+                          child: Text(
+                            dtr('编辑信息', 'Edit info', '情報を編集', '정보 편집'),
+                          ),
                         ),
                         TextButton(
                           onPressed: hall.busy
@@ -688,7 +816,21 @@ class _HallDetailDialog extends StatelessWidget {
                                     day: today,
                                   ),
                                 ),
-                          child: Text(item.isPublic ? '设为不公开' : '重新公开到大厅'),
+                          child: Text(
+                            item.isPublic
+                                ? dtr(
+                                    '设为不公开',
+                                    'Make private',
+                                    '非公開にする',
+                                    '비공개로 전환',
+                                  )
+                                : dtr(
+                                    '重新公开到大厅',
+                                    'Re-publish to Hall',
+                                    'ホールに再公開',
+                                    '홀에 다시 공개',
+                                  ),
+                          ),
                         ),
                         TextButton(
                           onPressed: hall.busy
@@ -700,7 +842,7 @@ class _HallDetailDialog extends StatelessWidget {
                                   }
                                 },
                           child: Text(
-                            '删除',
+                            dtr('删除', 'Delete', '削除', '삭제'),
                             style: TextStyle(
                               color: Theme.of(context).colorScheme.error,
                             ),
@@ -717,7 +859,7 @@ class _HallDetailDialog extends StatelessWidget {
                                   }
                                 },
                           child: Text(
-                            '退出打卡',
+                            dtr('退出打卡', 'Leave habit', '参加をやめる', '습관 나가기'),
                             style: TextStyle(
                               color: Theme.of(context).colorScheme.error,
                             ),
@@ -732,16 +874,26 @@ class _HallDetailDialog extends StatelessWidget {
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        const Text(
-                          '我的近 14 天轨迹',
-                          style: TextStyle(
+                        Text(
+                          dtr(
+                            '我的近 14 天轨迹',
+                            'My Last 14 Days',
+                            '直近 14 日間の軌跡',
+                            '최근 14일 발자취',
+                          ),
+                          style: const TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                         const Spacer(),
                         Text(
-                          '累计点亮 ${item.myTotalDays} 天',
+                          dtr(
+                            '累计点亮 ${item.myTotalDays} 天',
+                            'Lit ${item.myTotalDays} days total',
+                            '累計 ${item.myTotalDays} 日達成',
+                            '누적 ${item.myTotalDays}일 달성',
+                          ),
                           style: TextStyle(fontSize: 12, color: context.muted),
                         ),
                       ],
@@ -760,7 +912,8 @@ class _HallDetailDialog extends StatelessWidget {
                               );
                               final isToday = d == today;
                               return Tooltip(
-                                message: '$d${checked ? ' · 已打卡' : ''}',
+                                message:
+                                    '$d${checked ? dtr(' · 已打卡', ' · Checked in', ' · 達成済み', ' · 체크인 완료') : ''}',
                                 child: Container(
                                   width: 28,
                                   height: 28,
@@ -801,7 +954,12 @@ class _HallDetailDialog extends StatelessWidget {
                   const JournalRule(),
                   const SizedBox(height: 12),
                   Text(
-                    '今日点亮墙（${detail.todayParticipants.length}）',
+                    dtr(
+                      '今日点亮墙（${detail.todayParticipants.length}）',
+                      'Today’s Echo Wall (${detail.todayParticipants.length})',
+                      '今日の達成ウォール（${detail.todayParticipants.length}）',
+                      '오늘의 달성 월 (${detail.todayParticipants.length})',
+                    ),
                     style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -810,7 +968,12 @@ class _HallDetailDialog extends StatelessWidget {
                   const SizedBox(height: 10),
                   if (detail.todayParticipants.isEmpty)
                     Text(
-                      '今天还没有伙伴点亮，成为第一个发出回响的人吧。',
+                      dtr(
+                        '今天还没有伙伴点亮，成为第一个发出回响的人吧。',
+                        'No one has checked in today yet—be the first to leave an echo!',
+                        '今日はまだ誰も達成していません。最初のエコーを灯しましょう。',
+                        '오늘 아직 달성한 동료가 없습니다. 첫 번째 메아리를 남겨 보세요.',
+                      ),
                       style: TextStyle(color: context.muted, fontSize: 13),
                     )
                   else
@@ -826,9 +989,23 @@ class _HallDetailDialog extends StatelessWidget {
                           child: Row(
                             children: [
                               Expanded(
-                                child: Text(
-                                  '${hallDisplayName(p.nickname, p.username)} · 今日已打卡',
-                                  style: const TextStyle(fontSize: 13),
+                                child: Builder(
+                                  builder: (_) {
+                                    final participantName =
+                                        localizedHallDisplayName(
+                                          p.nickname,
+                                          p.username,
+                                        );
+                                    return Text(
+                                      dtr(
+                                        '$participantName · 今日已打卡',
+                                        '$participantName · Checked in today',
+                                        '$participantName · 今日達成済み',
+                                        '$participantName · 오늘 체크인 완료',
+                                      ),
+                                      style: const TextStyle(fontSize: 13),
+                                    );
+                                  },
                                 ),
                               ),
                               if (p.echoCount > 0) ...[
@@ -861,7 +1038,21 @@ class _HallDetailDialog extends StatelessWidget {
                                             today,
                                           ),
                                         ),
-                                  child: Text(p.echoedByMe ? '已送回响' : '✨ 给个回响'),
+                                  child: Text(
+                                    p.echoedByMe
+                                        ? dtr(
+                                            '已送回响',
+                                            'Echo sent',
+                                            'エコー送信済み',
+                                            '메아리 보냄',
+                                          )
+                                        : dtr(
+                                            '✨ 给个回响',
+                                            '✨ Send Echo',
+                                            '✨ エコーを送る',
+                                            '✨ 메아리 보내기',
+                                          ),
+                                  ),
                                 ),
                             ],
                           ),
@@ -946,19 +1137,31 @@ class _HallOwnerEditDialogState extends State<_HallOwnerEditDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('编辑公开打卡信息', style: Journal.heading(19)),
+              Text(
+                dtr(
+                  '编辑公开打卡信息',
+                  'Edit Public Habit',
+                  '公開習慣の編集',
+                  '공개 습관 정보 편집',
+                ),
+                style: Journal.heading(19),
+              ),
               const SizedBox(height: 14),
               TextField(
                 controller: _title,
                 maxLength: 100,
-                decoration: const InputDecoration(labelText: '打卡标题'),
+                decoration: InputDecoration(
+                  labelText: dtr('打卡标题', 'Habit title', '習慣タイトル', '습관 제목'),
+                ),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: _note,
                 maxLength: 500,
                 maxLines: 2,
-                decoration: const InputDecoration(labelText: '初心说明'),
+                decoration: InputDecoration(
+                  labelText: dtr('初心说明', 'Description', '初心・説明', '다짐 설명'),
+                ),
               ),
               const SizedBox(height: 8),
               Wrap(
@@ -973,7 +1176,7 @@ class _HallOwnerEditDialogState extends State<_HallOwnerEditDialog> {
                       for (final c in hallCategories)
                         DropdownMenuItem(
                           value: c,
-                          child: Text(hallCategoryLabels[c] ?? c),
+                          child: Text(localizedHallCategoryLabel(c)),
                         ),
                     ],
                     onChanged: (v) {
@@ -984,10 +1187,30 @@ class _HallOwnerEditDialogState extends State<_HallOwnerEditDialog> {
                     value: [50, 100, 0].contains(_maxMembers)
                         ? _maxMembers
                         : 50,
-                    items: const [
-                      DropdownMenuItem(value: 50, child: Text('上限 50 人')),
-                      DropdownMenuItem(value: 100, child: Text('上限 100 人')),
-                      DropdownMenuItem(value: 0, child: Text('不限人数')),
+                    items: [
+                      DropdownMenuItem(
+                        value: 50,
+                        child: Text(
+                          dtr('上限 50 人', 'Max 50 members', '上限 50 人', '최대 50명'),
+                        ),
+                      ),
+                      DropdownMenuItem(
+                        value: 100,
+                        child: Text(
+                          dtr(
+                            '上限 100 人',
+                            'Max 100 members',
+                            '上限 100 人',
+                            '최대 100명',
+                          ),
+                        ),
+                      ),
+                      DropdownMenuItem(
+                        value: 0,
+                        child: Text(
+                          dtr('不限人数', 'Unlimited', '上限なし', '인원 제한 없음'),
+                        ),
+                      ),
                     ],
                     onChanged: (v) {
                       if (v != null) setState(() => _maxMembers = v);
@@ -1001,12 +1224,16 @@ class _HallOwnerEditDialogState extends State<_HallOwnerEditDialog> {
                 children: [
                   TextButton(
                     onPressed: _saving ? null : () => Navigator.of(context).pop(),
-                    child: const Text('取消'),
+                    child: Text(dtr('取消', 'Cancel', 'キャンセル', '취소')),
                   ),
                   const SizedBox(width: 8),
                   FilledButton(
                     onPressed: _saving ? null : _save,
-                    child: Text(_saving ? '保存中…' : '保存修改'),
+                    child: Text(
+                      _saving
+                          ? dtr('保存中…', 'Saving…', '保存中…', '저장 중…')
+                          : dtr('保存修改', 'Save changes', '変更を保存', '변경사항 저장'),
+                    ),
                   ),
                 ],
               ),

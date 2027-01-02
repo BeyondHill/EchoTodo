@@ -145,7 +145,7 @@ function saved(id: string) {
       </button>
     </header>
 
-    <div v-if="allItems.length" class="project-filter-bar" role="tablist" aria-label="按项目状态筛选">
+    <div v-if="allItems.length" class="project-filter-bar" role="tablist" :aria-label="tx('按项目状态筛选', 'Filter by project status', 'プロジェクト状態で絞り込み', '프로젝트 상태별 필터')">
       <button
         v-for="tab in filterTabs"
         :key="tab.id"
@@ -264,10 +264,10 @@ function saved(id: string) {
           <h3>{{ item.project.title }}</h3>
           <p v-if="item.project.description" class="muted team-proj-desc">{{ item.project.description }}</p>
           <div class="team-proj-meta muted">
-            <span>{{ item.project.doneTasks }} / {{ item.project.totalTasks }} 完成</span>
-            <span v-if="item.project.doingTasks">{{ item.project.doingTasks }} 进行中</span>
-            <span v-if="item.project.overdueTasks" class="overdue-text">{{ item.project.overdueTasks }} 逾期</span>
-            <span v-if="item.project.dueOn">截止 {{ item.project.dueOn.slice(5) }}</span>
+            <span>{{ tx(`${item.project.doneTasks} / ${item.project.totalTasks} 完成`, `${item.project.doneTasks} / ${item.project.totalTasks} done`, `${item.project.doneTasks} / ${item.project.totalTasks} 完了`, `${item.project.doneTasks} / ${item.project.totalTasks} 완료`) }}</span>
+            <span v-if="item.project.doingTasks">{{ tx(`${item.project.doingTasks} 进行中`, `${item.project.doingTasks} in progress`, `${item.project.doingTasks} 進行中`, `${item.project.doingTasks} 진행 중`) }}</span>
+            <span v-if="item.project.overdueTasks" class="overdue-text">{{ tx(`${item.project.overdueTasks} 逾期`, `${item.project.overdueTasks} overdue`, `${item.project.overdueTasks} 超過`, `${item.project.overdueTasks} 지연`) }}</span>
+            <span v-if="item.project.dueOn">{{ tx(`截止 ${item.project.dueOn.slice(5)}`, `Due ${item.project.dueOn.slice(5)}`, `期限 ${item.project.dueOn.slice(5)}`, `마감 ${item.project.dueOn.slice(5)}`) }}</span>
           </div>
           <progress :max="item.project.totalTasks || 1" :value="item.project.doneTasks"></progress>
         </RouterLink>

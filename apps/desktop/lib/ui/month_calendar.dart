@@ -2,7 +2,23 @@ import 'package:flutter/material.dart';
 import '../domain/lunar.dart';
 import '../domain/models.dart';
 import '../domain/planning.dart';
+import '../i18n/app_locale.dart';
 import 'journal_theme.dart';
+
+const _enFullMonths = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
 
 class MonthCalendar extends StatelessWidget {
   final String selectedOn, today;
@@ -30,6 +46,7 @@ class MonthCalendar extends StatelessWidget {
     final total = byDay.entries
         .where((e) => e.key.startsWith(month))
         .fold(0, (sum, e) => sum + e.value.length);
+    final selectedDate = DateTime.parse(selectedOn);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -43,11 +60,21 @@ class MonthCalendar extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${DateTime.parse(selectedOn).year}年${DateTime.parse(selectedOn).month}月',
+                  dtr(
+                    '${selectedDate.year}年${selectedDate.month}月',
+                    '${_enFullMonths[selectedDate.month - 1]} ${selectedDate.year}',
+                    '${selectedDate.year}年${selectedDate.month}月',
+                    '${selectedDate.year}년 ${selectedDate.month}월',
+                  ),
                   style: Journal.heading(21),
                 ),
                 Text(
-                  '本月 $total 件安排 · 点击日期查看当天任务',
+                  dtr(
+                    '本月 $total 件安排 · 点击日期查看当天任务',
+                    '$total scheduled this month · Click a day to view tasks',
+                    '今月の予定 $total 件 · 日付をクリックして確認',
+                    '이번 달 일정 $total개 · 날짜를 눌러 할 일 보기',
+                  ),
                   style: TextStyle(fontSize: 12, color: context.muted),
                 ),
               ],
@@ -57,7 +84,7 @@ class MonthCalendar extends StatelessWidget {
               children: [
                 IconButton(
                   key: const Key('calendar-previous'),
-                  tooltip: '上个月',
+                  tooltip: dtr('上个月', 'Previous month', '前の月', '이전 달'),
                   onPressed: busy
                       ? null
                       : () => onSelect(shiftMonth(selectedOn, -1)),
@@ -65,11 +92,11 @@ class MonthCalendar extends StatelessWidget {
                 ),
                 TextButton(
                   onPressed: busy ? null : () => onSelect(today),
-                  child: const Text('回到今天'),
+                  child: Text(dtr('回到今天', 'Today', '今日へ戻る', '오늘로 이동')),
                 ),
                 IconButton(
                   key: const Key('calendar-next'),
-                  tooltip: '下个月',
+                  tooltip: dtr('下个月', 'Next month', '次の月', '다음 달'),
                   onPressed: busy
                       ? null
                       : () => onSelect(shiftMonth(selectedOn, 1)),
@@ -82,7 +109,7 @@ class MonthCalendar extends StatelessWidget {
         const SizedBox(height: 12),
         Row(
           children: [
-            for (final label in ['一', '二', '三', '四', '五', '六', '日'])
+            for (final label in desktopShortWeekdays())
               Expanded(child: Center(child: Text(label))),
           ],
         ),
@@ -127,8 +154,9 @@ class MonthCalendar extends StatelessWidget {
     final inMonth = day.substring(0, 7) == selectedOn.substring(0, 7);
     final pending = tasks.where((t) => t.status != 'done').length;
     final done = tasks.length - pending;
-    final lunar = lunarDateLabel(day);
-    final festival = calendarFestival(day);
+    final showLunar = appLangNotifier.value.showChineseLunar;
+    final lunar = showLunar ? lunarDateLabel(day) : null;
+    final festival = showLunar ? calendarFestival(day) : null;
     final subLabel = festival ?? lunar?.label;
     final tooltipParts = [
       day,
@@ -191,7 +219,12 @@ class MonthCalendar extends StatelessWidget {
             ),
             if (inMonth && tasks.isNotEmpty) ...[
               Text(
-                '$pending 待办 · $done 完成',
+                dtr(
+                  '$pending 待办 · $done 完成',
+                  '$pending todo · $done done',
+                  '未完 $pending · 完了 $done',
+                  '대기 $pending · 완료 $done',
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 10, height: 1.2),
@@ -215,7 +248,12 @@ class MonthCalendar extends StatelessWidget {
                   ),
               if (!compact && tasks.length > 2)
                 Text(
-                  '还有 ${tasks.length - 2} 项',
+                  dtr(
+                    '还有 ${tasks.length - 2} 项',
+                    '+${tasks.length - 2} more',
+                    '他 ${tasks.length - 2} 件',
+                    '외 ${tasks.length - 2}개',
+                  ),
                   style: const TextStyle(fontSize: 10, height: 1.2),
                 ),
             ],
@@ -224,8 +262,12 @@ class MonthCalendar extends StatelessWidget {
       ),
     );
     return Semantics(
-      label:
-          '$day${lunar != null ? '，农历${lunar.full}' : ''}${festival != null ? '，$festival' : ''}，$pending 件待完成，$done 件已完成',
+      label: dtr(
+        '$day${lunar != null ? '，农历${lunar.full}' : ''}${festival != null ? '，$festival' : ''}，$pending 件待完成，$done 件已完成',
+        '$day, $pending pending, $done completed',
+        '$day、未完了 $pending 件、完了 $done 件',
+        '$day, 대기 $pending개, 완료 $done개',
+      ),
       selected: selected,
       child: Padding(
         padding: const EdgeInsets.all(2),

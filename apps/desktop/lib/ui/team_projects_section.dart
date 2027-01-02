@@ -2,11 +2,52 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../domain/projects.dart';
 import '../domain/teams.dart';
+import '../i18n/app_locale.dart';
 import '../state/team_controller.dart';
 import 'journal_theme.dart';
 import 'journal_widgets.dart';
 import 'note_dialog.dart';
 import 'project_views.dart';
+
+String _teamProjectStatusLabel(String status) => switch (status) {
+  'active' => dtr('进行中', 'Active', '進行中', '진행 중'),
+  'paused' => dtr('暂歇', 'Paused', '休止中', '일시 중지'),
+  'completed' => dtr('已完成', 'Completed', '完了', '완료'),
+  'archived' => dtr('已归档', 'Archived', 'アーカイブ', '보관됨'),
+  _ => dtr('进行中', 'Active', '進行中', '진행 중'),
+};
+
+String _teamTemplateName(ProjectTemplate tpl) => switch (tpl.id) {
+  'blank' => dtr('空白项目', 'Blank Project', '空白プロジェクト', '빈 프로젝트'),
+  'product-launch' => dtr(
+    '产品开发上线',
+    'Product Launch',
+    'プロダクト開発・リリース',
+    '제품 개발 출시',
+  ),
+  'study-sprint' => dtr(
+    '学习备考冲刺',
+    'Study Sprint',
+    '学習・試験スプリント',
+    '학습 시험 스퍼트',
+  ),
+  'trip-event' => dtr(
+    '旅行活动筹备',
+    'Trip & Event Prep',
+    '旅行・イベント準備',
+    '여행 및 행사 준비',
+  ),
+  _ => tpl.name,
+};
+
+String _teamColorLabel(String id, String fallback) => switch (id) {
+  'ocean' => dtr('海蓝', 'Ocean', 'オーシャン', '오션'),
+  'amber' => dtr('琥珀', 'Amber', 'アンバー', '앰버'),
+  'terracotta' => dtr('赤陶', 'Terracotta', 'テラコッタ', '테라코타'),
+  'sage' => dtr('青苔', 'Sage', 'セージ', '세이지'),
+  'lavender' => dtr('薰衣草', 'Lavender', 'ラベンダー', '라벤더'),
+  _ => fallback,
+};
 
 class TeamProjectsSection extends StatefulWidget {
   final TeamController teams;
@@ -161,7 +202,12 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
           children: [
             Expanded(
               child: Text(
-                '和小队成员一起推进长期项目，用 3 列看板协作分工',
+                dtr(
+                  '和小队成员一起推进长期项目，用 3 列看板协作分工',
+                  'Advance long-term projects together with a 3-column collaborative board',
+                  '3列カンバンで小隊メンバーと長期プロジェクトを協力して進めます',
+                  '3열 칸반 보드로 소대원과 함께 장기 프로젝트를 분담해 추진하세요',
+                ),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -169,7 +215,9 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
               key: const Key('team-create-project-btn'),
               onPressed: widget.teams.busy ? null : () => _openProjectDialog(),
               icon: const Icon(Icons.add_rounded, size: 17),
-              label: const Text('新建协作项目'),
+              label: Text(
+                dtr('新建协作项目', 'New Team Project', '協力プロジェクトを作成', '새 협업 프로젝트'),
+              ),
             ),
           ],
         ),
@@ -183,7 +231,12 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
               border: Border.all(color: colors.outlineVariant),
             ),
             child: Text(
-              '小队还没有协作项目。新建一个项目（支持套用模板），把目标拆成大家可认领的任务吧。',
+              dtr(
+                '小队还没有协作项目。新建一个项目（支持套用模板），把目标拆成大家可认领的任务吧。',
+                'No team projects yet. Create one (templates supported) and break goals into tasks anyone can claim.',
+                '協力プロジェクトはまだありません。プロジェクト（テンプレート対応）を作成し、メンバーが担当できるタスクに分けましょう。',
+                '아직 협업 프로젝트가 없습니다. 프로젝트(템플릿 지원)를 만들고 목표를 함께 맡을 수 있는 할 일로 나누어 보세요.',
+              ),
               style: Theme.of(context).textTheme.bodySmall,
             ),
           )
@@ -224,7 +277,7 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    projectStatusLabels[proj.status] ?? '进行中',
+                    _teamProjectStatusLabel(proj.status),
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
@@ -244,11 +297,21 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
                 ),
                 if (proj.dueOn != null)
                   Text(
-                    '截止 ${proj.dueOn!.substring(5)}',
+                    dtr(
+                      '截止 ${proj.dueOn!.substring(5)}',
+                      'Due ${proj.dueOn!.substring(5)}',
+                      '期限 ${proj.dueOn!.substring(5)}',
+                      '마감 ${proj.dueOn!.substring(5)}',
+                    ),
                     style: TextStyle(fontSize: 12, color: context.muted),
                   ),
                 IconButton(
-                  tooltip: '编辑项目',
+                  tooltip: dtr(
+                    '编辑项目',
+                    'Edit project',
+                    'プロジェクトを編集',
+                    '프로젝트 편집',
+                  ),
                   onPressed: widget.teams.busy
                       ? null
                       : () => _openProjectDialog(proj),
@@ -256,7 +319,12 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
                 ),
                 if (canDelete)
                   IconButton(
-                    tooltip: '删除项目',
+                    tooltip: dtr(
+                      '删除项目',
+                      'Delete project',
+                      'プロジェクトを削除',
+                      '프로젝트 삭제',
+                    ),
                     onPressed: widget.teams.busy
                         ? null
                         : () => widget.teams.deleteProject(
@@ -286,17 +354,32 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
               spacing: 10,
               children: [
                 Text(
-                  '${proj.doneTasks} / ${proj.totalTasks} 完成',
+                  dtr(
+                    '${proj.doneTasks} / ${proj.totalTasks} 完成',
+                    '${proj.doneTasks} / ${proj.totalTasks} done',
+                    '${proj.doneTasks} / ${proj.totalTasks} 完了',
+                    '${proj.doneTasks} / ${proj.totalTasks} 완료',
+                  ),
                   style: TextStyle(fontSize: 12, color: context.muted),
                 ),
                 if (proj.doingTasks > 0)
                   Text(
-                    '${proj.doingTasks} 进行中',
+                    dtr(
+                      '${proj.doingTasks} 进行中',
+                      '${proj.doingTasks} doing',
+                      '${proj.doingTasks} 進行中',
+                      '${proj.doingTasks} 진행 중',
+                    ),
                     style: TextStyle(fontSize: 12, color: colors.primary),
                   ),
                 if (proj.overdueTasks > 0)
                   Text(
-                    '${proj.overdueTasks} 逾期',
+                    dtr(
+                      '${proj.overdueTasks} 逾期',
+                      '${proj.overdueTasks} overdue',
+                      '${proj.overdueTasks} 期限超過',
+                      '${proj.overdueTasks} 지연',
+                    ),
                     style: const TextStyle(
                       fontSize: 12,
                       color: Color(0xFFC06A4B),
@@ -333,7 +416,8 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
     final workload = <String, ({String name, int active, int done})>{};
     for (final t in allTasks) {
       final key = t.assigneeUserId ?? 'unassigned';
-      final name = t.assigneeName ?? '待认领';
+      final name =
+          t.assigneeName ?? dtr('待认领', 'Unclaimed', '未担当', '미지정');
       final cur = workload[key] ?? (name: name, active: 0, done: 0);
       workload[key] = (
         name: name,
@@ -356,7 +440,14 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
                   TextButton.icon(
                     onPressed: () => setState(() => _selectedProjectId = null),
                     icon: const Icon(Icons.arrow_back_rounded, size: 16),
-                    label: const Text('返回项目列表'),
+                    label: Text(
+                      dtr(
+                        '返回项目列表',
+                        'Back to Projects',
+                        'プロジェクト一覧へ',
+                        '프로젝트 목록으로',
+                      ),
+                    ),
                   ),
                   const Spacer(),
                   OutlinedButton.icon(
@@ -366,20 +457,41 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
                       if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text('已复制协作邀请码：$code（发给朋友在「小队」输入即可加入）'),
+                          content: Text(
+                            dtr(
+                              '已复制协作邀请码：$code（发给朋友在「小队」输入即可加入）',
+                              'Copied invite code: $code (share with friends to join in Squads)',
+                              '招待コードをコピーしました：$code（「小隊」で入力すると参加できます）',
+                              '초대 코드를 복사했습니다: $code (친구에게 보내 「소대」에서 입력하면 참여 가능)',
+                            ),
+                          ),
                           duration: const Duration(seconds: 3),
                         ),
                       );
                     },
                     icon: const Icon(Icons.person_add_alt_1_outlined, size: 16),
-                    label: Text('邀请成员 · ${widget.detail.team.inviteCode}'),
+                    label: Text(
+                      dtr(
+                        '邀请成员 · ${widget.detail.team.inviteCode}',
+                        'Invite · ${widget.detail.team.inviteCode}',
+                        'メンバー招待 · ${widget.detail.team.inviteCode}',
+                        '멤버 초대 · ${widget.detail.team.inviteCode}',
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 8),
                   OutlinedButton(
                     onPressed: widget.teams.busy
                         ? null
                         : () => _openProjectDialog(project),
-                    child: const Text('项目设置'),
+                    child: Text(
+                      dtr(
+                        '项目设置',
+                        'Project Settings',
+                        'プロジェクト設定',
+                        '프로젝트 설정',
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -396,7 +508,7 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
-                      projectStatusLabels[project.status] ?? '进行中',
+                      _teamProjectStatusLabel(project.status),
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
@@ -435,7 +547,12 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
                           border: Border.all(color: colors.outlineVariant),
                         ),
                         child: Text(
-                          '${w.name}：${w.active} 待办 · ${w.done} 已完',
+                          dtr(
+                            '${w.name}：${w.active} 待办 · ${w.done} 已完',
+                            '${w.name}: ${w.active} open · ${w.done} done',
+                            '${w.name}：${w.active} 未完了 · ${w.done} 完了',
+                            '${w.name}: ${w.active} 대기 · ${w.done} 완료',
+                          ),
                           style: const TextStyle(fontSize: 11.5),
                         ),
                       ),
@@ -460,8 +577,13 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
                 child: TextField(
                   controller: _taskTitleCtrl,
                   enabled: !widget.teams.busy,
-                  decoration: const InputDecoration(
-                    hintText: '给这个协作项目添加任务…',
+                  decoration: InputDecoration(
+                    hintText: dtr(
+                      '给这个协作项目添加任务…',
+                      'Add a task to this team project…',
+                      'このプロジェクトにタスクを追加…',
+                      '이 협업 프로젝트에 할 일 추가…',
+                    ),
                     isDense: true,
                     border: InputBorder.none,
                   ),
@@ -474,22 +596,30 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
                 child: TextField(
                   controller: _taskStageCtrl,
                   enabled: !widget.teams.busy,
-                  decoration: const InputDecoration(
-                    hintText: '阶段标签（可选）',
+                  decoration: InputDecoration(
+                    hintText: dtr(
+                      '阶段标签（可选）',
+                      'Stage tag (optional)',
+                      'フェーズ名（任意）',
+                      '단계 태그 (선택)',
+                    ),
                     isDense: true,
                     border: InputBorder.none,
                   ),
                 ),
               ),
               FilterChip(
-                label: const Text('认领', style: TextStyle(fontSize: 12)),
+                label: Text(
+                  dtr('认领', 'Claim', '担当', '맡기'),
+                  style: const TextStyle(fontSize: 12),
+                ),
                 selected: _assignToMe,
                 onSelected: (v) => setState(() => _assignToMe = v),
               ),
               const SizedBox(width: 8),
               FilledButton(
                 onPressed: widget.teams.busy ? null : () => _addTask(project),
-                child: const Text('添加'),
+                child: Text(dtr('添加', 'Add', '追加', '추가')),
               ),
             ],
           ),
@@ -501,7 +631,9 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
             runSpacing: 6,
             children: [
               ChoiceChip(
-                label: const Text('全部阶段'),
+                label: Text(
+                  dtr('全部阶段', 'All Stages', '全フェーズ', '전체 단계'),
+                ),
                 selected: _stageFilter == 'all',
                 onSelected: (_) => setState(() => _stageFilter = 'all'),
               ),
@@ -518,9 +650,19 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
         LayoutBuilder(
           builder: (context, box) {
             final cols = [
-              _teamCol(context, 'todo', '待办', todo),
-              _teamCol(context, 'doing', '进行中', doing),
-              _teamCol(context, 'done', '已完成', done),
+              _teamCol(context, 'todo', dtr('待办', 'To Do', '未着手', '할 일'), todo),
+              _teamCol(
+                context,
+                'doing',
+                dtr('进行中', 'Doing', '進行中', '진행 중'),
+                doing,
+              ),
+              _teamCol(
+                context,
+                'done',
+                dtr('已完成', 'Done', '完了', '완료'),
+                done,
+              ),
             ];
             if (box.maxWidth < 720) {
               return Column(
@@ -555,17 +697,24 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
             children: [
               Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      '项目备忘 & 协作复盘',
-                      style: TextStyle(fontWeight: FontWeight.w700),
+                      dtr(
+                        '项目备忘 & 协作复盘',
+                        'Project Notes & Retro',
+                        'プロジェクトメモ & 振り返り',
+                        '프로젝트 메모 및 회고',
+                      ),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
                   OutlinedButton(
                     onPressed: widget.teams.busy || !_notesDirty
                         ? null
                         : () => _saveNotes(project),
-                    child: const Text('保存备忘'),
+                    child: Text(
+                      dtr('保存备忘', 'Save Notes', 'メモを保存', '메모 저장'),
+                    ),
                   ),
                 ],
               ),
@@ -575,8 +724,13 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
                 enabled: !widget.teams.busy,
                 minLines: 2,
                 maxLines: 5,
-                decoration: const InputDecoration(
-                  hintText: '记录共同约定、会议纪要或结项复盘…',
+                decoration: InputDecoration(
+                  hintText: dtr(
+                    '记录共同约定、会议纪要或结项复盘…',
+                    'Record shared agreements, meeting notes, or retrospectives…',
+                    '共通の約束、議事メモ、振り返りなどを記録…',
+                    '공동 약속, 회의록 또는 마무리 회고를 기록하세요…',
+                  ),
                 ),
                 onChanged: (v) {
                   final dirty = v != project.notes;
@@ -622,7 +776,7 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 14),
               child: Text(
-                '暂无任务',
+                dtr('暂无任务', 'No tasks', 'タスクなし', '할 일 없음'),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12, color: context.muted),
               ),
@@ -672,7 +826,14 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
                   style: TextStyle(fontSize: 11, color: context.muted),
                 ),
               Text(
-                task.assigneeName != null ? '认领：${task.assigneeName}' : '未认领',
+                task.assigneeName != null
+                    ? dtr(
+                        '认领：${task.assigneeName}',
+                        'Claimed: ${task.assigneeName}',
+                        '担当：${task.assigneeName}',
+                        '담당: ${task.assigneeName}',
+                      )
+                    : dtr('未认领', 'Unclaimed', '未担当', '미지정'),
                 style: TextStyle(
                   fontSize: 11,
                   color: task.assigneeName != null
@@ -682,7 +843,12 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
               ),
               if (task.dueOn != null)
                 Text(
-                  '截止 ${task.dueOn!.substring(5)}',
+                  dtr(
+                    '截止 ${task.dueOn!.substring(5)}',
+                    'Due ${task.dueOn!.substring(5)}',
+                    '期限 ${task.dueOn!.substring(5)}',
+                    '마감 ${task.dueOn!.substring(5)}',
+                  ),
                   style: TextStyle(fontSize: 11, color: context.muted),
                 ),
             ],
@@ -694,7 +860,9 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
             children: [
               if (!task.isDone)
                 _miniBtn(
-                  isMine ? '取消认领' : '我来认领',
+                  isMine
+                      ? dtr('取消认领', 'Unclaim', '担当を外す', '맡기 취소')
+                      : dtr('我来认领', 'Claim', '自分が担当', '내가 맡기'),
                   () => widget.teams.updateTask(
                     widget.detail.team.id,
                     task.id,
@@ -706,7 +874,7 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
                 ),
               if (status != 'todo')
                 _miniBtn(
-                  '待办',
+                  dtr('待办', 'To Do', '未着手', '할 일'),
                   () => widget.teams.updateTask(
                     widget.detail.team.id,
                     task.id,
@@ -717,7 +885,7 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
                 ),
               if (status != 'doing')
                 _miniBtn(
-                  '进行中',
+                  dtr('进行中', 'Doing', '進行中', '진행 중'),
                   () => widget.teams.updateTask(
                     widget.detail.team.id,
                     task.id,
@@ -728,7 +896,7 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
                 ),
               if (status != 'done')
                 _miniBtn(
-                  '完成 ✓',
+                  dtr('完成 ✓', 'Done ✓', '完了 ✓', '완료 ✓'),
                   () => widget.teams.updateTask(
                     widget.detail.team.id,
                     task.id,
@@ -740,7 +908,7 @@ class _TeamProjectsSectionState extends State<TeamProjectsSection> {
                 ),
               if (canDelete)
                 _miniBtn(
-                  '删',
+                  dtr('删', 'Del', '削除', '삭제'),
                   () => widget.teams.deleteTask(
                     widget.detail.team.id,
                     task.id,
@@ -879,7 +1047,19 @@ class _TeamProjectFormDialogState extends State<_TeamProjectFormDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                widget.editing == null ? '新建小队协作项目' : '编辑协作项目',
+                widget.editing == null
+                    ? dtr(
+                        '新建小队协作项目',
+                        'New Team Project',
+                        '小隊プロジェクトを作成',
+                        '새 소대 협업 프로젝트',
+                      )
+                    : dtr(
+                        '编辑协作项目',
+                        'Edit Team Project',
+                        '協力プロジェクトを編集',
+                        '협업 프로젝트 편집',
+                      ),
                 style: Journal.heading(20),
               ),
               const SizedBox(height: 12),
@@ -890,7 +1070,7 @@ class _TeamProjectFormDialogState extends State<_TeamProjectFormDialog> {
                   children: [
                     for (final tpl in projectTemplates)
                       ChoiceChip(
-                        label: Text(tpl.name),
+                        label: Text(_teamTemplateName(tpl)),
                         selected: _templateId == tpl.id,
                         onSelected: (_) => setState(() {
                           _templateId = tpl.id;
@@ -904,14 +1084,28 @@ class _TeamProjectFormDialogState extends State<_TeamProjectFormDialog> {
               TextField(
                 controller: _title,
                 autofocus: true,
-                decoration: const InputDecoration(labelText: '项目名称'),
+                decoration: InputDecoration(
+                  labelText: dtr(
+                    '项目名称',
+                    'Project name',
+                    'プロジェクト名',
+                    '프로젝트 이름',
+                  ),
+                ),
               ),
               const SizedBox(height: 10),
               TextField(
                 controller: _desc,
                 minLines: 2,
                 maxLines: 3,
-                decoration: const InputDecoration(labelText: '项目说明（可选）'),
+                decoration: InputDecoration(
+                  labelText: dtr(
+                    '项目说明（可选）',
+                    'Description (optional)',
+                    '説明（任意）',
+                    '프로젝트 설명 (선택)',
+                  ),
+                ),
               ),
               const SizedBox(height: 10),
               Wrap(
@@ -925,7 +1119,7 @@ class _TeamProjectFormDialogState extends State<_TeamProjectFormDialog> {
                         radius: 6,
                         backgroundColor: Color(opt.hex),
                       ),
-                      label: Text(opt.label),
+                      label: Text(_teamColorLabel(opt.id, opt.label)),
                       onSelected: (_) => setState(() => _color = opt.id),
                     ),
                 ],
@@ -933,13 +1127,30 @@ class _TeamProjectFormDialogState extends State<_TeamProjectFormDialog> {
               if (widget.editing != null) ...[
                 const SizedBox(height: 10),
                 JournalSelect<String>(
-                  label: '项目状态',
+                  label: dtr(
+                    '项目状态',
+                    'Project status',
+                    'ステータス',
+                    '프로젝트 상태',
+                  ),
                   value: _status,
-                  options: const [
-                    JournalOption('active', '进行中'),
-                    JournalOption('paused', '暂歇'),
-                    JournalOption('completed', '已完成'),
-                    JournalOption('archived', '已归档'),
+                  options: [
+                    JournalOption(
+                      'active',
+                      dtr('进行中', 'Active', '進行中', '진행 중'),
+                    ),
+                    JournalOption(
+                      'paused',
+                      dtr('暂歇', 'Paused', '休止中', '일시 중지'),
+                    ),
+                    JournalOption(
+                      'completed',
+                      dtr('已完成', 'Completed', '完了', '완료'),
+                    ),
+                    JournalOption(
+                      'archived',
+                      dtr('已归档', 'Archived', 'アーカイブ', '보관됨'),
+                    ),
                   ],
                   onChanged: (v) => setState(() => _status = v),
                 ),
@@ -949,7 +1160,14 @@ class _TeamProjectFormDialogState extends State<_TeamProjectFormDialog> {
                 controller: _notes,
                 minLines: 2,
                 maxLines: 4,
-                decoration: const InputDecoration(labelText: '项目备忘（可选）'),
+                decoration: InputDecoration(
+                  labelText: dtr(
+                    '项目备忘（可选）',
+                    'Project notes (optional)',
+                    'プロジェクトメモ（任意）',
+                    '프로젝트 메모 (선택)',
+                  ),
+                ),
               ),
               const SizedBox(height: 16),
               Row(
@@ -957,12 +1175,12 @@ class _TeamProjectFormDialogState extends State<_TeamProjectFormDialog> {
                 children: [
                   TextButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('取消'),
+                    child: Text(dtr('取消', 'Cancel', 'キャンセル', '취소')),
                   ),
                   const SizedBox(width: 8),
                   FilledButton(
                     onPressed: widget.teams.busy ? null : _submit,
-                    child: const Text('保存'),
+                    child: Text(dtr('保存', 'Save', '保存', '저장')),
                   ),
                 ],
               ),

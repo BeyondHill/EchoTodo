@@ -115,7 +115,7 @@ function timelineStyle(startOn: string | null, dueOn: string | null): { left: st
           <button type="button" class="step-title" @click="emit('edit', child)">
             {{ child.title }}
           </button>
-          <span v-if="child.status === 'doing'" class="step-doing">进行中</span>
+          <span v-if="child.status === 'doing'" class="step-doing">{{ tx('进行中', 'In Progress', '進行中', '진행 중') }}</span>
           <span v-if="child.dueOn" class="step-due muted" :class="{ overdue: child.status !== 'done' && child.dueOn < today }">
             {{ child.dueOn.slice(5) }}
           </span>
@@ -127,11 +127,11 @@ function timelineStyle(startOn: string | null, dueOn: string | null): { left: st
           v-model="stepDrafts[item.stage.id]"
           type="text"
           maxlength="200"
-          placeholder="在此阶段下添加一个步骤，回车保存…"
+          :placeholder="tx('在此阶段下添加一个步骤，回车保存…', 'Add a step to this stage, press Enter to save…', 'このフェーズにステップを追加（Enterで保存）…', '이 단계에 세부 할 일 추가 (Enter로 저장)…')"
           :disabled="saving"
         />
         <button type="submit" class="text-button" :disabled="saving || !(stepDrafts[item.stage.id] ?? '').trim()">
-          ＋ 添加步骤
+          {{ tx('＋ 添加步骤', '+ Add Step', '＋ ステップ追加', '＋ 단계 항목 추가') }}
         </button>
       </form>
     </section>
@@ -139,8 +139,8 @@ function timelineStyle(startOn: string | null, dueOn: string | null): { left: st
     <section v-if="roadmap.looseTasks.length" class="surface stage-card">
       <header class="stage-head">
         <div class="stage-title-wrap">
-          <span class="stage-index">零散事项</span>
-          <strong class="stage-loose-title">未归入阶段的任务</strong>
+          <span class="stage-index">{{ tx('零散事项', 'Unstaged', '単独タスク', '개별 항목') }}</span>
+          <strong class="stage-loose-title">{{ tx('未归入阶段的任务', 'Tasks outside stages', 'フェーズ未割り当てのタスク', '단계에 속하지 않은 할 일') }}</strong>
         </div>
         <span class="muted">{{ roadmap.looseTasks.filter((t) => t.status === 'done').length }} / {{ roadmap.looseTasks.length }}</span>
       </header>
@@ -163,11 +163,11 @@ function timelineStyle(startOn: string | null, dueOn: string | null): { left: st
         v-model="newStageTitle"
         type="text"
         maxlength="200"
-        placeholder="新增一个项目阶段（例如：第一阶段 · 需求梳理）…"
+        :placeholder="tx('新增一个项目阶段（例如：第一阶段 · 需求梳理）…', 'Add a project stage (e.g., Phase 1 · Outline & Scope)…', '新しいフェーズを追加（例：フェーズ1・要件整理）…', '새 프로젝트 단계 추가 (예: 1단계 · 기획 및 범위 정리)…')"
         :disabled="saving"
       />
       <button type="submit" class="button secondary" :disabled="saving || !newStageTitle.trim()">
-        <UiIcon name="plus" /><span>新建阶段</span>
+        <UiIcon name="plus" /><span>{{ tx('新建阶段', 'New Stage', 'フェーズを追加', '새 단계 추가') }}</span>
       </button>
     </form>
   </div>

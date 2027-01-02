@@ -3,9 +3,11 @@ import { computed, onMounted, ref, useId } from 'vue';
 import { DatePicker } from 'tdesign-vue-next';
 import type { DatePickerProps } from 'tdesign-vue-next';
 import { dateOutsideRange, quickDate } from '../domain/dates.ts';
+import { useWorkspaceI18n } from '../i18n/workspace.ts';
 
 const props=withDefaults(defineProps<{modelValue:string;label:string;hint?:string;min?:string;max?:string;disabled?:boolean}>(),{min:'',max:''});
 const emit=defineEmits<{'update:modelValue':[value:string]}>();
+const { tx } = useWorkspaceI18n();
 const id=useId();
 const host=ref<HTMLElement>();
 const visible=ref(false);
@@ -25,8 +27,8 @@ function enter(event:KeyboardEvent) {if(event.target===host.value?.querySelector
 <template>
   <div ref="host" class="field date-field" @keydown.esc="escape" @keydown.enter="enter">
     <label :for="id">{{label}}</label>
-    <DatePicker :value="modelValue" value-type="YYYY-MM-DD" format="YYYY-MM-DD" placeholder="点击选择日期" :allow-input="false" :clearable="true" :disabled="disabled" :first-day-of-week="1" :disable-date="disableDate" :input-props="{autocomplete:'off'}" :popup-props="popup" @change="change"/>
-    <div class="date-shortcuts"><button type="button" :disabled="disabled||quickDate(0,min,max)===null" @click="shortcut(0)">今天</button><button type="button" :disabled="disabled||quickDate(1,min,max)===null" @click="shortcut(1)">明天</button><button v-if="modelValue" type="button" :disabled="disabled" @click="emit('update:modelValue','');visible=false">清空</button></div>
+    <DatePicker :value="modelValue" value-type="YYYY-MM-DD" format="YYYY-MM-DD" :placeholder="tx('点击选择日期', 'Select date', '日付を選択', '날짜 선택')" :allow-input="false" :clearable="true" :disabled="disabled" :first-day-of-week="1" :disable-date="disableDate" :input-props="{autocomplete:'off'}" :popup-props="popup" @change="change"/>
+    <div class="date-shortcuts"><button type="button" :disabled="disabled||quickDate(0,min,max)===null" @click="shortcut(0)">{{ tx('今天', 'Today', '今日', '오늘') }}</button><button type="button" :disabled="disabled||quickDate(1,min,max)===null" @click="shortcut(1)">{{ tx('明天', 'Tomorrow', '明日', '내일') }}</button><button v-if="modelValue" type="button" :disabled="disabled" @click="emit('update:modelValue','');visible=false">{{ tx('清空', 'Clear', 'クリア', '비우기') }}</button></div>
     <small v-if="hint" :id="`${id}-hint`">{{hint}}</small>
   </div>
 </template>

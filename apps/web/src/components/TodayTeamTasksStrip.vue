@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { MyTeamTaskItem } from '../domain/teams.ts';
+import { useWorkspaceI18n } from '../i18n/workspace.ts';
 
 const props = defineProps<{
   items: MyTeamTaskItem[];
@@ -11,15 +12,16 @@ const emit = defineEmits<{
   toggle: [item: MyTeamTaskItem];
 }>();
 
+const { tx } = useWorkspaceI18n();
 const pendingCount = computed(() => props.items.filter((i) => i.task.status !== 'done').length);
 </script>
 
 <template>
-  <section v-if="items.length" class="team-today-strip" aria-label="小队待办">
+  <section v-if="items.length" class="team-today-strip" :aria-label="tx('小队待办', 'Squad Tasks', '小隊のタスク', '소대 할 일')">
     <div class="team-today-head">
-      <strong>小队待办</strong>
-      <small class="muted">{{ pendingCount ? `${pendingCount} 件待完成` : '今日已全部完成' }}</small>
-      <RouterLink to="/teams" class="text-button team-today-link">进入小队</RouterLink>
+      <strong>{{ tx('小队待办', 'Squad Tasks', '小隊のタスク', '소대 할 일') }}</strong>
+      <small class="muted">{{ pendingCount ? tx(`${pendingCount} 件待完成`, `${pendingCount} pending`, `未完了 ${pendingCount} 件`, `${pendingCount}개 진행 예정`) : tx('今日已全部完成', 'All done for today', '今日はすべて完了', '오늘 모두 완료') }}</small>
+      <RouterLink to="/teams" class="text-button team-today-link">{{ tx('进入小队', 'Open Squads', '小隊へ', '소대 열기') }}</RouterLink>
     </div>
     <div class="team-today-pills">
       <button

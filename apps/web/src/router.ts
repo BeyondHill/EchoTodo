@@ -1,17 +1,6 @@
 import { watch } from 'vue';
 import { createRouter, createWebHistory } from 'vue-router';
 import type { RouteLocationNormalizedLoaded } from 'vue-router';
-import LandingView from './views/LandingView.vue';
-import ArticlesView from './views/ArticlesView.vue';
-import ArticleDetailView from './views/ArticleDetailView.vue';
-import PrivacyView from './views/PrivacyView.vue';
-import ProjectsView from './views/ProjectsView.vue';
-import WorkspaceView from './views/WorkspaceView.vue';
-import ReviewView from './views/ReviewView.vue';
-import FocusView from './views/FocusView.vue';
-import HabitsView from './views/HabitsView.vue';
-import TeamsView from './views/TeamsView.vue';
-import { findLocalizedArticle, hasArticleInLocale } from './content/articles-i18n.ts';
 import { applyPageSeo } from './seo.ts';
 import {
   LOCALE_LIST,
@@ -21,7 +10,6 @@ import {
   stripPublicLocalePrefix,
 } from './i18n/core.ts';
 import type { AppLocale } from './i18n/core.ts';
-import { MARKETING_COPY } from './i18n/marketing.ts';
 import {
   getBrowserDetectedLocale,
   getExplicitLocale,
@@ -46,23 +34,23 @@ export const router = createRouter({
     return { top: 0 };
   },
   routes: [
-    { path: '/', component: LandingView, meta: { standalone: true } },
-    { path: '/:locale(en|ja|ko)', component: LandingView, meta: { standalone: true } },
+    { path: '/', component: () => import('./views/LandingView.vue'), meta: { standalone: true } },
+    { path: '/:locale(en|ja|ko)', component: () => import('./views/LandingView.vue'), meta: { standalone: true } },
     { path: '/welcome', redirect: '/' },
-    { path: '/privacy', component: PrivacyView, meta: { standalone: true } },
-    { path: '/:locale(en|ja|ko)/privacy', component: PrivacyView, meta: { standalone: true } },
-    { path: '/articles', component: ArticlesView, meta: { standalone: true } },
-    { path: '/:locale(en|ja|ko)/articles', component: ArticlesView, meta: { standalone: true } },
-    { path: '/articles/:slug', component: ArticleDetailView, meta: { standalone: true } },
-    { path: '/:locale(en|ja|ko)/articles/:slug', component: ArticleDetailView, meta: { standalone: true } },
-    { path: '/habits', component: HabitsView },
-    { path: '/teams', component: TeamsView },
-    { path: '/focus', component: FocusView },
-    { path: '/review', component: ReviewView },
-    { path: '/projects', component: ProjectsView },
-    { path: '/projects/:id', component: WorkspaceView },
+    { path: '/privacy', component: () => import('./views/PrivacyView.vue'), meta: { standalone: true } },
+    { path: '/:locale(en|ja|ko)/privacy', component: () => import('./views/PrivacyView.vue'), meta: { standalone: true } },
+    { path: '/articles', component: () => import('./views/ArticlesView.vue'), meta: { standalone: true } },
+    { path: '/:locale(en|ja|ko)/articles', component: () => import('./views/ArticlesView.vue'), meta: { standalone: true } },
+    { path: '/articles/:slug', component: () => import('./views/ArticleDetailView.vue'), meta: { standalone: true } },
+    { path: '/:locale(en|ja|ko)/articles/:slug', component: () => import('./views/ArticleDetailView.vue'), meta: { standalone: true } },
+    { path: '/habits', component: () => import('./views/HabitsView.vue') },
+    { path: '/teams', component: () => import('./views/TeamsView.vue') },
+    { path: '/focus', component: () => import('./views/FocusView.vue') },
+    { path: '/review', component: () => import('./views/ReviewView.vue') },
+    { path: '/projects', component: () => import('./views/ProjectsView.vue') },
+    { path: '/projects/:id', component: () => import('./views/WorkspaceView.vue') },
     { path: '/done', redirect: { path: '/all', query: { status: 'done' } } },
-    { path: '/:view(today|all|future|inbox|settings)', component: WorkspaceView },
+    { path: '/:view(today|all|future|inbox|settings)', component: () => import('./views/WorkspaceView.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/today' },
   ],
 });
@@ -147,10 +135,41 @@ function buildAllLocaleAlternates(baseSubpath: string): Record<AppLocale, string
   };
 }
 
-function updateSeoForRoute(to: RouteLocationNormalizedLoaded) {
+let seoUpdateToken = 0;
+
+async function updateSeoForRoute(to: RouteLocationNormalizedLoaded) {
+  const token = ++seoUpdateToken;
   const pubLoc = publicLocaleFromPath(to.path);
   if (pubLoc) {
     const base = stripPublicLocalePrefix(to.path);
+
+    if (base.startsWith('/articles/')) {
+      const slug = String(to.params.slug || '');
+      const { findLocalizedArticle, hasArticleInLocale } = await import('./content/articles-i18n.ts');
+      if (token !== seoUpdateToken) return;
+      const found = findLocalizedArticle(pubLoc, slug);
+      if (found) {
+        const alternates: Partial<Record<AppLocale, string>> = {};
+        for (const item of LOCALE_LIST) {
+          if (hasArticleInLocale(item.code, found.slug)) {
+            alternates[item.code] = publicPathFor(item.code, `/articles/${found.slug}`);
+          }
+        }
+        applyPageSeo({
+          title: found.seoTitle,
+          description: found.summary,
+          canonicalPath: publicPathFor(pubLoc, `/articles/${found.slug}`),
+          keywords: found.keywords,
+          ogType: 'article',
+          locale: pubLoc,
+          alternates,
+        });
+      }
+      return;
+    }
+
+    const { MARKETING_COPY } = await import('./i18n/marketing.ts');
+    if (token !== seoUpdateToken) return;
     const seoCopy = MARKETING_COPY[pubLoc].seo;
 
     if (base === '/') {
@@ -182,29 +201,7 @@ function updateSeoForRoute(to: RouteLocationNormalizedLoaded) {
       });
       return;
     }
-
-    if (base.startsWith('/articles/')) {
-      const slug = String(to.params.slug || '');
-      const found = findLocalizedArticle(pubLoc, slug);
-      if (found) {
-        const alternates: Partial<Record<AppLocale, string>> = {};
-        for (const item of LOCALE_LIST) {
-          if (hasArticleInLocale(item.code, found.slug)) {
-            alternates[item.code] = publicPathFor(item.code, `/articles/${found.slug}`);
-          }
-        }
-        applyPageSeo({
-          title: found.seoTitle,
-          description: found.summary,
-          canonicalPath: publicPathFor(pubLoc, `/articles/${found.slug}`),
-          keywords: found.keywords,
-          ogType: 'article',
-          locale: pubLoc,
-          alternates,
-        });
-      }
-      return;
-    }
+    return;
   }
 
   const { locale } = useLocaleState();
@@ -215,9 +212,9 @@ function updateSeoForRoute(to: RouteLocationNormalizedLoaded) {
 }
 
 router.afterEach((to) => {
-  updateSeoForRoute(to);
+  void updateSeoForRoute(to);
 });
 
 watch(useLocaleState().locale, () => {
-  updateSeoForRoute(router.currentRoute.value);
+  void updateSeoForRoute(router.currentRoute.value);
 });

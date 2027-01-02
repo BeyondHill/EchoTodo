@@ -64,7 +64,7 @@ function isOverdue(task: Task): boolean {
 </script>
 
 <template>
-  <div class="kanban-board" role="region" aria-label="项目看板">
+  <div class="kanban-board" role="region" :aria-label="tx('项目看板', 'Project Kanban', 'プロジェクトカンバン', '프로젝트 칸반')">
     <section
       v-for="col in columnDefs"
       :key="col.id"
@@ -84,7 +84,7 @@ function isOverdue(task: Task): boolean {
           v-if="col.id !== 'done'"
           type="button"
           class="plain-icon"
-          :aria-label="`在${col.title}中添加任务`"
+          :aria-label="tx(`在${col.title}中添加任务`, `Add task to ${col.title}`, `${col.title}にタスクを追加`, `${col.title}에 할 일 추가`)"
           :disabled="saving"
           @click="emit('quickAdd', col.id)"
         >
@@ -105,7 +105,7 @@ function isOverdue(task: Task): boolean {
         >
           <div class="kanban-card-top">
             <button type="button" class="kanban-card-title" @click="emit('edit', task)">
-              <span v-if="task.important" class="star-flag" aria-label="重要">★</span>
+              <span v-if="task.important" class="star-flag" :aria-label="tx('重要', 'Priority', '重要', '중요')">★</span>
               {{ task.title }}
             </button>
           </div>
@@ -113,12 +113,12 @@ function isOverdue(task: Task): boolean {
             <span v-if="task.parentId && stageNameById.get(task.parentId)" class="stage-tag">
               {{ stageNameById.get(task.parentId) }}
             </span>
-            <span v-else-if="task.kind === 'stage'" class="stage-tag">阶段</span>
+            <span v-else-if="task.kind === 'stage'" class="stage-tag">{{ tx('阶段', 'Stage', 'フェーズ', '단계') }}</span>
             <span v-if="task.dueOn" class="due-tag" :class="{ overdue: isOverdue(task) }">
-              {{ isOverdue(task) ? '逾期 · ' : '截止 ' }}{{ task.dueOn.slice(5) }}
+              {{ isOverdue(task) ? tx('逾期 · ', 'Overdue · ', '超過 · ', '지연 · ') : tx('截止 ', 'Due ', '期限 ', '마감 ') }}{{ task.dueOn.slice(5) }}
             </span>
             <span v-else-if="task.scheduledOn" class="due-tag">
-              安排 {{ task.scheduledOn.slice(5) }}
+              {{ tx(`安排 ${task.scheduledOn.slice(5)}`, `Scheduled ${task.scheduledOn.slice(5)}`, `予定 ${task.scheduledOn.slice(5)}`, `예정 ${task.scheduledOn.slice(5)}`) }}
             </span>
           </div>
           <div class="kanban-card-actions">

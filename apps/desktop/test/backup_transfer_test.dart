@@ -158,8 +158,14 @@ void main() {
                 'accessToken': 'tok',
                 'refreshToken': 'ref',
                 'tokenType': 'Bearer',
-                'accessExpiresAt': DateTime.utc(2027, 1, 1).toIso8601String(),
-                'refreshExpiresAt': DateTime.utc(2027, 2, 1).toIso8601String(),
+                'accessExpiresAt': DateTime.now()
+                    .toUtc()
+                    .add(const Duration(hours: 2))
+                    .toIso8601String(),
+                'refreshExpiresAt': DateTime.now()
+                    .toUtc()
+                    .add(const Duration(days: 30))
+                    .toIso8601String(),
               }),
             ),
           );

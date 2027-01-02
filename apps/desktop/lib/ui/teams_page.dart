@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../domain/habits.dart';
 import '../domain/teams.dart';
+import '../i18n/app_locale.dart';
 import '../state/team_controller.dart';
 import '../state/workspace_controller.dart';
 import 'habits_page.dart';
@@ -25,7 +26,7 @@ class TodayTeamTasksStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: teams,
+      listenable: Listenable.merge([teams, appLangNotifier]),
       builder: (context, _) {
         if (!teams.isLoggedIn || teams.myTasks.isEmpty) {
           return const SizedBox.shrink();
@@ -52,14 +53,26 @@ class TodayTeamTasksStrip extends StatelessWidget {
                     Icon(Icons.groups_outlined, size: 16, color: colors.primary),
                     const SizedBox(width: 6),
                     Text(
-                      '小队待办',
+                      dtr('小队待办', 'Squad Tasks', '小隊タスク', '소대 할 일'),
                       style: Theme.of(context).textTheme.labelLarge?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      pending > 0 ? '$pending 件待完成' : '今日已全部完成',
+                      pending > 0
+                          ? dtr(
+                              '$pending 件待完成',
+                              '$pending pending',
+                              '$pending 件未完了',
+                              '$pending개 남음',
+                            )
+                          : dtr(
+                              '今日已全部完成',
+                              'All done today',
+                              '今日はすべて完了',
+                              '오늘 모두 완료',
+                            ),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const Spacer(),
@@ -69,7 +82,9 @@ class TodayTeamTasksStrip extends StatelessWidget {
                         visualDensity: VisualDensity.compact,
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                       ),
-                      child: const Text('进入小队'),
+                      child: Text(
+                        dtr('进入小队', 'Open Squads', '小隊を開く', '소대 열기'),
+                      ),
                     ),
                   ],
                 ),
@@ -328,7 +343,14 @@ class _TeamsPageState extends State<TeamsPage> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('已复制小队邀请码：$code'),
+        content: Text(
+          dtr(
+            '已复制小队邀请码：$code',
+            'Copied squad invite code: $code',
+            '小隊招待コードをコピーしました：$code',
+            '소대 초대 코드를 복사했습니다: $code',
+          ),
+        ),
         duration: const Duration(seconds: 2),
       ),
     );
@@ -337,7 +359,7 @@ class _TeamsPageState extends State<TeamsPage> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.controller, _teams]),
+      listenable: Listenable.merge([widget.controller, _teams, appLangNotifier]),
       builder: (context, _) {
         if (!widget.controller.isLoggedIn) {
           return _guestView(context);
@@ -361,16 +383,25 @@ class _TeamsPageState extends State<TeamsPage> {
                   key: const Key('team-create-btn'),
                   onPressed: _teams.busy ? null : () => _openCreateTeam(),
                   icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('新建小队'),
+                  label: Text(
+                    dtr('新建小队', 'New Squad', '小隊を作成', '새 소대'),
+                  ),
                 ),
                 OutlinedButton.icon(
                   key: const Key('team-join-btn'),
                   onPressed: _teams.busy ? null : _openJoinTeam,
                   icon: const Icon(Icons.vpn_key_outlined, size: 17),
-                  label: const Text('输入邀请码加入'),
+                  label: Text(
+                    dtr(
+                      '输入邀请码加入',
+                      'Join with Code',
+                      '招待コードで参加',
+                      '초대 코드로 참여',
+                    ),
+                  ),
                 ),
                 IconButton(
-                  tooltip: '刷新小队',
+                  tooltip: dtr('刷新小队', 'Refresh squads', '小隊を更新', '소대 새로고침'),
                   onPressed: _teams.loading
                       ? null
                       : () => _teams.refreshAll(widget.today),
@@ -471,12 +502,22 @@ class _TeamsPageState extends State<TeamsPage> {
               ),
               const SizedBox(height: 14),
               Text(
-                '小队回响 · 结伴同行',
+                dtr(
+                  '小队回响 · 结伴同行',
+                  'Squad Echoes · Better Together',
+                  '小隊エコー · 仲間と歩む',
+                  '소대 메아리 · 함께 걷기',
+                ),
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 8),
               Text(
-                '登录后即可用 6 位邀请码创建或加入 2～12 人小队，和朋友一起一键打卡、认领共同任务、攒齐小队心愿。未登录时的本机记录不受任何影响。',
+                dtr(
+                  '登录后即可用 6 位邀请码创建或加入 2～12 人小队，和朋友一起一键打卡、认领共同任务、攒齐小队心愿。未登录时的本机记录不受任何影响。',
+                  'Sign in to create or join a 2–12 member squad with a 6-character invite code—check in together, claim shared tasks, and unlock squad wishes. Your local guest data stays untouched.',
+                  'ログインすると6桁の招待コードで2〜12人の小隊を作成・参加できます。仲間と一緒に習慣を記録し、共有タスクや共同ご褒美を楽しめます。端末のローカル記録には影響しません。',
+                  '로그인하면 6자리 초대 코드로 2~12인 소대를 만들거나 참여해 친구와 함께 체크인하고, 공동 할 일을 맡고, 소대 소원을 모을 수 있습니다. 비로그인 로컬 기록에는 영향을 주지 않습니다.',
+                ),
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: context.muted,
@@ -488,7 +529,14 @@ class _TeamsPageState extends State<TeamsPage> {
                 key: const Key('teams-login-btn'),
                 onPressed: widget.onOpenAccount,
                 icon: const Icon(Icons.login_rounded, size: 18),
-                label: const Text('登录云端账号'),
+                label: Text(
+                  dtr(
+                    '登录云端账号',
+                    'Sign in to Cloud',
+                    'クラウドにログイン',
+                    '클라우드 계정 로그인',
+                  ),
+                ),
               ),
             ],
           ),
@@ -511,12 +559,22 @@ class _TeamsPageState extends State<TeamsPage> {
           Icon(Icons.groups_outlined, size: 42, color: colors.primary),
           const SizedBox(height: 10),
           Text(
-            '还没有加入任何小队',
+            dtr(
+              '还没有加入任何小队',
+              'Not in any squad yet',
+              'まだ小隊に参加していません',
+              '아직 참여한 소대가 없습니다',
+            ),
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 6),
           Text(
-            '建一个学习/早起/项目小队并把 6 位邀请码发给搭子，或者直接输入朋友的邀请码加入。',
+            dtr(
+              '建一个学习/早起/项目小队并把 6 位邀请码发给搭子，或者直接输入朋友的邀请码加入。',
+              'Create a study, morning, or project squad and share the 6-character invite code, or enter a friend’s code to join.',
+              '学習・早起き・プロジェクトの小隊を作って6桁の招待コードを共有するか、仲間のコードを入力して参加しましょう。',
+              '스터디·아침 기상·프로젝트 소대를 만들어 6자리 초대 코드를 공유하거나 친구의 초대 코드를 입력해 참여해 보세요.',
+            ),
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodySmall,
           ),
@@ -535,7 +593,12 @@ class _TeamsPageState extends State<TeamsPage> {
           Text(item.name),
           const SizedBox(width: 6),
           Text(
-            '${item.memberCount}人',
+            dtr(
+              '${item.memberCount}人',
+              '${item.memberCount}',
+              '${item.memberCount}人',
+              '${item.memberCount}명',
+            ),
             style: TextStyle(fontSize: 11.5, color: context.muted),
           ),
           if (item.unlockedRewardCount > 0) ...[
@@ -590,7 +653,9 @@ class _TeamsPageState extends State<TeamsPage> {
                             borderRadius: BorderRadius.circular(999),
                           ),
                           child: Text(
-                            team.isOwner ? '队长' : '队员',
+                            team.isOwner
+                                ? dtr('队长', 'Leader', 'リーダー', '대장')
+                                : dtr('队员', 'Member', 'メンバー', '대원'),
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
@@ -630,7 +695,12 @@ class _TeamsPageState extends State<TeamsPage> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        '邀请码 ${team.inviteCode}',
+                        dtr(
+                          '邀请码 ${team.inviteCode}',
+                          'Code ${team.inviteCode}',
+                          '招待コード ${team.inviteCode}',
+                          '초대 코드 ${team.inviteCode}',
+                        ),
                         style: const TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 12.5,
@@ -645,7 +715,7 @@ class _TeamsPageState extends State<TeamsPage> {
               ),
               const SizedBox(width: 6),
               PopupMenuButton<String>(
-                tooltip: '小队操作',
+                tooltip: dtr('小队操作', 'Squad actions', '小隊メニュー', '소대 메뉴'),
                 onSelected: (action) async {
                   if (action == 'edit') {
                     await _openCreateTeam(team);
@@ -667,24 +737,41 @@ class _TeamsPageState extends State<TeamsPage> {
                 },
                 itemBuilder: (_) => [
                   if (team.isOwner) ...[
-                    const PopupMenuItem(value: 'edit', child: Text('编辑队名与口号')),
-                    const PopupMenuItem(
-                      value: 'rotate',
-                      child: Text('刷新邀请码'),
+                    PopupMenuItem(
+                      value: 'edit',
+                      child: Text(
+                        dtr(
+                          '编辑队名与口号',
+                          'Edit name & motto',
+                          '名前とスローガンを編集',
+                          '소대 이름 및 구호 편집',
+                        ),
+                      ),
                     ),
-                    const PopupMenuItem(
+                    PopupMenuItem(
+                      value: 'rotate',
+                      child: Text(
+                        dtr(
+                          '刷新邀请码',
+                          'Reset invite code',
+                          '招待コードを再発行',
+                          '초대 코드 재발급',
+                        ),
+                      ),
+                    ),
+                    PopupMenuItem(
                       value: 'delete',
                       child: Text(
-                        '解散小队',
-                        style: TextStyle(color: Color(0xffb84239)),
+                        dtr('解散小队', 'Disband squad', '小隊を解散', '소대 해산'),
+                        style: const TextStyle(color: Color(0xffb84239)),
                       ),
                     ),
                   ] else
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'leave',
                       child: Text(
-                        '退出小队',
-                        style: TextStyle(color: Color(0xffb84239)),
+                        dtr('退出小队', 'Leave squad', '小隊を退出', '소대 나가기'),
+                        style: const TextStyle(color: Color(0xffb84239)),
                       ),
                     ),
                 ],
@@ -784,16 +871,58 @@ class _TeamsPageState extends State<TeamsPage> {
       spacing: 8,
       runSpacing: 8,
       children: [
-        tabBtn('habits', '结伴打卡（${detail.habits.length}）'),
-        tabBtn('projects', '协作项目（${detail.projects.length}）'),
-        tabBtn('tasks', '一起做（${detail.team.pendingTaskCount} 待办）'),
+        tabBtn(
+          'habits',
+          dtr(
+            '结伴打卡（${detail.habits.length}）',
+            'Habits (${detail.habits.length})',
+            '習慣（${detail.habits.length}）',
+            '함께 습관 (${detail.habits.length})',
+          ),
+        ),
+        tabBtn(
+          'projects',
+          dtr(
+            '协作项目（${detail.projects.length}）',
+            'Projects (${detail.projects.length})',
+            'プロジェクト（${detail.projects.length}）',
+            '협업 프로젝트 (${detail.projects.length})',
+          ),
+        ),
+        tabBtn(
+          'tasks',
+          dtr(
+            '一起做（${detail.team.pendingTaskCount} 待办）',
+            'Shared Tasks (${detail.team.pendingTaskCount} open)',
+            '共有タスク（${detail.team.pendingTaskCount} 未完了）',
+            '함께 할 일 (${detail.team.pendingTaskCount} 대기)',
+          ),
+        ),
         tabBtn(
           'rewards',
           unlocked > 0
-              ? '🎁 共同心愿（$unlocked 待兑）'
-              : '🎁 共同心愿（${detail.rewards.length}）',
+              ? dtr(
+                  '🎁 共同心愿（$unlocked 待兑）',
+                  '🎁 Squad Wishes ($unlocked ready)',
+                  '🎁 共同ご褒美（$unlocked 達成）',
+                  '🎁 공동 소원 ($unlocked 대기)',
+                )
+              : dtr(
+                  '🎁 共同心愿（${detail.rewards.length}）',
+                  '🎁 Squad Wishes (${detail.rewards.length})',
+                  '🎁 共同ご褒美（${detail.rewards.length}）',
+                  '🎁 공동 소원 (${detail.rewards.length})',
+                ),
         ),
-        tabBtn('echoes', '回响动态（${detail.echoes.length}）'),
+        tabBtn(
+          'echoes',
+          dtr(
+            '回响动态（${detail.echoes.length}）',
+            'Activity (${detail.echoes.length})',
+            'エコー動態（${detail.echoes.length}）',
+            '메아리 소식 (${detail.echoes.length})',
+          ),
+        ),
       ],
     );
   }
@@ -806,7 +935,12 @@ class _TeamsPageState extends State<TeamsPage> {
         Row(
           children: [
             Text(
-              '今日 ${detail.team.checkedInTodayCount} / ${detail.team.memberCount} 人已点亮 · 仅当天打卡，不可取消',
+              dtr(
+                '今日 ${detail.team.checkedInTodayCount} / ${detail.team.memberCount} 人已点亮 · 仅当天打卡，不可取消',
+                '${detail.team.checkedInTodayCount} / ${detail.team.memberCount} lit today · Same-day only, permanent',
+                '今日 ${detail.team.checkedInTodayCount} / ${detail.team.memberCount} 人が達成 · 当日のみ（取消不可）',
+                '오늘 ${detail.team.checkedInTodayCount} / ${detail.team.memberCount}명 달성 · 당일만 가능, 취소 불가',
+              ),
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const Spacer(),
@@ -814,7 +948,9 @@ class _TeamsPageState extends State<TeamsPage> {
               key: const Key('team-add-habit'),
               onPressed: _teams.busy ? null : () => _openCreateHabit(detail.team.id),
               icon: const Icon(Icons.add_rounded, size: 17),
-              label: const Text('新建组队习惯'),
+              label: Text(
+                dtr('新建组队习惯', 'New Squad Habit', '小隊習慣を作成', '새 소대 습관'),
+              ),
             ),
           ],
         ),
@@ -828,7 +964,12 @@ class _TeamsPageState extends State<TeamsPage> {
               border: Border.all(color: colors.outlineVariant),
             ),
             child: Text(
-              '还没有组队习惯。新建一个共同想坚持的小习惯，每天和搭子一起点亮吧。',
+              dtr(
+                '还没有组队习惯。新建一个共同想坚持的小习惯，每天和搭子一起点亮吧。',
+                'No squad habits yet. Start a small daily habit to check in together with your teammates.',
+                '小隊の習慣はまだありません。みんなで続けたい習慣を作って毎日一緒に灯しましょう。',
+                '아직 소대 습관이 없습니다. 함께 이어가고 싶은 작은 습관을 만들어 매일 같이 밝혀 보세요.',
+              ),
               style: Theme.of(context).textTheme.bodySmall,
             ),
           )
@@ -895,7 +1036,12 @@ class _TeamsPageState extends State<TeamsPage> {
                     border: Border.all(color: accent.withValues(alpha: 0.45)),
                   ),
                   child: Text(
-                    '✓ 今日已打卡',
+                    dtr(
+                      '✓ 今日已打卡',
+                      '✓ Checked Today',
+                      '✓ 今日達成済み',
+                      '✓ 오늘 체크인 완료',
+                    ),
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
@@ -914,11 +1060,11 @@ class _TeamsPageState extends State<TeamsPage> {
                           habit.id,
                           widget.today,
                         ),
-                  child: const Text('一键打卡'),
+                  child: Text(dtr('一键打卡', 'Check in', '記録する', '체크인')),
                 ),
               if (canDelete)
                 IconButton(
-                  tooltip: '删除习惯',
+                  tooltip: dtr('删除习惯', 'Delete habit', '習慣を削除', '습관 삭제'),
                   onPressed: _teams.busy
                       ? null
                       : () => _teams.deleteHabit(
@@ -936,7 +1082,12 @@ class _TeamsPageState extends State<TeamsPage> {
           ),
           const SizedBox(height: 10),
           Text(
-            '今日点亮 ${habit.todayCheckins.length} / ${detail.team.memberCount} 人 · 小队累计 ${habit.totalCheckins} 人次 · 我累计 ${habit.myTotalDays} 天',
+            dtr(
+              '今日点亮 ${habit.todayCheckins.length} / ${detail.team.memberCount} 人 · 小队累计 ${habit.totalCheckins} 人次 · 我累计 ${habit.myTotalDays} 天',
+              'Today ${habit.todayCheckins.length} / ${detail.team.memberCount} · Squad total ${habit.totalCheckins} · Mine ${habit.myTotalDays}d',
+              '今日 ${habit.todayCheckins.length} / ${detail.team.memberCount} 人達成 · 小隊累計 ${habit.totalCheckins} 回 · 自分 ${habit.myTotalDays} 日',
+              '오늘 ${habit.todayCheckins.length} / ${detail.team.memberCount}명 달성 · 소대 누적 ${habit.totalCheckins}회 · 내 누적 ${habit.myTotalDays}일',
+            ),
             style: Theme.of(context).textTheme.bodySmall,
           ),
           if (habit.todayCheckins.isNotEmpty) ...[
@@ -983,7 +1134,9 @@ class _TeamsPageState extends State<TeamsPage> {
           const SizedBox(width: 8),
           if (isMe)
             Text(
-              checkin.echoCount > 0 ? '✨ ${checkin.echoCount}' : '已点亮',
+              checkin.echoCount > 0
+                  ? '✨ ${checkin.echoCount}'
+                  : dtr('已点亮', 'Lit', '達成済み', '달성'),
               style: TextStyle(fontSize: 11.5, color: context.muted),
             )
           else
@@ -1001,8 +1154,18 @@ class _TeamsPageState extends State<TeamsPage> {
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                 child: Text(
                   checkin.echoedByMe
-                      ? '✨ 已给回响 (${checkin.echoCount})'
-                      : '✨ 给个回响${checkin.echoCount > 0 ? ' (${checkin.echoCount})' : ''}',
+                      ? dtr(
+                          '✨ 已给回响 (${checkin.echoCount})',
+                          '✨ Echoed (${checkin.echoCount})',
+                          '✨ エコー済み (${checkin.echoCount})',
+                          '✨ 메아리 보냄 (${checkin.echoCount})',
+                        )
+                      : dtr(
+                          '✨ 给个回响${checkin.echoCount > 0 ? ' (${checkin.echoCount})' : ''}',
+                          '✨ Echo${checkin.echoCount > 0 ? ' (${checkin.echoCount})' : ''}',
+                          '✨ エコーを送る${checkin.echoCount > 0 ? ' (${checkin.echoCount})' : ''}',
+                          '✨ 메아리 보내기${checkin.echoCount > 0 ? ' (${checkin.echoCount})' : ''}',
+                        ),
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
@@ -1036,8 +1199,13 @@ class _TeamsPageState extends State<TeamsPage> {
                 child: TextField(
                   key: const Key('team-quick-task'),
                   controller: _quickTaskCtrl,
-                  decoration: const InputDecoration(
-                    hintText: '添加一件小队共同任务，回车保存…',
+                  decoration: InputDecoration(
+                    hintText: dtr(
+                      '添加一件小队共同任务，回车保存…',
+                      'Add a shared squad task, press Enter to save…',
+                      '小隊の共有タスクを追加（Enterで保存）…',
+                      '소대 공동 할 일을 추가하고 Enter로 저장…',
+                    ),
                     border: InputBorder.none,
                     isDense: true,
                   ),
@@ -1045,7 +1213,10 @@ class _TeamsPageState extends State<TeamsPage> {
                 ),
               ),
               FilterChip(
-                label: const Text('我来认领', style: TextStyle(fontSize: 12)),
+                label: Text(
+                  dtr('我来认领', 'Claim', '自分が担当', '내가 맡기'),
+                  style: const TextStyle(fontSize: 12),
+                ),
                 selected: _quickAssignToMe,
                 onSelected: (v) => setState(() => _quickAssignToMe = v),
               ),
@@ -1055,7 +1226,7 @@ class _TeamsPageState extends State<TeamsPage> {
                 onPressed: _teams.busy
                     ? null
                     : () => _quickAddTask(detail.team.id),
-                child: const Text('添加'),
+                child: Text(dtr('添加', 'Add', '追加', '추가')),
               ),
             ],
           ),
@@ -1070,7 +1241,12 @@ class _TeamsPageState extends State<TeamsPage> {
               border: Border.all(color: colors.outlineVariant),
             ),
             child: Text(
-              '还没有共享任务。把需要分工完成的事项写下来，谁认领了就会同步显示在自己的「今天」页。',
+              dtr(
+                '还没有共享任务。把需要分工完成的事项写下来，谁认领了就会同步显示在自己的「今天」页。',
+                'No shared tasks yet. Add items to collaborate on—claimed tasks appear right on each member’s Today page.',
+                '共有タスクはまだありません。分担したいことを追加すると、担当者の「今日」ページにも表示されます。',
+                '아직 공유 할 일이 없습니다. 함께 처리할 일을 적어 두면 맡은 멤버의 「오늘」 페이지에 함께 표시됩니다.',
+              ),
               style: Theme.of(context).textTheme.bodySmall,
             ),
           )
@@ -1126,7 +1302,12 @@ class _TeamsPageState extends State<TeamsPage> {
                   children: [
                     if (task.projectTitle != null)
                       Text(
-                        '项目：${task.projectTitle}',
+                        dtr(
+                          '项目：${task.projectTitle}',
+                          'Project: ${task.projectTitle}',
+                          'プロジェクト：${task.projectTitle}',
+                          '프로젝트: ${task.projectTitle}',
+                        ),
                         style: TextStyle(fontSize: 12, color: colors.primary),
                       ),
                     if (task.stageTitle.isNotEmpty)
@@ -1136,7 +1317,7 @@ class _TeamsPageState extends State<TeamsPage> {
                       ),
                     if (task.isDoing)
                       Text(
-                        '进行中',
+                        dtr('进行中', 'Doing', '進行中', '진행 중'),
                         style: TextStyle(
                           fontSize: 12,
                           color: colors.primary,
@@ -1145,17 +1326,32 @@ class _TeamsPageState extends State<TeamsPage> {
                       ),
                     if (task.assigneeName != null)
                       Text(
-                        '认领：${task.assigneeName}',
+                        dtr(
+                          '认领：${task.assigneeName}',
+                          'Claimed: ${task.assigneeName}',
+                          '担当：${task.assigneeName}',
+                          '담당: ${task.assigneeName}',
+                        ),
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     if (task.isDone && task.completedByName != null)
                       Text(
-                        '已完成 · ${task.completedByName}',
+                        dtr(
+                          '已完成 · ${task.completedByName}',
+                          'Done · ${task.completedByName}',
+                          '完了 · ${task.completedByName}',
+                          '완료 · ${task.completedByName}',
+                        ),
                         style: TextStyle(fontSize: 12, color: colors.primary),
                       ),
                     if (task.dueOn != null)
                       Text(
-                        '截止 ${task.dueOn!}',
+                        dtr(
+                          '截止 ${task.dueOn!}',
+                          'Due ${task.dueOn!}',
+                          '期限 ${task.dueOn!}',
+                          '마감 ${task.dueOn!}',
+                        ),
                         style: Theme.of(context).textTheme.bodySmall,
                       )
                     else if (task.scheduledOn != null)
@@ -1178,7 +1374,11 @@ class _TeamsPageState extends State<TeamsPage> {
                       status: task.isDoing ? 'todo' : 'doing',
                       day: widget.today,
                     ),
-              child: Text(task.isDoing ? '暂停' : '开始做'),
+              child: Text(
+                task.isDoing
+                    ? dtr('暂停', 'Pause', '一時停止', '일시 중지')
+                    : dtr('开始做', 'Start', '着手する', '시작'),
+              ),
             ),
             TextButton(
               onPressed: _teams.busy
@@ -1190,12 +1390,16 @@ class _TeamsPageState extends State<TeamsPage> {
                       unclaim: assignedToMe,
                       day: widget.today,
                     ),
-              child: Text(assignedToMe ? '取消认领' : '我来认领'),
+              child: Text(
+                assignedToMe
+                    ? dtr('取消认领', 'Unclaim', '担当を外す', '맡기 취소')
+                    : dtr('我来认领', 'Claim', '自分が担当', '내가 맡기'),
+              ),
             ),
           ],
           if (canDelete)
             IconButton(
-              tooltip: '删除任务',
+              tooltip: dtr('删除任务', 'Delete task', 'タスクを削除', '할 일 삭제'),
               onPressed: _teams.busy
                   ? null
                   : () => _teams.deleteTask(
@@ -1222,7 +1426,12 @@ class _TeamsPageState extends State<TeamsPage> {
         Row(
           children: [
             Text(
-              '全队一起攒进度，达成后兑现共同心愿',
+              dtr(
+                '全队一起攒进度，达成后兑现共同心愿',
+                'Build progress as a squad and redeem shared wishes together',
+                '小隊みんなで進捗を貯めて、共同ご褒美を叶えましょう',
+                '소대원이 함께 진행도를 모아 목표 달성 후 공동 소원을 실현하세요',
+              ),
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const Spacer(),
@@ -1230,7 +1439,9 @@ class _TeamsPageState extends State<TeamsPage> {
               key: const Key('team-add-reward'),
               onPressed: _teams.busy ? null : () => _openCreateReward(detail),
               icon: const Icon(Icons.card_giftcard_rounded, size: 17),
-              label: const Text('设定小队心愿'),
+              label: Text(
+                dtr('设定小队心愿', 'Add Squad Wish', '小隊ご褒美を設定', '소대 소원 설정'),
+              ),
             ),
           ],
         ),
@@ -1244,7 +1455,12 @@ class _TeamsPageState extends State<TeamsPage> {
               border: Border.all(color: colors.outlineVariant),
             ),
             child: Text(
-              '还没有小队共同心愿。比如“全队累计点亮 30 人次 → 周末一起去吃顿火锅”。',
+              dtr(
+                '还没有小队共同心愿。比如“全队累计点亮 30 人次 → 周末一起去吃顿火锅”。',
+                'No squad wishes yet—e.g. “30 total squad check-ins → Weekend hotpot together”.',
+                '共同ご褒美はまだありません（例：「小隊累計30回達成 → 週末みんなで鍋パーティー」）。',
+                '아직 소대 공동 소원이 없습니다. 예: "소대 누적 30회 달성 → 주말에 다 같이 훠궈 먹기".',
+              ),
               style: Theme.of(context).textTheme.bodySmall,
             ),
           )
@@ -1266,8 +1482,18 @@ class _TeamsPageState extends State<TeamsPage> {
     const amber = Color(0xffb57f24);
     final canDelete = detail.team.isOwner || reward.createdBy == _myUserId;
     final targetLabel = reward.targetKind == 'tasks_done'
-        ? '共享任务已完成 ${reward.currentCount} / ${reward.targetCount} 件'
-        : '全队累计点亮 ${reward.currentCount} / ${reward.targetCount} 人次';
+        ? dtr(
+            '共享任务已完成 ${reward.currentCount} / ${reward.targetCount} 件',
+            'Shared tasks done: ${reward.currentCount} / ${reward.targetCount}',
+            '共有タスク完了 ${reward.currentCount} / ${reward.targetCount} 件',
+            '공유 할 일 완료 ${reward.currentCount} / ${reward.targetCount}개',
+          )
+        : dtr(
+            '全队累计点亮 ${reward.currentCount} / ${reward.targetCount} 人次',
+            'Total squad check-ins: ${reward.currentCount} / ${reward.targetCount}',
+            '小隊累計達成 ${reward.currentCount} / ${reward.targetCount} 回',
+            '소대 누적 달성 ${reward.currentCount} / ${reward.targetCount}회',
+          );
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -1305,10 +1531,25 @@ class _TeamsPageState extends State<TeamsPage> {
                           ),
                           child: Text(
                             reward.isRedeemed
-                                ? '已兑现 · ${reward.redeemedOn ?? ''}'
+                                ? dtr(
+                                    '已兑现 · ${reward.redeemedOn ?? ''}',
+                                    'Redeemed · ${reward.redeemedOn ?? ''}',
+                                    '交換済み · ${reward.redeemedOn ?? ''}',
+                                    '교환 완료 · ${reward.redeemedOn ?? ''}',
+                                  )
                                 : reward.unlocked
-                                ? '✨ 已达成可兑现'
-                                : '🎁 共同心愿',
+                                ? dtr(
+                                    '✨ 已达成可兑现',
+                                    '✨ Ready to Redeem',
+                                    '✨ 達成・交換可能',
+                                    '✨ 달성 · 교환 가능',
+                                  )
+                                : dtr(
+                                    '🎁 共同心愿',
+                                    '🎁 Squad Wish',
+                                    '🎁 共同ご褒美',
+                                    '🎁 공동 소원',
+                                  ),
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
@@ -1349,11 +1590,13 @@ class _TeamsPageState extends State<TeamsPage> {
                   onPressed: _teams.busy
                       ? null
                       : () => _openRedeemReward(detail.team.id, reward),
-                  child: const Text('✨ 兑现心愿'),
+                  child: Text(
+                    dtr('✨ 兑现心愿', '✨ Redeem Wish', '✨ ご褒美を交換', '✨ 소원 실현'),
+                  ),
                 ),
               if (canDelete)
                 IconButton(
-                  tooltip: '删除心愿',
+                  tooltip: dtr('删除心愿', 'Delete wish', 'ご褒美を削除', '소원 삭제'),
                   onPressed: _teams.busy
                       ? null
                       : () => _teams.deleteReward(
@@ -1397,7 +1640,12 @@ class _TeamsPageState extends State<TeamsPage> {
           border: Border.all(color: colors.outlineVariant),
         ),
         child: Text(
-          '小队还没有动态。点亮一次打卡或完成一件任务，这里就会留下共同回响。',
+          dtr(
+            '小队还没有动态。点亮一次打卡或完成一件任务，这里就会留下共同回响。',
+            'No squad activity yet. Check in or finish a task to leave your first shared echo.',
+            '小隊の動態はまだありません。習慣の記録やタスク完了で共同エコーが残ります。',
+            '아직 소대 소식이 없습니다. 체크인하거나 할 일을 완료하면 이곳에 함께한 메아리가 남습니다.',
+          ),
           style: Theme.of(context).textTheme.bodySmall,
         ),
       );
@@ -1480,7 +1728,11 @@ class _TeamFormDialogState extends State<_TeamFormDialog> {
   Widget build(BuildContext context) {
     final editing = widget.editing;
     return AlertDialog(
-      title: Text(editing == null ? '新建回响小队' : '编辑小队信息'),
+      title: Text(
+        editing == null
+            ? dtr('新建回响小队', 'New Echo Squad', 'エコー小隊を作成', '새 메아리 소대')
+            : dtr('编辑小队信息', 'Edit Squad Info', '小隊情報を編集', '소대 정보 편집'),
+      ),
       content: SizedBox(
         width: 380,
         child: Column(
@@ -1490,9 +1742,14 @@ class _TeamFormDialogState extends State<_TeamFormDialog> {
               key: const Key('team-name-field'),
               controller: _name,
               maxLength: 60,
-              decoration: const InputDecoration(
-                labelText: '小队名称',
-                hintText: '例如：早起喝水小分队、周末露营组',
+              decoration: InputDecoration(
+                labelText: dtr('小队名称', 'Squad name', '小隊名', '소대 이름'),
+                hintText: dtr(
+                  '例如：早起喝水小分队、周末露营组',
+                  'e.g. Morning Hydration Crew, Weekend Campers',
+                  '例：早起き白湯チーム、週末キャンプ組',
+                  '예: 아침 물 한 잔 소대, 주말 캠핑 모임',
+                ),
               ),
             ),
             const SizedBox(height: 8),
@@ -1500,9 +1757,19 @@ class _TeamFormDialogState extends State<_TeamFormDialog> {
               controller: _motto,
               maxLength: 200,
               maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: '小队口号（可选）',
-                hintText: '写一句温暖的共同约定',
+              decoration: InputDecoration(
+                labelText: dtr(
+                  '小队口号（可选）',
+                  'Squad motto (optional)',
+                  'スローガン（任意）',
+                  '소대 구호 (선택)',
+                ),
+                hintText: dtr(
+                  '写一句温暖的共同约定',
+                  'A warm shared promise',
+                  '温かい共通の約束をひとこと',
+                  '따뜻한 공동 다짐 한마디',
+                ),
               ),
             ),
           ],
@@ -1511,7 +1778,7 @@ class _TeamFormDialogState extends State<_TeamFormDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+          child: Text(dtr('取消', 'Cancel', 'キャンセル', '취소')),
         ),
         FilledButton(
           key: const Key('team-save-btn'),
@@ -1530,7 +1797,7 @@ class _TeamFormDialogState extends State<_TeamFormDialog> {
                   );
             if (ok && context.mounted) Navigator.of(context).pop();
           },
-          child: const Text('保存'),
+          child: Text(dtr('保存', 'Save', '保存', '저장')),
         ),
       ],
     );
@@ -1559,23 +1826,35 @@ class _JoinTeamDialogState extends State<_JoinTeamDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('输入邀请码加入小队'),
+      title: Text(
+        dtr(
+          '输入邀请码加入小队',
+          'Join Squad with Invite Code',
+          '招待コードで小隊に参加',
+          '초대 코드로 소대 참여',
+        ),
+      ),
       content: SizedBox(
         width: 340,
         child: TextField(
           key: const Key('team-join-code-field'),
           controller: _code,
           textCapitalization: TextCapitalization.characters,
-          decoration: const InputDecoration(
-            labelText: '6 位小队邀请码',
-            hintText: '例如：E7K9M2',
+          decoration: InputDecoration(
+            labelText: dtr(
+              '6 位小队邀请码',
+              '6-character invite code',
+              '6桁の小隊招待コード',
+              '6자리 소대 초대 코드',
+            ),
+            hintText: dtr('例如：E7K9M2', 'e.g. E7K9M2', '例：E7K9M2', '예: E7K9M2'),
           ),
         ),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+          child: Text(dtr('取消', 'Cancel', 'キャンセル', '취소')),
         ),
         FilledButton(
           key: const Key('team-join-submit'),
@@ -1586,7 +1865,7 @@ class _JoinTeamDialogState extends State<_JoinTeamDialog> {
             );
             if (ok && context.mounted) Navigator.of(context).pop();
           },
-          child: const Text('加入小队'),
+          child: Text(dtr('加入小队', 'Join Squad', '小隊に参加', '소대 참여')),
         ),
       ],
     );
@@ -1623,7 +1902,9 @@ class _TeamHabitDialogState extends State<_TeamHabitDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('新建组队习惯'),
+      title: Text(
+        dtr('新建组队习惯', 'New Squad Habit', '小隊習慣を作成', '새 소대 습관'),
+      ),
       content: SizedBox(
         width: 380,
         child: Column(
@@ -1634,15 +1915,27 @@ class _TeamHabitDialogState extends State<_TeamHabitDialog> {
               key: const Key('team-habit-title'),
               controller: _title,
               maxLength: 100,
-              decoration: const InputDecoration(
-                labelText: '习惯名称',
-                hintText: '例如：早起喝温水、每天背 20 个单词',
+              decoration: InputDecoration(
+                labelText: dtr('习惯名称', 'Habit name', '習慣の名前', '습관 이름'),
+                hintText: dtr(
+                  '例如：早起喝温水、每天背 20 个单词',
+                  'e.g. Morning warm water, Learn 20 words daily',
+                  '例：朝白湯を飲む、毎日英単語を20個覚える',
+                  '예: 아침 따뜻한 물 마시기, 매일 영단어 20개',
+                ),
               ),
             ),
             TextField(
               controller: _note,
               maxLength: 500,
-              decoration: const InputDecoration(labelText: '说明（可选）'),
+              decoration: InputDecoration(
+                labelText: dtr(
+                  '说明（可选）',
+                  'Note (optional)',
+                  '説明（任意）',
+                  '설명 (선택)',
+                ),
+              ),
             ),
             const SizedBox(height: 10),
             Wrap(
@@ -1652,7 +1945,7 @@ class _TeamHabitDialogState extends State<_TeamHabitDialog> {
                 for (final c in habitColors)
                   ChoiceChip(
                     selected: _color == c,
-                    label: Text(habitColorLabels[c] ?? c),
+                    label: Text(localizedHabitColorLabel(c)),
                     onSelected: (_) => setState(() => _color = c),
                   ),
               ],
@@ -1663,7 +1956,7 @@ class _TeamHabitDialogState extends State<_TeamHabitDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+          child: Text(dtr('取消', 'Cancel', 'キャンセル', '취소')),
         ),
         FilledButton(
           key: const Key('team-habit-save'),
@@ -1677,7 +1970,7 @@ class _TeamHabitDialogState extends State<_TeamHabitDialog> {
             );
             if (ok && context.mounted) Navigator.of(context).pop();
           },
-          child: const Text('添加'),
+          child: Text(dtr('添加', 'Add', '追加', '추가')),
         ),
       ],
     );
@@ -1717,7 +2010,14 @@ class _TeamRewardDialogState extends State<_TeamRewardDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('设定小队共同心愿'),
+      title: Text(
+        dtr(
+          '设定小队共同心愿',
+          'Add Squad Shared Wish',
+          '小隊の共同ご褒美を設定',
+          '소대 공동 소원 설정',
+        ),
+      ),
       content: SizedBox(
         width: 400,
         child: Column(
@@ -1729,12 +2029,26 @@ class _TeamRewardDialogState extends State<_TeamRewardDialog> {
               children: [
                 ChoiceChip(
                   selected: _kind == 'habit_checkins',
-                  label: const Text('全队累计打卡人次'),
+                  label: Text(
+                    dtr(
+                      '全队累计打卡人次',
+                      'Total squad check-ins',
+                      '小隊の累計達成回数',
+                      '소대 누적 체크인 횟수',
+                    ),
+                  ),
                   onSelected: (_) => setState(() => _kind = 'habit_checkins'),
                 ),
                 ChoiceChip(
                   selected: _kind == 'tasks_done',
-                  label: const Text('共享任务完成件数'),
+                  label: Text(
+                    dtr(
+                      '共享任务完成件数',
+                      'Completed shared tasks',
+                      '共有タスクの完了数',
+                      '공유 할 일 완료 개수',
+                    ),
+                  ),
                   onSelected: (_) => setState(() {
                     _kind = 'tasks_done';
                     _habitId = null;
@@ -1746,11 +2060,20 @@ class _TeamRewardDialogState extends State<_TeamRewardDialog> {
               const SizedBox(height: 10),
               DropdownButtonFormField<String?>(
                 initialValue: _habitId,
-                decoration: const InputDecoration(labelText: '统计范围'),
+                decoration: InputDecoration(
+                  labelText: dtr('统计范围', 'Scope', '集計対象', '집계 범위'),
+                ),
                 items: [
-                  const DropdownMenuItem<String?>(
+                  DropdownMenuItem<String?>(
                     value: null,
-                    child: Text('全队全部组队习惯'),
+                    child: Text(
+                      dtr(
+                        '全队全部组队习惯',
+                        'All squad habits',
+                        '小隊のすべての習慣',
+                        '소대 전체 습관',
+                      ),
+                    ),
                   ),
                   for (final h in widget.detail.habits)
                     DropdownMenuItem<String?>(
@@ -1767,7 +2090,19 @@ class _TeamRewardDialogState extends State<_TeamRewardDialog> {
               controller: _target,
               keyboardType: TextInputType.number,
               decoration: InputDecoration(
-                labelText: _kind == 'tasks_done' ? '目标完成任务件数' : '目标累计打卡人次',
+                labelText: _kind == 'tasks_done'
+                    ? dtr(
+                        '目标完成任务件数',
+                        'Target completed tasks',
+                        '目標完了タスク数',
+                        '목표 완료 할 일 수',
+                      )
+                    : dtr(
+                        '目标累计打卡人次',
+                        'Target total check-ins',
+                        '目標累計達成回数',
+                        '목표 누적 체크인 횟수',
+                      ),
               ),
             ),
             const SizedBox(height: 10),
@@ -1775,15 +2110,32 @@ class _TeamRewardDialogState extends State<_TeamRewardDialog> {
               key: const Key('team-reward-title'),
               controller: _title,
               maxLength: 100,
-              decoration: const InputDecoration(
-                labelText: '达成后一起兑现什么心愿？',
-                hintText: '例如：周末一起去吃顿火锅',
+              decoration: InputDecoration(
+                labelText: dtr(
+                  '达成后一起兑现什么心愿？',
+                  'What shared wish will you redeem?',
+                  '達成したらみんなで何を叶えますか？',
+                  '달성 후 함께 어떤 소원을 이룰까요?',
+                ),
+                hintText: dtr(
+                  '例如：周末一起去吃顿火锅',
+                  'e.g. Weekend hotpot together',
+                  '例：週末みんなで鍋を食べに行く',
+                  '예: 주말에 다 같이 훠궈 먹으러 가기',
+                ),
               ),
             ),
             TextField(
               controller: _note,
               maxLength: 500,
-              decoration: const InputDecoration(labelText: '备注（可选）'),
+              decoration: InputDecoration(
+                labelText: dtr(
+                  '备注（可选）',
+                  'Note (optional)',
+                  'メモ（任意）',
+                  '메모 (선택)',
+                ),
+              ),
             ),
           ],
         ),
@@ -1791,7 +2143,7 @@ class _TeamRewardDialogState extends State<_TeamRewardDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+          child: Text(dtr('取消', 'Cancel', 'キャンセル', '취소')),
         ),
         FilledButton(
           key: const Key('team-reward-save'),
@@ -1808,7 +2160,7 @@ class _TeamRewardDialogState extends State<_TeamRewardDialog> {
             );
             if (ok && context.mounted) Navigator.of(context).pop();
           },
-          child: const Text('保存心愿'),
+          child: Text(dtr('保存心愿', 'Save Wish', 'ご褒美を保存', '소원 저장')),
         ),
       ],
     );
@@ -1851,7 +2203,14 @@ class _RedeemTeamRewardDialogState extends State<_RedeemTeamRewardDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('✨ 兑现小队共同心愿'),
+      title: Text(
+        dtr(
+          '✨ 兑现小队共同心愿',
+          '✨ Redeem Squad Wish',
+          '✨ 小隊の共同ご褒美を交換',
+          '✨ 소대 공동 소원 실현',
+        ),
+      ),
       content: SizedBox(
         width: 380,
         child: Column(
@@ -1867,8 +2226,13 @@ class _RedeemTeamRewardDialogState extends State<_RedeemTeamRewardDialog> {
               controller: _note,
               maxLength: 500,
               maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: '留一句全队兑现感言（可选）',
+              decoration: InputDecoration(
+                labelText: dtr(
+                  '留一句全队兑现感言（可选）',
+                  'Shared redemption note (optional)',
+                  '交換のひとこと記念（任意）',
+                  '함께 남기는 실현 소감 (선택)',
+                ),
               ),
             ),
           ],
@@ -1877,7 +2241,7 @@ class _RedeemTeamRewardDialogState extends State<_RedeemTeamRewardDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('稍后再兑'),
+          child: Text(dtr('稍后再兑', 'Later', 'あとで交換', '나중에 교환')),
         ),
         FilledButton(
           key: const Key('team-redeem-confirm'),
@@ -1890,7 +2254,7 @@ class _RedeemTeamRewardDialogState extends State<_RedeemTeamRewardDialog> {
             );
             if (ok && context.mounted) Navigator.of(context).pop();
           },
-          child: const Text('确认兑现'),
+          child: Text(dtr('确认兑现', 'Confirm Redeem', '交換を確定', '교환 확인')),
         ),
       ],
     );

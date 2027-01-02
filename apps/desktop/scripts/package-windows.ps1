@@ -46,14 +46,24 @@ try {
   }
   Copy-Item -Recurse -Force $ReleaseDir $StageDir
 
-  @"
-回响 EchoTodo Windows 便携版 v$Version ($Sha)
-- 双击 echotodo_desktop.exe 启动
-- 右上角悬浮便签：点击窗口右上角「悬浮便签」按钮或系统托盘菜单即可置顶贴边
+  $ReadmeText = @"
+回响 EchoTodo Windows 便携版 / Portable Edition v$Version ($Sha)
+================================================================
+[简体中文]
+- 双击 echotodo_desktop.exe 直接启动（免安装，支持中 / EN / 日本語 / 한국어 自动识别）
+- 右上角悬浮便签：点击窗口右上角「悬浮便签」图标或系统托盘菜单即可置顶贴边
 - 全局快速记录快捷键：Alt + Shift + E
 - 关闭窗口默认最小化到系统托盘，右键托盘图标可随时打开、切换悬浮便签、快记或退出
-- 线上官网与网页版：https://echotodo.pdurl.cn/
-"@ | Set-Content -Encoding UTF8 (Join-Path $StageDir "README-使用说明.txt")
+- 官网与网页版：https://echotodo.pdurl.cn/
+
+[English]
+- Double-click echotodo_desktop.exe to launch (zero install; auto-detects EN / 中文 / 日本語 / 한국어)
+- Top-Right Sticky Note: click the sticky-note button in the title bar or system tray menu
+- Global Quick Capture shortcut: Alt + Shift + E
+- Closing the window minimizes quietly to the system tray; right-click tray icon to restore or quit
+- Official site & Web App: https://echotodo.pdurl.cn/en
+"@
+  [System.IO.File]::WriteAllText((Join-Path $StageDir "README.txt"), $ReadmeText, [System.Text.UTF8Encoding]::new($false))
 
   Write-Host "==> [2/3] Creating Portable ZIP archive..." -ForegroundColor Cyan
   $VersionedZipName = "EchoTodo-Windows-x64-v$Version-$Sha.zip"
@@ -91,10 +101,51 @@ try {
     $SetupMB = [math]::Round((Get-Item $LatestSetupPath).Length / 1MB, 1)
     $SetupSizeText = "$SetupMB MB"
     $SetupBuilt = $true
-    Write-Host "    Installer EXE ready: $LatestSetupPath ($SetupSizeText)" -ForegroundColor Green
+    Write-Host "    Installer EXE ready (Inno Setup): $LatestSetupPath ($SetupSizeText)" -ForegroundColor Green
   } else {
-    Write-Warning "Inno Setup 6 (ISCC.exe) not found on this machine; skipped Setup.exe build."
-    Write-Host "    Tip: Install Inno Setup 6 (e.g. 'winget install JRSoftware.InnoSetup') and re-run this script to generate EchoTodo-Setup-latest.exe." -ForegroundColor Yellow
+    $FxDir = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319"
+    $CscExe = Join-Path $FxDir "csc.exe"
+    $CsSource = Join-Path $DesktopRoot "installer\SetupProgram.cs"
+    $AppIcon = Join-Path $DesktopRoot "windows\runner\resources\app_icon.ico"
+    if ((Test-Path $CscExe) -and (Test-Path $CsSource)) {
+      Write-Host "    Compiling self-contained 4-language Windows Setup.exe via built-in .NET csc.exe..." -ForegroundColor Cyan
+      $VersionedSetupPath = Join-Path $DownloadsDir "EchoTodo-Setup-v$Version-$Sha.exe"
+      $LatestSetupPath = Join-Path $DownloadsDir "EchoTodo-Setup-latest.exe"
+      foreach ($p in @($VersionedSetupPath, $LatestSetupPath)) {
+        if (Test-Path $p) { Remove-Item -Force $p }
+      }
+      $ZipCompDll = Join-Path $FxDir "System.IO.Compression.dll"
+      $ZipFsDll = Join-Path $FxDir "System.IO.Compression.FileSystem.dll"
+      $CscArgs = @(
+        "/nologo",
+        "/optimize+",
+        "/target:winexe",
+        "/platform:x64",
+        "/out:$VersionedSetupPath",
+        "/reference:System.dll",
+        "/reference:System.Core.dll",
+        "/reference:System.Drawing.dll",
+        "/reference:System.Windows.Forms.dll",
+        "/reference:$ZipCompDll",
+        "/reference:$ZipFsDll",
+        "/resource:$LatestZipPath,EchoTodo.Payload.zip"
+      )
+      if (Test-Path $AppIcon) {
+        $CscArgs += "/win32icon:$AppIcon"
+      }
+      $CscArgs += $CsSource
+      & $CscExe @CscArgs
+      if ($LASTEXITCODE -ne 0) {
+        throw "csc.exe Setup.exe compilation failed with exit code $LASTEXITCODE"
+      }
+      Copy-Item -Force $VersionedSetupPath $LatestSetupPath
+      $SetupMB = [math]::Round((Get-Item $LatestSetupPath).Length / 1MB, 1)
+      $SetupSizeText = "$SetupMB MB"
+      $SetupBuilt = $true
+      Write-Host "    Installer EXE ready: $LatestSetupPath ($SetupSizeText)" -ForegroundColor Green
+    } else {
+      Write-Warning "Neither Inno Setup 6 (ISCC.exe) nor built-in csc.exe was found; skipped Setup.exe build."
+    }
   }
 
   $Manifest = [ordered]@{
@@ -108,7 +159,8 @@ try {
     portableSize = "$ZipSizeMB MB"
   }
   $ManifestPath = Join-Path $DownloadsDir "latest.json"
-  ($Manifest | ConvertTo-Json -Depth 4) | Set-Content -Encoding UTF8 $ManifestPath
+  $ManifestJson = ($Manifest | ConvertTo-Json -Depth 4) + "`n"
+  [System.IO.File]::WriteAllText($ManifestPath, $ManifestJson, [System.Text.UTF8Encoding]::new($false))
   Write-Host "==> Download bundle written to: $DownloadsDir (latest.json + packages)" -ForegroundColor Green
 } finally {
   Pop-Location

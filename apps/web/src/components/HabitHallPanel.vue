@@ -5,12 +5,10 @@ import { HABIT_COLOR_HEX } from '../domain/habits.ts';
 import { shiftDay } from '../domain/planner.ts';
 import {
   HALL_CATEGORIES,
-  HALL_CATEGORY_LABELS,
-  hallCapacityText,
-  hallDisplayName,
   isHallHabitFull,
 } from '../domain/hall.ts';
 import type { PublicHabitCategory, PublicHabitSummary } from '../domain/hall.ts';
+import { useWorkspaceI18n } from '../i18n/workspace.ts';
 import { useAccount } from '../state/useAccount.ts';
 import { useHabitHall } from '../state/useHabitHall.ts';
 import AnimatedSprout from './AnimatedSprout.vue';
@@ -27,6 +25,7 @@ const emit = defineEmits<{
 const router = useRouter();
 const account = useAccount();
 const hall = useHabitHall();
+const { tx, hallCategoryLabelsMap, fmtHallCapacity, fmtHallDisplayName, fmtClock } = useWorkspaceI18n();
 
 const category = ref<string>('');
 const sortBy = ref<'active' | 'members' | 'newest'>('active');
@@ -40,13 +39,13 @@ const editColor = ref('ocean');
 const editMaxMembers = ref(50);
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
-const COLOR_OPTIONS: { key: string; label: string }[] = [
-  { key: 'ocean', label: '海风蓝' },
-  { key: 'amber', label: '暖光琥珀' },
-  { key: 'terracotta', label: '陶土暖红' },
-  { key: 'sage', label: '松叶绿' },
-  { key: 'lavender', label: '晚风紫' },
-];
+const colorOptions = computed(() => [
+  { key: 'ocean', label: tx('海风蓝', 'Sea Breeze Blue', 'シーブルー', '해풍 블루') },
+  { key: 'amber', label: tx('暖光琥珀', 'Warm Amber', 'アンバー', '웜 앰버') },
+  { key: 'terracotta', label: tx('陶土暖红', 'Terracotta', 'テラコッタ', '테라코타') },
+  { key: 'sage', label: tx('松叶绿', 'Pine Sage', 'セージグリーン', '솔잎 그린') },
+  { key: 'lavender', label: tx('晚风紫', 'Evening Lavender', 'ラベンダー', '이브닝 라벤더') },
+]);
 
 const last14Days = computed(() => {
   const days: string[] = [];
@@ -150,7 +149,7 @@ async function handleCheckIn(item: PublicHabitSummary) {
 }
 
 async function handleLeave(item: PublicHabitSummary) {
-  if (!window.confirm(`确认退出「${item.title}」？`)) return;
+  if (!window.confirm(tx(`确认退出「${item.title}」？`, `Leave “${item.title}”?`, `「${item.title}」から退出しますか？`, `「${item.title}」에서 나가시겠습니까?`))) return;
   await hall.leaveHabit(item.id);
 }
 
@@ -160,28 +159,28 @@ async function handleToggleVisibility(item: PublicHabitSummary) {
 }
 
 async function handleDelete(item: PublicHabitSummary) {
-  if (!window.confirm(`确认删除公开打卡「${item.title}」？所有成员将不再看到此打卡。`)) return;
+  if (!window.confirm(tx(`确认删除公开打卡「${item.title}」？所有成员将不再看到此打卡。`, `Delete public habit “${item.title}”? It will no longer appear for any member.`, `公開習慣「${item.title}」を削除しますか？すべてのメンバーに表示されなくなります。`, `공개 습관 「${item.title}」을(를) 삭제할까요? 모든 멤버에게 더 이상 표시되지 않습니다.`))) return;
   await hall.deleteHabit(item.id);
 }
 
 function formatTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+  return fmtClock(d.getTime());
 }
 </script>
 
 <template>
   <div class="hall-panel">
     <div class="hall-toolbar">
-      <div class="hall-cats" role="tablist" aria-label="打卡大厅分类">
+      <div class="hall-cats" role="tablist" :aria-label="tx('打卡大厅分类', 'Habit Hall categories', '公開ホールのカテゴリ', '습관 홀 카테고리')">
         <button
           type="button"
           class="cat-pill"
           :class="{ active: category === '' }"
           @click="category = ''"
         >
-          全部
+          {{ tx('全部', 'All', 'すべて', '전체') }}
         </button>
         <button
           v-for="cat in HALL_CATEGORIES"
@@ -191,7 +190,7 @@ function formatTime(iso: string): string {
           :class="{ active: category === cat }"
           @click="category = cat"
         >
-          {{ HALL_CATEGORY_LABELS[cat] }}
+          {{ hallCategoryLabelsMap[cat] }}
         </button>
       </div>
       <div class="hall-search-row">
@@ -200,43 +199,43 @@ function formatTime(iso: string): string {
           type="search"
           class="hall-search"
           maxlength="60"
-          placeholder="搜索公开打卡，例如：早起、背单词、跑步…"
+          :placeholder="tx('搜索公开打卡，例如：早起、背单词、跑步…', 'Search public routines, e.g. early rise, vocabulary, jogging…', '公開習慣を検索（例：早起き、英単語、ランニング…）', '공개 습관 검색 (예: 아침 기상, 영단어, 러닝…)')"
           @input="onSearchInput"
         />
         <button type="button" class="button secondary" :disabled="hall.loading" @click="reload">
-          刷新
+          {{ tx('刷新', 'Refresh', '更新', '새로고침') }}
         </button>
       </div>
     </div>
 
     <div class="hall-subbar">
-      <div class="hall-sort-pills" role="group" aria-label="排序方式">
-        <button type="button" class="sort-chip" :class="{ active: sortBy === 'active' }" @click="sortBy = 'active'">今日活跃</button>
-        <button type="button" class="sort-chip" :class="{ active: sortBy === 'members' }" @click="sortBy = 'members'">参与最多</button>
-        <button type="button" class="sort-chip" :class="{ active: sortBy === 'newest' }" @click="sortBy = 'newest'">最新发布</button>
+      <div class="hall-sort-pills" role="group" :aria-label="tx('排序方式', 'Sort by', '並び替え', '정렬 기준')">
+        <button type="button" class="sort-chip" :class="{ active: sortBy === 'active' }" @click="sortBy = 'active'">{{ tx('今日活跃', 'Active Today', '今日の達成順', '오늘 활발한 순') }}</button>
+        <button type="button" class="sort-chip" :class="{ active: sortBy === 'members' }" @click="sortBy = 'members'">{{ tx('参与最多', 'Most Members', '参加者順', '참여자 많은 순') }}</button>
+        <button type="button" class="sort-chip" :class="{ active: sortBy === 'newest' }" @click="sortBy = 'newest'">{{ tx('最新发布', 'Newest', '新着順', '최신 등록 순') }}</button>
       </div>
       <label v-if="account.user" class="hall-joined-toggle">
         <input v-model="joinedOnly" type="checkbox" />
-        <span>只看我已加入</span>
+        <span>{{ tx('只看我已加入', 'Joined only', '参加中のみ', '내가 참여한 습관만') }}</span>
       </label>
     </div>
 
     <div v-if="!account.user" class="hall-guest-tip">
-      <span>当前以游客身份浏览大厅；登录后即可一键加入公开打卡，或把自己的打卡发布到大厅一起坚持。</span>
-      <button type="button" class="text-button" @click="goLogin">去登录云端账号 →</button>
+      <span>{{ tx('当前以游客身份浏览大厅；登录后即可一键加入公开打卡，或把自己的打卡发布到大厅一起坚持。', 'Browsing Habit Hall as a guest — sign in to join public routines in one click or publish your own.', 'ゲストとしてホールを閲覧中です。ログインすると公開習慣への参加や作成ができます。', '현재 게스트로 습관 홀을 둘러보고 있습니다. 로그인하면 원클릭으로 참여하거나 직접 공개 습관을 만들 수 있습니다.') }}</span>
+      <button type="button" class="text-button" @click="goLogin">{{ tx('去登录云端账号 →', 'Sign In to Cloud Account →', 'ログイン画面へ →', '클라우드 계정 로그인 →') }}</button>
     </div>
 
     <p v-if="hall.error" class="form-error" role="alert">{{ hall.error }}</p>
     <p v-if="hall.notice" class="hall-notice" role="status">{{ hall.notice }}</p>
 
-    <div v-if="hall.loading && !hall.hallItems.length" class="loading-state">正在逛打卡大厅…</div>
+    <div v-if="hall.loading && !hall.hallItems.length" class="loading-state">{{ tx('正在逛打卡大厅…', 'Exploring Habit Hall…', 'ハビットホールを読み込み中…', '습관 홀을 둘러보는 중…') }}</div>
 
     <section v-else-if="!hall.hallItems.length" class="surface hall-empty">
       <AnimatedSprout :size="92" />
-      <h2>大厅里暂时还没有这类公开打卡</h2>
-      <p class="muted">发起第一个公开打卡，把想坚持的小事分享出来，等志同道合的伙伴一起点亮吧。</p>
+      <h2>{{ tx('大厅里暂时还没有这类公开打卡', 'No public routines here yet', 'このカテゴリの公開習慣はまだありません', '아직 등록된 공개 습관이 없습니다') }}</h2>
+      <p class="muted">{{ tx('发起第一个公开打卡，把想坚持的小事分享出来，等志同道合的伙伴一起点亮吧。', 'Publish the first routine here and share a small daily habit for kindred companions to light up together.', '最初の公開習慣をつくって、同じ目標を持つ仲間と一緒に灯しましょう。', '첫 공개 습관을 만들어 꾸준히 하고 싶은 작은 일을 공유하고 동료들과 함께 불을 밝혀 보세요.') }}</p>
       <button type="button" class="button mt-3" @click="account.user ? emit('publish') : goLogin()">
-        <UiIcon name="plus" /><span>{{ account.user ? '发起公开打卡' : '登录后发起公开打卡' }}</span>
+        <UiIcon name="plus" /><span>{{ account.user ? tx('发起公开打卡', 'Publish to Hall', '公開習慣を作成', '공개 습관 만들기') : tx('登录后发起公开打卡', 'Sign In to Publish', 'ログインして公開習慣を作成', '로그인 후 공개 습관 만들기') }}</span>
       </button>
     </section>
 
@@ -250,25 +249,25 @@ function formatTime(iso: string): string {
         <header class="hall-card-head">
           <div class="hall-card-tags">
             <span class="hall-dot" aria-hidden="true"></span>
-            <span class="hall-cat-tag">{{ HALL_CATEGORY_LABELS[item.category] ?? '其他' }}</span>
-            <span v-if="item.myRole === 'owner'" class="hall-role-tag">我发起的</span>
-            <span v-else-if="item.joined" class="hall-role-tag joined">已加入</span>
+            <span class="hall-cat-tag">{{ hallCategoryLabelsMap[item.category] ?? tx('其他', 'Other', 'その他', '기타') }}</span>
+            <span v-if="item.myRole === 'owner'" class="hall-role-tag">{{ tx('我发起的', 'Hosted', '主催', '내가 개설') }}</span>
+            <span v-else-if="item.joined" class="hall-role-tag joined">{{ tx('已加入', 'Joined', '参加中', '참여 중') }}</span>
           </div>
-          <span class="hall-cap muted">{{ hallCapacityText(item.memberCount, item.maxMembers) }}</span>
+          <span class="hall-cap muted">{{ fmtHallCapacity(item.memberCount, item.maxMembers) }}</span>
         </header>
 
         <h3 class="hall-card-title">{{ item.title }}</h3>
         <p v-if="item.note" class="muted hall-card-note">{{ item.note }}</p>
 
         <div class="hall-card-meta muted">
-          <span>发起人：{{ hallDisplayName(item.ownerNickname, item.ownerUsername) }}</span>
-          <span>今日 <b>{{ item.checkedInTodayCount }}</b> 人已点亮</span>
-          <span v-if="item.joined">我已坚持 <b>{{ item.myTotalDays }}</b> 天</span>
+          <span>{{ tx(`发起人：${fmtHallDisplayName(item.ownerNickname, item.ownerUsername)}`, `Host: ${fmtHallDisplayName(item.ownerNickname, item.ownerUsername)}`, `主催：${fmtHallDisplayName(item.ownerNickname, item.ownerUsername)}`, `개설자: ${fmtHallDisplayName(item.ownerNickname, item.ownerUsername)}`) }}</span>
+          <span>{{ tx(`今日 ${item.checkedInTodayCount} 人已点亮`, `${item.checkedInTodayCount} lit today`, `今日 ${item.checkedInTodayCount} 人達成`, `오늘 ${item.checkedInTodayCount}명 인증`) }}</span>
+          <span v-if="item.joined">{{ tx(`我已坚持 ${item.myTotalDays} 天`, `My total: ${item.myTotalDays}d`, `累計 ${item.myTotalDays} 日`, `나의 누적 ${item.myTotalDays}일`) }}</span>
         </div>
 
         <footer class="hall-card-actions">
           <template v-if="item.joined">
-            <span v-if="item.checkedInToday" class="checkin-pill done">✓ 今日已打卡</span>
+            <span v-if="item.checkedInToday" class="checkin-pill done">{{ tx('✓ 今日已打卡', '✓ Checked in today', '✓ 今日達成済み', '✓ 오늘 인증 완료') }}</span>
             <button
               v-else
               type="button"
@@ -276,7 +275,7 @@ function formatTime(iso: string): string {
               :disabled="hall.busy"
               @click="handleCheckIn(item)"
             >
-              一键打卡
+              {{ tx('一键打卡', 'Check In', 'チェックイン', '원클릭 인증') }}
             </button>
           </template>
           <button
@@ -286,7 +285,7 @@ function formatTime(iso: string): string {
             :disabled="hall.busy || isHallHabitFull(item)"
             @click="handleJoin(item)"
           >
-            {{ isHallHabitFull(item) ? '人数已满' : '加入一起打卡' }}
+            {{ isHallHabitFull(item) ? tx('人数已满', 'Full', '満員', '정원 마감') : tx('加入一起打卡', 'Join Routine', '参加して一緒に続ける', '함께 인증 참여') }}
           </button>
 
           <button
@@ -295,7 +294,7 @@ function formatTime(iso: string): string {
             :disabled="hall.busy"
             @click="hall.openDetail(item.id, day)"
           >
-            今日点亮墙 ({{ item.checkedInTodayCount }})
+            {{ tx(`今日点亮墙 (${item.checkedInTodayCount})`, `Today’s Wall (${item.checkedInTodayCount})`, `今日のボード (${item.checkedInTodayCount})`, `오늘의 보드 (${item.checkedInTodayCount})`) }}
           </button>
         </footer>
       </article>
@@ -310,27 +309,27 @@ function formatTime(iso: string): string {
         <header class="hall-detail-head">
           <div>
             <div class="hall-card-tags">
-              <span class="hall-cat-tag">{{ HALL_CATEGORY_LABELS[hall.activeDetail.habit.category] ?? '其他' }}</span>
+              <span class="hall-cat-tag">{{ hallCategoryLabelsMap[hall.activeDetail.habit.category] ?? tx('其他', 'Other', 'その他', '기타') }}</span>
               <span class="hall-cat-tag">
-                {{ hall.activeDetail.habit.visibility === 'public' ? '公开大厅' : '仅成员可见' }}
+                {{ hall.activeDetail.habit.visibility === 'public' ? tx('公开大厅', 'Public Hall', '公開ホール', '공개 홀') : tx('仅成员可见', 'Members Only', 'メンバー限定', '멤버 전용') }}
               </span>
             </div>
             <h2>{{ hall.activeDetail.habit.title }}</h2>
           </div>
-          <button type="button" class="plain-icon" aria-label="关闭" @click="hall.closeDetail()">×</button>
+          <button type="button" class="plain-icon" :aria-label="tx('关闭', 'Close', '閉じる', '닫기')" @click="hall.closeDetail()">×</button>
         </header>
 
         <p v-if="hall.activeDetail.habit.note" class="muted">{{ hall.activeDetail.habit.note }}</p>
 
         <div class="hall-detail-stats">
-          <span>{{ hallCapacityText(hall.activeDetail.habit.memberCount, hall.activeDetail.habit.maxMembers) }}</span>
-          <span>今日 {{ hall.activeDetail.habit.checkedInTodayCount }} 人点亮</span>
-          <span>累计 {{ hall.activeDetail.habit.totalCheckins }} 次打卡</span>
+          <span>{{ fmtHallCapacity(hall.activeDetail.habit.memberCount, hall.activeDetail.habit.maxMembers) }}</span>
+          <span>{{ tx(`今日 ${hall.activeDetail.habit.checkedInTodayCount} 人点亮`, `${hall.activeDetail.habit.checkedInTodayCount} lit today`, `今日 ${hall.activeDetail.habit.checkedInTodayCount} 人達成`, `오늘 ${hall.activeDetail.habit.checkedInTodayCount}명 인증`) }}</span>
+          <span>{{ tx(`累计 ${hall.activeDetail.habit.totalCheckins} 次打卡`, `${hall.activeDetail.habit.totalCheckins} total check-ins`, `累計 ${hall.activeDetail.habit.totalCheckins} 回達成`, `누적 ${hall.activeDetail.habit.totalCheckins}회 인증`) }}</span>
         </div>
 
         <div class="hall-detail-primary">
           <template v-if="hall.activeDetail.habit.joined">
-            <span v-if="hall.activeDetail.habit.checkedInToday" class="checkin-pill done">✓ 今日已点亮（不可取消）</span>
+            <span v-if="hall.activeDetail.habit.checkedInToday" class="checkin-pill done">{{ tx('✓ 今日已点亮（不可取消）', '✓ Checked in today (locked)', '✓ 今日達成済み（取消不可）', '✓ 오늘 인증 완료 (취소 불가)') }}</span>
             <button
               v-else
               type="button"
@@ -338,7 +337,7 @@ function formatTime(iso: string): string {
               :disabled="hall.busy"
               @click="handleCheckIn(hall.activeDetail.habit)"
             >
-              一键打卡 · 点亮今日
+              {{ tx('一键打卡 · 点亮今日', 'Check In · Light Up Today', 'チェックイン · 今日を灯す', '원클릭 인증 · 오늘 밝히기') }}
             </button>
           </template>
           <button
@@ -348,7 +347,7 @@ function formatTime(iso: string): string {
             :disabled="hall.busy || isHallHabitFull(hall.activeDetail.habit)"
             @click="handleJoin(hall.activeDetail.habit)"
           >
-            {{ isHallHabitFull(hall.activeDetail.habit) ? '人数已满' : '加入一起打卡' }}
+            {{ isHallHabitFull(hall.activeDetail.habit) ? tx('人数已满', 'Full', '満員', '정원 마감') : tx('加入一起打卡', 'Join Routine', '参加して一緒に続ける', '함께 인증 참여') }}
           </button>
 
           <div v-if="hall.activeDetail.habit.joined" class="hall-detail-manage">
@@ -359,7 +358,7 @@ function formatTime(iso: string): string {
                 :disabled="hall.busy"
                 @click="editingOwnerHabit ? (editingOwnerHabit = false) : startOwnerEdit(hall.activeDetail.habit)"
               >
-                {{ editingOwnerHabit ? '取消编辑' : '编辑信息' }}
+                {{ editingOwnerHabit ? tx('取消编辑', 'Cancel Edit', '編集をやめる', '편집 취소') : tx('编辑信息', 'Edit Info', '情報を編集', '정보 편집') }}
               </button>
               <button
                 type="button"
@@ -367,7 +366,7 @@ function formatTime(iso: string): string {
                 :disabled="hall.busy"
                 @click="handleToggleVisibility(hall.activeDetail.habit)"
               >
-                {{ hall.activeDetail.habit.visibility === 'public' ? '设为不公开' : '重新公开到大厅' }}
+                {{ hall.activeDetail.habit.visibility === 'public' ? tx('设为不公开', 'Make Private', '非公開にする', '비공개로 전환') : tx('重新公开到大厅', 'Republish to Hall', 'ホールに再公開', '홀에 다시 공개') }}
               </button>
               <button
                 type="button"
@@ -375,7 +374,7 @@ function formatTime(iso: string): string {
                 :disabled="hall.busy"
                 @click="handleDelete(hall.activeDetail.habit)"
               >
-                删除
+                {{ tx('删除', 'Delete', '削除', '삭제') }}
               </button>
             </template>
             <button
@@ -385,7 +384,7 @@ function formatTime(iso: string): string {
               :disabled="hall.busy"
               @click="handleLeave(hall.activeDetail.habit)"
             >
-              退出打卡
+              {{ tx('退出打卡', 'Leave Routine', '退出する', '참여 나가기') }}
             </button>
           </div>
         </div>
@@ -396,38 +395,38 @@ function formatTime(iso: string): string {
           @submit.prevent="saveOwnerEdit(hall.activeDetail.habit)"
         >
           <label class="owner-field">
-            <span>标题</span>
+            <span>{{ tx('标题', 'Title', 'タイトル', '제목') }}</span>
             <input v-model="editTitle" type="text" maxlength="100" required />
           </label>
           <label class="owner-field">
-            <span>初心说明</span>
+            <span>{{ tx('初心说明', 'Intention / Note', 'ひとこと説明', '취지 설명') }}</span>
             <textarea v-model="editNote" rows="2" maxlength="500"></textarea>
           </label>
           <div class="owner-row">
             <label class="owner-field">
-              <span>分类</span>
+              <span>{{ tx('分类', 'Category', 'カテゴリ', '카테고리') }}</span>
               <select v-model="editCategory">
-                <option v-for="cat in HALL_CATEGORIES" :key="cat" :value="cat">{{ HALL_CATEGORY_LABELS[cat] }}</option>
+                <option v-for="cat in HALL_CATEGORIES" :key="cat" :value="cat">{{ hallCategoryLabelsMap[cat] }}</option>
               </select>
             </label>
             <label class="owner-field">
-              <span>色标</span>
+              <span>{{ tx('色标', 'Color', 'カラー', '색상') }}</span>
               <select v-model="editColor">
-                <option v-for="c in COLOR_OPTIONS" :key="c.key" :value="c.key">{{ c.label }}</option>
+                <option v-for="c in colorOptions" :key="c.key" :value="c.key">{{ c.label }}</option>
               </select>
             </label>
             <label class="owner-field">
-              <span>人数上限</span>
+              <span>{{ tx('人数上限', 'Member Limit', '定員', '정원 제한') }}</span>
               <select v-model.number="editMaxMembers">
-                <option :value="50">50 人</option>
-                <option :value="100">100 人</option>
-                <option :value="0">不限人数</option>
+                <option :value="50">{{ tx('50 人', '50 members', '50 人', '50명') }}</option>
+                <option :value="100">{{ tx('100 人', '100 members', '100 人', '100명') }}</option>
+                <option :value="0">{{ tx('不限人数', 'Unlimited', '上限なし', '인원 무제한') }}</option>
               </select>
             </label>
           </div>
           <div class="owner-edit-actions">
-            <button type="submit" class="button" :disabled="hall.busy || !editTitle.trim()">保存修改</button>
-            <button type="button" class="button secondary" @click="editingOwnerHabit = false">取消</button>
+            <button type="submit" class="button" :disabled="hall.busy || !editTitle.trim()">{{ tx('保存修改', 'Save Changes', '変更を保存', '변경사항 저장') }}</button>
+            <button type="button" class="button secondary" @click="editingOwnerHabit = false">{{ tx('取消', 'Cancel', 'キャンセル', '취소') }}</button>
           </div>
         </form>
 
@@ -437,8 +436,8 @@ function formatTime(iso: string): string {
           :style="{ '--habit-accent': HABIT_COLOR_HEX[hall.activeDetail.habit.color] ?? '#285e89' }"
         >
           <div class="hall-recent-head">
-            <h3>我的近 14 天轨迹</h3>
-            <small class="muted">累计点亮 {{ hall.activeDetail.habit.myTotalDays }} 天</small>
+            <h3>{{ tx('我的近 14 天轨迹', 'My Last 14 Days', '直近14日間の足跡', '나의 최근 14일 발자국') }}</h3>
+            <small class="muted">{{ tx(`累计点亮 ${hall.activeDetail.habit.myTotalDays} 天`, `${hall.activeDetail.habit.myTotalDays} total days`, `累計 ${hall.activeDetail.habit.myTotalDays} 日達成`, `누적 ${hall.activeDetail.habit.myTotalDays}일 인증`) }}</small>
           </div>
           <div class="hall-recent-grid">
             <div
@@ -446,7 +445,7 @@ function formatTime(iso: string): string {
               :key="d"
               class="hall-recent-cell"
               :class="{ checked: myCheckinSet.has(d), today: d === day }"
-              :title="`${d}${myCheckinSet.has(d) ? ' · 已打卡' : ''}`"
+              :title="`${d}${myCheckinSet.has(d) ? tx(' · 已打卡', ' · Checked in', ' · 達成済み', ' · 인증됨') : ''}`"
             >
               <span>{{ Number(d.slice(-2)) }}</span>
             </div>
@@ -454,15 +453,15 @@ function formatTime(iso: string): string {
         </section>
 
         <section class="hall-wall">
-          <h3>今日点亮墙（{{ hall.activeDetail.todayParticipants.length }}）</h3>
+          <h3>{{ tx(`今日点亮墙（${hall.activeDetail.todayParticipants.length}）`, `Today’s Check-in Wall (${hall.activeDetail.todayParticipants.length})`, `今日の達成ボード（${hall.activeDetail.todayParticipants.length}）`, `오늘의 인증 보드 (${hall.activeDetail.todayParticipants.length})`) }}</h3>
           <p v-if="!hall.activeDetail.todayParticipants.length" class="muted">
-            今天还没有伙伴点亮，成为第一个发出回响的人吧。
+            {{ tx('今天还没有伙伴点亮，成为第一个发出回响的人吧。', 'No one has checked in today yet — be the first to leave an echo!', '今日はまだ達成者がいません。最初の一歩を灯しましょう。', '아직 오늘 인증한 멤버가 없습니다. 첫 번째 울림을 남겨 보세요.') }}
           </p>
           <ul v-else class="hall-wall-list">
             <li v-for="p in hall.activeDetail.todayParticipants" :key="p.userId" class="hall-wall-row">
               <div>
-                <strong>{{ hallDisplayName(p.nickname, p.username) }}</strong>
-                <small class="muted"> {{ formatTime(p.checkedAt) }} 已打卡</small>
+                <strong>{{ fmtHallDisplayName(p.nickname, p.username) }}</strong>
+                <small class="muted"> {{ formatTime(p.checkedAt) }} {{ tx('已打卡', 'checked in', '達成', '인증') }}</small>
               </div>
               <div class="hall-wall-echo">
                 <span v-if="p.echoCount" class="echo-badge">✨ {{ p.echoCount }}</span>
@@ -473,7 +472,7 @@ function formatTime(iso: string): string {
                   :disabled="hall.busy || p.echoedByMe"
                   @click="hall.echoParticipant(hall.activeDetail.habit.id, p.userId, day)"
                 >
-                  {{ p.echoedByMe ? '已送回响' : '✨ 给个回响' }}
+                  {{ p.echoedByMe ? tx('已送回响', 'Echo Sent', '響き送信済み', '울림 보냄') : tx('✨ 给个回响', '✨ Send Echo', '✨ 響きを送る', '✨ 울림 보내기') }}
                 </button>
               </div>
             </li>

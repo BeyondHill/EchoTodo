@@ -38,8 +38,16 @@ void FlutterWindow::SetupTrayIcon(HWND hwnd) {
   tray_icon_.uCallbackMessage = kTrayCallbackMessage;
   tray_icon_.hIcon = LoadIcon(GetModuleHandle(nullptr),
                               MAKEINTRESOURCE(IDI_APP_ICON));
-  wcscpy_s(tray_icon_.szTip,
-           L"\u56de\u54cd EchoTodo \u00b7 Alt+Shift+E \u5feb\u901f\u8bb0\u5f55");
+  const WORD primary_lang = PRIMARYLANGID(GetUserDefaultUILanguage());
+  const wchar_t* tip = L"EchoTodo \u00b7 Alt+Shift+E Quick Capture";
+  if (primary_lang == LANG_CHINESE) {
+    tip = L"\u56de\u54cd EchoTodo \u00b7 Alt+Shift+E \u5feb\u901f\u8bb0\u5f55";
+  } else if (primary_lang == LANG_JAPANESE) {
+    tip = L"EchoTodo \u00b7 Alt+Shift+E \u30af\u30a4\u30c3\u30af\u30e1\u30e2";
+  } else if (primary_lang == LANG_KOREAN) {
+    tip = L"EchoTodo \u00b7 Alt+Shift+E \uac04\ud3b8 \uae30\ub85d";
+  }
+  wcscpy_s(tray_icon_.szTip, tip);
   tray_added_ = Shell_NotifyIconW(NIM_ADD, &tray_icon_) != FALSE;
 }
 
@@ -291,14 +299,37 @@ void FlutterWindow::SetMiniMode(HWND hwnd, bool enabled) {
 void FlutterWindow::ShowTrayMenu(HWND hwnd) {
   HMENU menu = CreatePopupMenu();
   if (!menu) return;
-  AppendMenuW(menu, MF_STRING, kMenuOpenId, L"\u6253\u5f00\u56de\u54cd");
+  const WORD primary_lang = PRIMARYLANGID(GetUserDefaultUILanguage());
+  const wchar_t* label_open = L"Open EchoTodo";
+  const wchar_t* label_restore = L"Restore Full Window";
+  const wchar_t* label_mini = L"Top-Right Sticky Note";
+  const wchar_t* label_capture = L"Quick Capture (Alt+Shift+E)";
+  const wchar_t* label_exit = L"Quit EchoTodo";
+  if (primary_lang == LANG_CHINESE) {
+    label_open = L"\u6253\u5f00\u56de\u54cd";
+    label_restore = L"\u6062\u590d\u5b8c\u6574\u7a97\u53e3";
+    label_mini = L"\u53f3\u4e0a\u89d2\u60ac\u6d6e\u4fbf\u7b7e";
+    label_capture = L"\u5feb\u901f\u8bb0\u5f55 (Alt+Shift+E)";
+    label_exit = L"\u9000\u51fa\u56de\u54cd";
+  } else if (primary_lang == LANG_JAPANESE) {
+    label_open = L"EchoTodo \u3092\u958b\u304f";
+    label_restore = L"\u901a\u5e38\u30a6\u30a3\u30f3\u30c9\u30a6\u306b\u623b\u3059";
+    label_mini = L"\u53f3\u4e0a\u4ed8\u7b8b\u30e2\u30fc\u30c9";
+    label_capture = L"\u30af\u30a4\u30c3\u30af\u30e1\u30e2 (Alt+Shift+E)";
+    label_exit = L"EchoTodo \u3092\u7d42\u4e86";
+  } else if (primary_lang == LANG_KOREAN) {
+    label_open = L"EchoTodo \uc5f4\uae30";
+    label_restore = L"\uc804\uccb4 \ucc3d\uc73c\ub85c \ubcf5\uc6d0";
+    label_mini = L"\uc6b0\uce21 \uc0c1\ub2e8 \uc2a4\ud2f0\ucee4 \uba54\ubbaa";
+    label_capture = L"\uac04\ud3b8 \uae30\ub85d (Alt+Shift+E)";
+    label_exit = L"EchoTodo \uc885\ub8cc";
+  }
+  AppendMenuW(menu, MF_STRING, kMenuOpenId, label_open);
   AppendMenuW(menu, MF_STRING, kMenuMiniModeId,
-              mini_mode_ ? L"\u6062\u590d\u5b8c\u6574\u7a97\u53e3"
-                         : L"\u53f3\u4e0a\u89d2\u60ac\u6d6e\u4fbf\u7b7e");
-  AppendMenuW(menu, MF_STRING, kMenuQuickCaptureId,
-              L"\u5feb\u901f\u8bb0\u5f55 (Alt+Shift+E)");
+              mini_mode_ ? label_restore : label_mini);
+  AppendMenuW(menu, MF_STRING, kMenuQuickCaptureId, label_capture);
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-  AppendMenuW(menu, MF_STRING, kMenuExitId, L"\u9000\u51fa\u56de\u54cd");
+  AppendMenuW(menu, MF_STRING, kMenuExitId, label_exit);
 
   POINT cursor{};
   GetCursorPos(&cursor);

@@ -5,7 +5,6 @@ import { publicLocaleFromPath, publicPathFor, stripPublicLocalePrefix } from '..
 import type { AppLocale } from '../i18n/core.ts';
 import { useLocaleState } from '../i18n/useI18n.ts';
 import { pickLocaleText } from '../i18n/workspace.ts';
-import { hasArticleInLocale } from '../content/articles-i18n.ts';
 
 withDefaults(
   defineProps<{
@@ -74,6 +73,7 @@ async function navigatePublicForLocale(next: AppLocale) {
   let targetSubpath = base;
   if (base.startsWith('/articles/')) {
     const slug = base.slice('/articles/'.length);
+    const { hasArticleInLocale } = await import('../content/articles-i18n.ts');
     targetSubpath = hasArticleInLocale(next, slug) ? `/articles/${slug}` : '/articles';
   }
   const targetPath = publicPathFor(next, targetSubpath);

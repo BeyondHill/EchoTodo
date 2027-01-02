@@ -159,7 +159,7 @@ const todaySuggestions = computed(()=>{
 async function scheduleToSelectedDay(task:Task) {
   try {
     await store.mutate(s => scheduleTask(s, task.id, selectedOn.value));
-    store.notice = isToday.value ? '已安排到今天' : `已安排到 ${selectedOn.value}`;
+    store.notice = isToday.value ? tx('已安排到今天', 'Scheduled for Today', '今日に予定しました', '오늘로 배정됨') : tx(`已安排到 ${selectedOn.value}`, `Scheduled for ${selectedOn.value}`, `${selectedOn.value} に予定しました`, `${selectedOn.value}로 배정됨`);
   } catch { /* store keeps visible error */ }
 }
 function selectDay(date:string) {void router.replace({path:'/today',query:{...(date===today.value?{}:{date}),...(isQuadrants.value?{layout:'quadrants'}:{})}});}
@@ -222,7 +222,7 @@ async function markProjectCompleted() {
   const current=project.value;
   try {
     await store.mutate(s=>updateProject(s,{...current,status:'completed'}));
-    store.notice='项目已标记结项';
+    store.notice=tx('项目已标记结项', 'Project marked completed', 'プロジェクトを完了にしました', '프로젝트 완료로 표시됨');
   } catch { /* store retains visible error */ }
 }
 const projectHealth=computed(()=>{
@@ -238,7 +238,7 @@ async function saveProjectNotes() {
   const current=project.value;
   try {
     await store.mutate(s=>updateProject(s,{...current,notes:projectNotesDraft.value}));
-    store.notice='项目备忘已保存';
+    store.notice=tx('项目备忘已保存', 'Project notes saved', 'プロジェクトメモを保存しました', '프로젝트 메모 저장됨');
   } catch { /* store retains visible error */ }
 }
 async function moveProjectTaskStatus(task:Task,status:TaskStatus) {
@@ -275,19 +275,26 @@ function exportProjectEchoCard() {
   if(!project.value || !projectHealth.value)return;
   const p=project.value;
   const h=projectHealth.value;
-  const statusMap={active:'进行中',paused:'暂歇',completed:'已圆满结项',archived:'已归档'};
+  const statusMap={
+    active:tx('进行中', 'Active', '進行中', '진행 중'),
+    paused:tx('暂歇', 'Paused', '休止中', '잠시 멈춤'),
+    completed:tx('已圆满结项', 'Completed', '完了', '완료됨'),
+    archived:tx('已归档', 'Archived', 'アーカイブ', '보관됨'),
+  };
   exportEchoCardPng({
-    badge:`项目回响 · ${statusMap[p.status]}`,
+    badge:tx(`项目回响 · ${statusMap[p.status]}`, `Project Echo · ${statusMap[p.status]}`, `プロジェクト · ${statusMap[p.status]}`, `프로젝트 울림 · ${statusMap[p.status]}`),
     title:p.title,
-    subtitle:p.notes?.trim() || p.description?.trim() || '把大目标拆成小步骤，一步一步听见回响。',
+    subtitle:p.notes?.trim() || p.description?.trim() || tx('把大目标拆成小步骤，一步一步听见回响。', 'Break big goals into calm steps, and hear every echo along the way.', '大きな目標を小さな一歩に分けて、着実に響きを重ねる。', '큰 목표를 작은 걸음으로 나누어 차근차근 울림을 만들어 갑니다.'),
     metrics:[
-      {label:'任务完成',value:`${h.done} / ${h.total}`},
-      {label:'完成阶段',value:`${h.stagesDone} / ${h.stagesTotal}`},
-      {label:'累计专注',value:`${h.focusMinutes} 分钟`},
+      {label:tx('任务完成', 'Tasks Done', '完了タスク', '완료 할 일'),value:`${h.done} / ${h.total}`},
+      {label:tx('完成阶段', 'Stages Done', '完了フェーズ', '완료 단계'),value:`${h.stagesDone} / ${h.stagesTotal}`},
+      {label:tx('累计专注', 'Focus Time', '累計集中', '누적 집중'),value:tx(`${h.focusMinutes} 分钟`, `${h.focusMinutes} min`, `${h.focusMinutes} 分`, `${h.focusMinutes}분`)},
     ],
-    footerDate:p.dueOn ? `目标截止 ${p.dueOn} · 记录于 ${today.value}` : today.value,
+    footerDate:p.dueOn ? tx(`目标截止 ${p.dueOn} · 记录于 ${today.value}`, `Target ${p.dueOn} · Logged ${today.value}`, `目標期限 ${p.dueOn} · 記録 ${today.value}`, `목표 마감 ${p.dueOn} · 기록일 ${today.value}`) : today.value,
     fileName:`echotodo-project-${today.value}.png`,
     dark:resolvedTheme.value==='dark',
+    stamp:tx('回响', 'ECHO', '回響', '울림'),
+    signature:tx('念念不忘，必有回响 · EchoTodo 回响', 'Every action leaves an echo · EchoTodo', '日々の歩みに、やさしい響きを · EchoTodo', '작은 실천마다 따뜻한 울림이 · EchoTodo'),
   });
 }
 const weekdays = computed(()=>calendarWeek(dayDate.value).map((item, idx) => ({
@@ -345,7 +352,7 @@ const entertainmentBudget = ref(90);
 const entertainmentInput=ref<HTMLElement>();
 watch(entertainmentInput,host=>{
   const input=host?.querySelector('input');
-  if(input){input.id='entertainment-minutes';input.setAttribute('aria-label','每日娱乐预算（分钟）');}
+  if(input){input.id='entertainment-minutes';input.setAttribute('aria-label',tx('每日娱乐预算（分钟）','Daily leisure budget (minutes)','娯楽時間目安（分）','일일 여가 예산(분)'));}
 },{flush:'post'});
 watch(()=>store.state.settings.dailyEntertainmentMinutes,value=>{entertainmentBudget.value=value;},{immediate:true});
 const quickEnter:InputProps['onEnter']=(_, {e})=>{
@@ -382,7 +389,7 @@ async function quickAdd() {
     quickIgnoreDateShorthand.value = false;
     quickIgnoreImportantShorthand.value = false;
   }
-  catch(e) {quickError.value=e instanceof Error ? e.message : '未能保存';}
+  catch(e) {quickError.value=e instanceof Error ? e.message : tx('未能保存', 'Could not save', '保存できませんでした', '저장하지 못했습니다');}
 }
 async function rescheduleAllOverdue(items:Task[], toInbox=false) {
   if (store.saving || !items.length) return;
@@ -399,7 +406,11 @@ async function rescheduleAllOverdue(items:Task[], toInbox=false) {
       }
       return next;
     });
-    store.notice = toInbox ? '已将此前未完成事项放回待安排' : `已将 ${items.length} 件未完成事项顺延到${isToday.value ? '今天' : '当天'}`;
+    store.notice = toInbox
+      ? tx('已将此前未完成事项放回待安排', 'Returned earlier unfinished tasks to Inbox', '未完了タスクを未定ボックスに戻しました', '이전 미완료 항목을 대기함으로 되돌렸습니다')
+      : isToday.value
+        ? tx(`已将 ${items.length} 件未完成事项顺延到今天`, `Moved ${items.length} unfinished tasks to Today`, `未完了 ${items.length} 件を今日へ順延しました`, `미완료 ${items.length}개를 오늘로 순연했습니다`)
+        : tx(`已将 ${items.length} 件未完成事项顺延到当天`, `Moved ${items.length} unfinished tasks to selected day`, `未完了 ${items.length} 件をこの日へ移動しました`, `미완료 ${items.length}개를 선택한 날짜로 이동했습니다`);
   } catch { /* store retains visible error */ }
 }
 async function toggle(task:Task) {
@@ -417,7 +428,7 @@ async function toggleMyTeamTask(item:MyTeamTaskItem) {
 async function schedule(task:Task,offset:0|1) {
   try {
     await store.mutate(s=>scheduleTask(s,task.id,quickDate(offset)!));
-    store.notice=offset===0?'已安排到今天':'已安排到明天';
+    store.notice=offset===0?tx('已安排到今天', 'Scheduled for Today', '今日に予定しました', '오늘로 배정됨'):tx('已安排到明天', 'Scheduled for Tomorrow', '明日に予定しました', '내일로 배정됨');
   } catch { /* Failed persistence leaves the original task in place and shows store.error. */ }
 }
 async function togglePriority(task:Task) {
@@ -425,7 +436,7 @@ async function togglePriority(task:Task) {
   try {
     await store.mutate(state=>{
       const current=state.tasks.find(t=>t.id===task.id);
-      if(!current || current.status==='done')throw new Error('任务已更新，请重新查看清单');
+      if(!current || current.status==='done')throw new Error(tx('任务已更新，请重新查看清单', 'Task was updated — please refresh your list', 'タスクが更新されました。リストを確認してください', '할 일이 업데이트되었습니다. 목록을 다시 확인해 주세요'));
       return upsertTask(state,{...current,important:!task.important});
     });
   } catch { /* The workspace shows save errors and keeps the last saved order. */ }
@@ -438,7 +449,7 @@ async function moveToQuadrant(task:Task,quadrant:TaskQuadrant) {
   if(store.saving)return;
   try {
     await store.mutate(state=>moveTaskToQuadrant(state,task.id,quadrant));
-    store.notice=store.mode==='cloud'?'已移动并保存到云端':'已移动并保存在此浏览器';
+    store.notice=store.mode==='cloud'?tx('已移动并保存到云端', 'Moved & saved to cloud', '移動してクラウドに保存しました', '이동 후 클라우드에 저장됨'):tx('已移动并保存在此浏览器', 'Moved & saved locally', '移動してこの端末に保存しました', '이동 후 이 브라우저에 저장됨');
   } catch { /* Failed persistence leaves the task in its original quadrant and shows store.error. */ }
 }
 async function toggleMotion(event:Event) {
@@ -542,21 +553,21 @@ const viewScenePosition = computed(() => {
     <section class="surface settings-panel"><h2>{{tx('项目与归档','Projects & Archive','プロジェクト管理','프로젝트 및 보관함')}}</h2><div class="mt-4 space-y-2"><div v-for="p in store.state.projects" :key="p.id" class="flex justify-between gap-4 items-center"><RouterLink :to="`/projects/${p.id}`" class="text-button">{{p.title}}</RouterLink><button class="button secondary" @click="openProject(p)">{{projectStatusMap[p.status]}} · {{tx('管理','Manage','管理','관리')}}</button></div><p v-if="!store.state.projects.length" class="muted">{{tx('还没有项目。不需要建项目，也能直接记录任务。','No projects yet. You can jot down tasks directly without creating a project.','プロジェクトはまだありません。プロジェクトなしでもタスクを記録できます。','아직 프로젝트가 없습니다. 프로젝트 없이도 바로 할 일을 기록할 수 있습니다.')}}</p></div><button class="button mt-5" @click="openProject()">＋ {{tx('新建项目','New Project','新規プロジェクト','새 프로젝트')}}</button></section>
   </template>
   <template v-else>
-    <section v-if="view==='project' && project && projectHealth" class="project-journal project-overview-strip" :style="{'--proj-accent':projectAccent}" aria-label="项目概况">
+    <section v-if="view==='project' && project && projectHealth" class="project-journal project-overview-strip" :style="{'--proj-accent':projectAccent}" :aria-label="tx('项目概况', 'Project overview', 'プロジェクト概要', '프로젝트 요약')">
       <div class="proj-ov-top">
-        <span class="project-status-mark">{{{active:'进行中',paused:'暂歇',completed:'已完成',archived:'已归档'}[project.status]}}</span>
-        <span>{{projectHealth.done}} / {{projectHealth.total}} 件完成</span>
-        <span v-if="projectHealth.stagesTotal" class="muted">{{projectHealth.stagesDone}}/{{projectHealth.stagesTotal}} 阶段</span>
-        <span v-if="projectHealth.focusMinutes" class="muted">专注 {{projectHealth.focusMinutes}} 分钟</span>
-        <span v-if="projectHealth.overdue" class="proj-ov-warn">{{projectHealth.overdue}} 逾期</span>
-        <span v-else-if="projectHealth.dueThisWeek" class="muted">本周到期 {{projectHealth.dueThisWeek}}</span>
-        <span v-if="project.startOn || project.dueOn" class="muted">{{project.startOn ?? '未定'}} → {{project.dueOn ?? '未定'}}</span>
+        <span class="project-status-mark">{{projectStatusMap[project.status]}}</span>
+        <span>{{tx(`${projectHealth.done} / ${projectHealth.total} 件完成`, `${projectHealth.done} / ${projectHealth.total} done`, `${projectHealth.done} / ${projectHealth.total} 完了`, `${projectHealth.done} / ${projectHealth.total} 완료`)}}</span>
+        <span v-if="projectHealth.stagesTotal" class="muted">{{tx(`${projectHealth.stagesDone}/${projectHealth.stagesTotal} 阶段`, `${projectHealth.stagesDone}/${projectHealth.stagesTotal} stages`, `${projectHealth.stagesDone}/${projectHealth.stagesTotal} 段階`, `${projectHealth.stagesDone}/${projectHealth.stagesTotal} 단계`)}}</span>
+        <span v-if="projectHealth.focusMinutes" class="muted">{{tx(`专注 ${projectHealth.focusMinutes} 分钟`, `${projectHealth.focusMinutes}m focus`, `集中 ${projectHealth.focusMinutes}分`, `집중 ${projectHealth.focusMinutes}분`)}}</span>
+        <span v-if="projectHealth.overdue" class="proj-ov-warn">{{tx(`${projectHealth.overdue} 逾期`, `${projectHealth.overdue} overdue`, `${projectHealth.overdue} 超過`, `${projectHealth.overdue} 지연`)}}</span>
+        <span v-else-if="projectHealth.dueThisWeek" class="muted">{{tx(`本周到期 ${projectHealth.dueThisWeek}`, `${projectHealth.dueThisWeek} due this week`, `今週期限 ${projectHealth.dueThisWeek}`, `이번 주 마감 ${projectHealth.dueThisWeek}`)}}</span>
+        <span v-if="project.startOn || project.dueOn" class="muted">{{project.startOn ?? tx('未定', 'TBD', '未定', '미정')}} → {{project.dueOn ?? tx('未定', 'TBD', '未定', '미정')}}</span>
         <span v-if="projectHealth.daysRemaining!==null && project.status!=='completed' && project.status!=='archived'" :class="projectHealth.daysRemaining<0?'proj-ov-warn':'muted'">
-          {{projectHealth.daysRemaining<0?`已逾期 ${Math.abs(projectHealth.daysRemaining)} 天`:projectHealth.daysRemaining===0?'今天截止':`剩 ${projectHealth.daysRemaining} 天`}}
+          {{projectHealth.daysRemaining<0?tx(`已逾期 ${Math.abs(projectHealth.daysRemaining)} 天`, `${Math.abs(projectHealth.daysRemaining)}d overdue`, `${Math.abs(projectHealth.daysRemaining)}日超過`, `${Math.abs(projectHealth.daysRemaining)}일 지남`):projectHealth.daysRemaining===0?tx('今天截止', 'Due today', '今日期限', '오늘 마감'):tx(`剩 ${projectHealth.daysRemaining} 天`, `${projectHealth.daysRemaining}d left`, `残り${projectHealth.daysRemaining}日`, `${projectHealth.daysRemaining}일 남음`)}}
         </span>
-        <button type="button" class="text-button proj-card-export" @click="exportProjectEchoCard">生成纪念卡 PNG</button>
+        <button type="button" class="text-button proj-card-export" @click="exportProjectEchoCard">{{tx('生成纪念卡 PNG', 'Export Echo Card PNG', '記念カードPNGを保存', '기념 카드 PNG 저장')}}</button>
       </div>
-      <progress :max="projectHealth.total || 1" :value="projectHealth.done" aria-label="项目任务完成进度"></progress>
+      <progress :max="projectHealth.total || 1" :value="projectHealth.done" :aria-label="tx('项目任务完成进度', 'Project completion progress', 'プロジェクト進捗', '프로젝트 완료 진행률')"></progress>
     </section>
     <div v-if="view==='project' && project && projectReward" class="mb-4">
       <RewardBanner
@@ -568,19 +579,19 @@ const viewScenePosition = computed(() => {
         @edit="openProjectReward($event)"
       />
     </div>
-    <section v-if="view==='today'" class="day-week" aria-label="本周日期"
+    <section v-if="view==='today'" class="day-week" :aria-label="tx('本周日期', 'This week', '今週の日付', '이번 주 날짜')"
       @touchstart.passive="weekTouch=$event.touches.length===1?$event.touches[0]:undefined" @touchcancel="weekTouch=undefined" @touchend.passive="finishWeek">
-      <button class="plain-icon week-step" aria-label="上一周" @click="shiftWeek(-1)"><UiIcon name="left"/></button>
+      <button class="plain-icon week-step" :aria-label="tx('上一周', 'Previous week', '前の週', '이전 주')" @click="shiftWeek(-1)"><UiIcon name="left"/></button>
       <button v-for="day in weekdays" :key="day.date" type="button" class="date-button"
-        :aria-label="day.date+(day.date===today?'，今天':'')" :title="weekCounts[day.date] ? weekCounts[day.date].pending+' 件待完成，'+weekCounts[day.date].done+' 件已完成' : undefined"
+        :aria-label="day.date+(day.date===today?tx('，今天', ', Today', '（今日）', ', 오늘'):'')" :title="weekCounts[day.date] ? tx(`${weekCounts[day.date].pending} 件待完成，${weekCounts[day.date].done} 件已完成`, `${weekCounts[day.date].pending} pending, ${weekCounts[day.date].done} done`, `未完了 ${weekCounts[day.date].pending} 件・完了 ${weekCounts[day.date].done} 件`, `미완료 ${weekCounts[day.date].pending}개 · 완료 ${weekCounts[day.date].done}개`) : undefined"
         :aria-pressed="day.date===selectedOn" :aria-current="day.date===today?'date':undefined" :disabled="store.saving" @click="selectDay(day.date)">
         <span>{{day.label}}</span><strong>{{day.day}}</strong><i v-if="weekCounts[day.date]" :class="{'all-done':!weekCounts[day.date].pending}" aria-hidden="true"></i>
       </button>
-      <button class="plain-icon week-step" aria-label="下一周" @click="shiftWeek(1)"><UiIcon name="right"/></button>
+      <button class="plain-icon week-step" :aria-label="tx('下一周', 'Next week', '次の週', '다음 주')" @click="shiftWeek(1)"><UiIcon name="right"/></button>
     </section>
     <div v-if="view==='today'" class="mobile-progress">
-      <progress :max="tasks.length || 1" :value="complete" aria-label="任务完成进度"></progress>
-      <span>{{complete}} / {{tasks.length}} 已完成</span>
+      <progress :max="tasks.length || 1" :value="complete" :aria-label="tx('任务完成进度', 'Task completion progress', 'タスク達成率', '할 일 완료 진행률')"></progress>
+      <span>{{tx(`${complete} / ${tasks.length} 已完成`, `${complete} / ${tasks.length} done`, `${complete} / ${tasks.length} 完了`, `${complete} / ${tasks.length} 완료`)}}</span>
     </div>
     <TodayHabitsStrip
       v-if="view==='today' && isToday"

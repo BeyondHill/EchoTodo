@@ -6,6 +6,8 @@ export interface EchoCardOptions {
   footerDate: string;
   fileName: string;
   dark?: boolean;
+  stamp?: string;
+  signature?: string;
 }
 
 function drawRoundedRect(
@@ -124,7 +126,7 @@ export function exportEchoCardPng(options: EchoCardOptions): boolean {
   ctx.font = '600 22px "PingFang SC", "Microsoft YaHei", serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('回响', width - 140, 136);
+  ctx.fillText(options.stamp || '回响', width - 140, 136);
   ctx.restore();
 
   // Badge pill
@@ -188,7 +190,7 @@ export function exportEchoCardPng(options: EchoCardOptions): boolean {
   ctx.fillStyle = accent;
   ctx.font = '600 21px "Songti SC", "Microsoft YaHei", serif';
   ctx.textAlign = 'left';
-  ctx.fillText('念念不忘，必有回响 · EchoTodo 回响', 108, 606);
+  ctx.fillText(options.signature || '念念不忘，必有回响 · EchoTodo 回响', 108, 606);
 
   ctx.fillStyle = muted;
   ctx.font = '400 19px "PingFang SC", "Microsoft YaHei", sans-serif';

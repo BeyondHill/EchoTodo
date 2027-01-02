@@ -2,9 +2,11 @@
 import { computed, onMounted, ref, useId } from 'vue';
 import { Select } from 'tdesign-vue-next';
 import type { SelectProps } from 'tdesign-vue-next';
+import { useWorkspaceI18n } from '../i18n/workspace.ts';
 
 const props=defineProps<{modelValue:T;label:string;options:{value:T;label:string;disabled?:boolean}[];disabled?:boolean;filterable?:boolean}>();
 const emit=defineEmits<{'update:modelValue':[value:T]}>();
+const { tx } = useWorkspaceI18n();
 const id=useId();
 const host=ref<HTMLElement>();
 const visible=ref(false);
@@ -29,6 +31,6 @@ function enter(event:KeyboardEvent) {
 <template>
   <div ref="host" class="field select-field" @keydown.esc="escape" @keydown.enter="enter">
     <label :for="id">{{label}}</label>
-    <Select :value="modelValue" :options="options" :disabled="disabled" :filterable="filterable" :clearable="false" :popup-props="popup" :popup-visible="visible" placeholder="请选择" :input-props="{autocomplete:'off'}" @popup-visible-change="visible=$event" @change="change"/>
+    <Select :value="modelValue" :options="options" :disabled="disabled" :filterable="filterable" :clearable="false" :popup-props="popup" :popup-visible="visible" :placeholder="tx('请选择', 'Select…', '選択してください', '선택하세요')" :input-props="{autocomplete:'off'}" @popup-visible-change="visible=$event" @change="change"/>
   </div>
 </template>

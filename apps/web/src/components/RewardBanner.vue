@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { Reward, Workspace } from '../domain/model.ts';
-import { rewardProgress } from '../domain/rewards.ts';
+import { useWorkspaceI18n } from '../i18n/workspace.ts';
 
 const props = withDefaults(
   defineProps<{
@@ -23,7 +23,8 @@ const emit = defineEmits<{
   edit: [reward: Reward];
 }>();
 
-const progress = computed(() => rewardProgress(props.state, props.reward));
+const { tx, fmtRewardProgress } = useWorkspaceI18n();
+const progress = computed(() => fmtRewardProgress(props.state, props.reward));
 const percent = computed(() => Math.round(progress.value.ratio * 100));
 </script>
 
@@ -35,7 +36,7 @@ const percent = computed(() => Math.round(progress.value.ratio * 100));
     <div class="reward-banner-main">
       <div class="reward-banner-head">
         <span class="reward-banner-badge">
-          {{ progress.unlocked ? '✨ 已达成可兑现' : '🎁 阶段奖励' }}
+          {{ progress.unlocked ? tx('✨ 已达成可兑现', '✨ Ready to Redeem', '✨ 達成・交換可能', '✨ 달성 · 교환 가능') : tx('🎁 阶段奖励', '🎁 Milestone Reward', '🎁 ご褒美目標', '🎁 단계 보상') }}
         </span>
         <strong class="reward-banner-title">{{ reward.title }}</strong>
       </div>
@@ -54,7 +55,7 @@ const percent = computed(() => Math.round(progress.value.ratio * 100));
         :disabled="saving"
         @click.stop.prevent="emit('redeem', reward)"
       >
-        ✨ 兑现奖励
+        {{ tx('✨ 兑现奖励', '✨ Redeem', '✨ ご褒美を交換', '✨ 보상 교환') }}
       </button>
       <button
         v-else-if="editable && reward.status === 'active'"
@@ -63,7 +64,7 @@ const percent = computed(() => Math.round(progress.value.ratio * 100));
         :disabled="saving"
         @click.stop.prevent="emit('edit', reward)"
       >
-        调整
+        {{ tx('调整', 'Edit', '調整', '조정') }}
       </button>
     </div>
   </div>

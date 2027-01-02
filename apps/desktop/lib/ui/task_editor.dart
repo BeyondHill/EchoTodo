@@ -2,10 +2,66 @@ import 'package:flutter/material.dart';
 import '../domain/models.dart';
 import '../domain/planner.dart';
 import '../domain/workspace_rules.dart';
+import '../i18n/app_locale.dart';
 import '../state/workspace_controller.dart';
 import 'note_dialog.dart';
 import 'journal_theme.dart';
 import 'journal_widgets.dart';
+
+String _repeatOptionLabel(String key, String fallback) => switch (key) {
+  'none' => dtr('不重复', 'Does not repeat', '繰り返さない', '반복 안 함'),
+  'daily' => dtr('每天', 'Daily', '毎日', '매일'),
+  'weekday' => dtr(
+    '工作日（周一至周五）',
+    'Weekdays (Mon–Fri)',
+    '平日（月〜金）',
+    '평일 (월~금)',
+  ),
+  'weekly' => dtr('每周', 'Weekly', '毎週', '매주'),
+  'custom' => dtr('每隔几天', 'Every few days', '数日ごと', '며칠마다'),
+  _ => fallback,
+};
+
+String _localizeRepeatIssue(String message) => switch (message) {
+  '日期超出范围' => dtr('日期超出范围', 'Date out of range', '日付が範囲外です', '날짜 범위를 벗어났습니다'),
+  '请先选择安排日期' => dtr(
+    '请先选择安排日期',
+    'Please pick a scheduled date first',
+    '先に予定日を選択してください',
+    '먼저 예정일을 선택해 주세요',
+  ),
+  '总次数应为 2 到 52 次' => dtr(
+    '总次数应为 2 到 52 次',
+    'Total occurrences must be between 2 and 52',
+    '回数は2〜52回の間で指定してください',
+    '총 횟수는 2~52회 사이여야 합니다',
+  ),
+  '间隔应为 1 到 365 天' => dtr(
+    '间隔应为 1 到 365 天',
+    'Interval must be between 1 and 365 days',
+    '間隔は1〜365日の間で指定してください',
+    '간격은 1~365일 사이여야 합니다',
+  ),
+  '首次安排请选择周一至周五' => dtr(
+    '首次安排请选择周一至周五',
+    'First date must be Monday through Friday',
+    '初回は月曜〜金曜を選択してください',
+    '첫 일정은 월요일~금요일로 선택해 주세요',
+  ),
+  '请为新建的普通任务选择安排日期' => dtr(
+    '请为新建的普通任务选择安排日期',
+    'Please pick a scheduled date for the new task',
+    '新しい通常タスクに予定日を選択してください',
+    '새 일반 할 일에 예정일을 선택해 주세요',
+  ),
+  '超出 5000 件任务上限，请减少次数' => dtr(
+    '超出 5000 件任务上限，请减少次数',
+    'Exceeds the 5,000-task limit; please reduce occurrences',
+    '上限の5,000件を超えています。回数を減らしてください',
+    '할 일 상한(5,000개)을 초과합니다. 횟수를 줄여 주세요',
+  ),
+  _ => message,
+};
 
 class TaskEditor extends StatefulWidget {
   final WorkspaceController controller;
@@ -135,13 +191,13 @@ class _TaskEditorState extends State<TaskEditor> {
       initialDate: initial,
       firstDate: DateTime(1),
       lastDate: DateTime(9999, 12, 31),
-      helpText: '提醒日期',
+      helpText: dtr('提醒日期', 'Reminder Date', 'リマインダーの日付', '알림 날짜'),
     );
     if (date == null || !mounted) return;
     final time = await showJournalTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(initial),
-      helpText: '提醒时间',
+      helpText: dtr('提醒时间', 'Reminder Time', 'リマインダーの時刻', '알림 시간'),
     );
     if (!mounted || time == null) return;
     final reminder = DateTime(
@@ -164,9 +220,14 @@ class _TaskEditorState extends State<TaskEditor> {
           _count,
           _interval,
         ).last;
-        preview = '至 $last，共创建 $_count 件独立任务。提醒和截止日期随每次安排顺延。';
+        preview = dtr(
+          '至 $last，共创建 $_count 件独立任务。提醒和截止日期随每次安排顺延。',
+          'Through $last — creates $_count independent tasks. Reminders and due dates shift accordingly.',
+          '$last まで合計 $_count 件の独立したタスクを作成します。リマインダーと期限も順延されます。',
+          '$last까지 총 $_count개의 개별 할 일을 생성합니다. 알림과 마감일도 함께 순연됩니다.',
+        );
       } on FormatException catch (e) {
-        issue = e.message;
+        issue = _localizeRepeatIssue(e.message);
       }
     }
     Widget number(String label, int value, ValueChanged<int> change) =>
@@ -186,11 +247,14 @@ class _TaskEditorState extends State<TaskEditor> {
         const SizedBox(height: 16),
         JournalSelect<String>(
           key: const Key('repeat-frequency'),
-          label: '重复安排',
+          label: dtr('重复安排', 'Repeat', '繰り返し', '반복 설정'),
           value: _frequency,
           options: [
             for (final entry in repeats.entries)
-              JournalOption(entry.key, entry.value),
+              JournalOption(
+                entry.key,
+                _repeatOptionLabel(entry.key, entry.value),
+              ),
           ],
           onChanged: busy ? null : (v) => setState(() => _frequency = v),
         ),
@@ -199,10 +263,23 @@ class _TaskEditorState extends State<TaskEditor> {
           Row(
             children: [
               if (_frequency == 'custom') ...[
-                number('间隔天数', _interval, (n) => _interval = n),
+                number(
+                  dtr('间隔天数', 'Interval (days)', '間隔（日数）', '간격(일)'),
+                  _interval,
+                  (n) => _interval = n,
+                ),
                 const SizedBox(width: 12),
               ],
-              number('总次数（含首次）', _count, (n) => _count = n),
+              number(
+                dtr(
+                  '总次数（含首次）',
+                  'Occurrences (incl. first)',
+                  '合計回数（初回含む）',
+                  '총 횟수(첫 일정 포함)',
+                ),
+                _count,
+                (n) => _count = n,
+              ),
             ],
           ),
           const SizedBox(height: 8),
@@ -225,12 +302,12 @@ class _TaskEditorState extends State<TaskEditor> {
     children: [
       const SizedBox(height: 16),
       _PickerField(
-        label: '应用内提醒',
+        label: dtr('应用内提醒', 'In-app Reminder', 'アプリ内リマインダー', '앱 내 알림'),
         icon: Icons.notifications_none_rounded,
         valueText: _reminderAt == null ? null : reminderLabel(_reminderAt!),
-        placeholder: '未设置',
+        placeholder: dtr('未设置', 'Not set', '未設定', '설정 안 함'),
         enabled: !busy,
-        clearTooltip: '清除提醒',
+        clearTooltip: dtr('清除提醒', 'Clear reminder', 'リマインダーを消去', '알림 지우기'),
         onTap: _chooseReminder,
         onClear: _reminderAt == null
             ? null
@@ -244,12 +321,21 @@ class _TaskEditorState extends State<TaskEditor> {
             children: [
               TextButton(
                 onPressed: busy ? null : () => _preset(0),
-                child: const Text('当天 09:00'),
+                child: Text(
+                  dtr('当天 09:00', 'Same day 09:00', '当日 09:00', '당일 09:00'),
+                ),
               ),
               if (_anchor != '0001-01-01')
                 TextButton(
                   onPressed: busy ? null : () => _preset(-1),
-                  child: const Text('前一天 20:00'),
+                  child: Text(
+                    dtr(
+                      '前一天 20:00',
+                      'Day before 20:00',
+                      '前日 20:00',
+                      '전날 20:00',
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -258,7 +344,12 @@ class _TaskEditorState extends State<TaskEditor> {
         Padding(
           padding: const EdgeInsets.only(top: 2),
           child: Text(
-            '仅在打开回响时提示，错过的提醒会在下次打开时显示。',
+            dtr(
+              '仅在打开回响时提示，错过的提醒会在下次打开时显示。',
+              'Shown only while EchoTodo is open; missed reminders appear next time you open the app.',
+              'EchoTodoを開いている間のみ通知され、見逃した通知は次回起動時に表示されます。',
+              'EchoTodo가 열려 있을 때만 알려주며, 놓친 알림은 다음에 열 때 표시됩니다.',
+            ),
             style: TextStyle(color: context.muted, fontSize: 12),
           ),
         ),
@@ -271,7 +362,7 @@ class _TaskEditorState extends State<TaskEditor> {
       try {
         repeatDates(_scheduledOn ?? '', _frequency, _count, _interval);
       } on FormatException catch (e) {
-        setState(() => _error = e.message);
+        setState(() => _error = _localizeRepeatIssue(e.message));
         return;
       }
     }
@@ -312,7 +403,7 @@ class _TaskEditorState extends State<TaskEditor> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.controller,
+    listenable: Listenable.merge([widget.controller, appLangNotifier]),
     builder: (context, _) {
       final busy = widget.controller.saving || widget.controller.closing;
       final hasChanges = _hasChanges;
@@ -344,22 +435,27 @@ class _TaskEditorState extends State<TaskEditor> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '事情便签',
+                              dtr('事情便签', 'Task Note', 'タスクメモ', '할 일 메모'),
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                             Text(
                               widget.task != null
-                                  ? '编辑任务'
+                                  ? dtr('编辑任务', 'Edit Task', 'タスクを編集', '할 일 편집')
                                   : _isChild
-                                  ? '添加子任务'
-                                  : '记一件事',
+                                  ? dtr(
+                                      '添加子任务',
+                                      'Add Subtask',
+                                      'サブタスクを追加',
+                                      '하위 할 일 추가',
+                                    )
+                                  : dtr('记一件事', 'New Task', '新しいタスク', '새 할 일'),
                               style: Theme.of(context).textTheme.headlineSmall,
                             ),
                           ],
                         ),
                       ),
                       IconButton(
-                        tooltip: '关闭',
+                        tooltip: dtr('关闭', 'Close', '閉じる', '닫기'),
                         onPressed: busy
                             ? null
                             : () => Navigator.of(context).pop(),
@@ -379,8 +475,13 @@ class _TaskEditorState extends State<TaskEditor> {
                             autofocus: true,
                             enabled: !busy,
                             maxLength: 200,
-                            decoration: const InputDecoration(
-                              labelText: '任务标题',
+                            decoration: InputDecoration(
+                              labelText: dtr(
+                                '任务标题',
+                                'Task Title',
+                                'タスク名',
+                                '할 일 제목',
+                              ),
                               counterText: '',
                             ),
                           ),
@@ -390,28 +491,43 @@ class _TaskEditorState extends State<TaskEditor> {
                             enabled: !busy,
                             minLines: 2,
                             maxLines: 5,
-                            decoration: const InputDecoration(labelText: '说明'),
+                            decoration: InputDecoration(
+                              labelText: dtr('说明', 'Notes', 'メモ・詳細', '설명'),
+                            ),
                           ),
                           const SizedBox(height: 18),
                           if (_isChild)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 16),
                               child: Text(
-                                '总任务：${widget.controller.state.task(_original.parentId!)?.title ?? ''}',
+                                dtr(
+                                  '总任务：${widget.controller.state.task(_original.parentId!)?.title ?? ''}',
+                                  'Parent task: ${widget.controller.state.task(_original.parentId!)?.title ?? ''}',
+                                  '親タスク：${widget.controller.state.task(_original.parentId!)?.title ?? ''}',
+                                  '상위 할 일: ${widget.controller.state.task(_original.parentId!)?.title ?? ''}',
+                                ),
                               ),
                             ),
                           JournalSelect<String>(
-                            label: '所属项目',
+                            label: dtr(
+                              '所属项目',
+                              'Project',
+                              'プロジェクト',
+                              '소속 프로젝트',
+                            ),
                             value: _projectId ?? '',
                             options: [
-                              const JournalOption('', '个人待办'),
+                              JournalOption(
+                                '',
+                                dtr('个人待办', 'Personal', '個人タスク', '개인 할 일'),
+                              ),
                               ...widget.controller.state.projects.map(
                                 (p) => JournalOption(
                                   p.id,
                                   '${p.title}${p.status == 'archived'
-                                      ? '（已归档）'
+                                      ? dtr('（已归档）', ' (Archived)', '（アーカイブ）', ' (보관됨)')
                                       : p.status == 'completed'
-                                      ? '（已完成）'
+                                      ? dtr('（已完成）', ' (Completed)', '（完了）', ' (완료됨)')
                                       : ''}',
                                 ),
                               ),
@@ -427,11 +543,17 @@ class _TaskEditorState extends State<TaskEditor> {
                             children: [
                               Expanded(
                                 child: JournalSelect<String>(
-                                  label: '类型',
+                                  label: dtr('类型', 'Type', '種類', '유형'),
                                   value: _kind,
-                                  options: const [
-                                    JournalOption('task', '普通任务'),
-                                    JournalOption('stage', '总任务'),
+                                  options: [
+                                    JournalOption(
+                                      'task',
+                                      dtr('普通任务', 'Task', '通常タスク', '일반 할 일'),
+                                    ),
+                                    JournalOption(
+                                      'stage',
+                                      dtr('总任务', 'Stage / Group', '親タスク', '상위 할 일'),
+                                    ),
                                   ],
                                   onChanged: busy || _isChild || _hasChildren
                                       ? null
@@ -441,12 +563,21 @@ class _TaskEditorState extends State<TaskEditor> {
                               const SizedBox(width: 12),
                               Expanded(
                                 child: JournalSelect<String>(
-                                  label: '状态',
+                                  label: dtr('状态', 'Status', 'ステータス', '상태'),
                                   value: _status,
-                                  options: const [
-                                    JournalOption('todo', '待办'),
-                                    JournalOption('doing', '进行中'),
-                                    JournalOption('done', '已完成'),
+                                  options: [
+                                    JournalOption(
+                                      'todo',
+                                      dtr('待办', 'To Do', '未着手', '할 일'),
+                                    ),
+                                    JournalOption(
+                                      'doing',
+                                      dtr('进行中', 'In Progress', '進行中', '진행 중'),
+                                    ),
+                                    JournalOption(
+                                      'done',
+                                      dtr('已完成', 'Completed', '完了済み', '완료됨'),
+                                    ),
                                   ],
                                   onChanged: busy || _hasChildren
                                       ? null
@@ -456,19 +587,38 @@ class _TaskEditorState extends State<TaskEditor> {
                             ],
                           ),
                           if (_hasChildren)
-                            const Padding(
-                              padding: EdgeInsets.only(top: 8),
-                              child: Text('总任务状态由子任务进度决定。'),
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(
+                                dtr(
+                                  '总任务状态由子任务进度决定。',
+                                  'Parent task status follows its subtasks’ progress.',
+                                  '親タスクのステータスはサブタスクの進捗によって決まります。',
+                                  '상위 할 일의 상태는 하위 할 일 진행도에 따라 결정됩니다.',
+                                ),
+                              ),
                             ),
                           const SizedBox(height: 16),
                           JournalSelect<String>(
-                            label: '活动类型',
+                            label: dtr('活动类型', 'Category', 'カテゴリ', '활동 유형'),
                             value: _category,
-                            options: const [
-                              JournalOption('work', '工作'),
-                              JournalOption('study', '学习'),
-                              JournalOption('life', '生活'),
-                              JournalOption('entertainment', '娱乐'),
+                            options: [
+                              JournalOption(
+                                'work',
+                                dtr('工作', 'Work', '仕事', '업무'),
+                              ),
+                              JournalOption(
+                                'study',
+                                dtr('学习', 'Study', '学習', '학습'),
+                              ),
+                              JournalOption(
+                                'life',
+                                dtr('生活', 'Life', '生活', '생활'),
+                              ),
+                              JournalOption(
+                                'entertainment',
+                                dtr('娱乐', 'Leisure', '娯楽', '여가'),
+                              ),
                             ],
                             onChanged: busy
                                 ? null
@@ -488,7 +638,7 @@ class _TaskEditorState extends State<TaskEditor> {
                                       ? context.palette.onSecondaryContainer
                                       : context.palette.secondary,
                                 ),
-                                label: const Text('重要'),
+                                label: Text(dtr('重要', 'Priority', '重要', '중요')),
                                 selected: _important,
                                 selectedColor:
                                     context.palette.secondaryContainer,
@@ -520,7 +670,7 @@ class _TaskEditorState extends State<TaskEditor> {
                                       ? context.palette.onErrorContainer
                                       : context.palette.error,
                                 ),
-                                label: const Text('紧急'),
+                                label: Text(dtr('紧急', 'Urgent', '緊急', '긴급')),
                                 selected: _urgent,
                                 selectedColor: context.palette.errorContainer,
                                 side: BorderSide(
@@ -547,7 +697,7 @@ class _TaskEditorState extends State<TaskEditor> {
                           ),
                           const SizedBox(height: 16),
                           DateField(
-                            label: '安排日期',
+                            label: dtr('安排日期', 'Scheduled Date', '予定日', '예정일'),
                             icon: Icons.calendar_today_outlined,
                             value: _scheduledOn,
                             enabled: !busy,
@@ -558,7 +708,7 @@ class _TaskEditorState extends State<TaskEditor> {
                             children: [
                               Expanded(
                                 child: DateField(
-                                  label: '开始日期',
+                                  label: dtr('开始日期', 'Start Date', '開始日', '시작일'),
                                   icon: Icons.event_outlined,
                                   value: _startOn,
                                   enabled: !busy,
@@ -570,7 +720,7 @@ class _TaskEditorState extends State<TaskEditor> {
                               const SizedBox(width: 12),
                               Expanded(
                                 child: DateField(
-                                  label: '截止日期',
+                                  label: dtr('截止日期', 'Due Date', '期限日', '마감일'),
                                   icon: Icons.flag_outlined,
                                   value: _dueOn,
                                   enabled: !busy,
@@ -606,17 +756,22 @@ class _TaskEditorState extends State<TaskEditor> {
                         onPressed: busy
                             ? null
                             : () => Navigator.of(context).pop(),
-                        child: const Text('取消'),
+                        child: Text(dtr('取消', 'Cancel', 'キャンセル', '취소')),
                       ),
                       const SizedBox(width: 12),
                       FilledButton(
                         onPressed: busy ? null : _save,
                         child: Text(
                           busy
-                              ? '正在保存…'
+                              ? dtr('正在保存…', 'Saving…', '保存中…', '저장 중…')
                               : _repeating
-                              ? '创建 $_count 件任务'
-                              : '保存',
+                              ? dtr(
+                                  '创建 $_count 件任务',
+                                  'Create $_count tasks',
+                                  '$_count 件作成',
+                                  '$_count개 할 일 만들기',
+                                )
+                              : dtr('保存', 'Save', '保存', '저장'),
                         ),
                       ),
                     ],
@@ -670,9 +825,9 @@ class DateField extends StatelessWidget {
     label: label,
     icon: icon,
     valueText: value,
-    placeholder: '未设置',
+    placeholder: dtr('未设置', 'Not set', '未設定', '설정 안 함'),
     enabled: enabled,
-    clearTooltip: '清空$label',
+    clearTooltip: dtr('清空$label', 'Clear $label', '$labelをクリア', '$label 지우기'),
     onTap: () => _pick(context),
     onClear: value == null ? null : () => onChanged(null),
   );

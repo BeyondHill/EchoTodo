@@ -4,6 +4,7 @@ import '../domain/habits.dart';
 import '../domain/hall.dart';
 import '../domain/models.dart';
 import '../domain/rewards.dart';
+import '../i18n/app_locale.dart';
 import '../state/hall_controller.dart';
 import '../state/workspace_controller.dart';
 import 'habit_hall_panel.dart';
@@ -23,13 +24,86 @@ Color habitAccentColor(String colorKey, Brightness brightness) {
   };
 }
 
+String localizedHabitColorLabel(String key) => switch (key) {
+  'ocean' => dtr('海盐蓝', 'Ocean Blue', 'シーソルトブルー', '오션 블루'),
+  'amber' => dtr('暖琥珀', 'Warm Amber', 'ウォームアンバー', '웜 앰버'),
+  'terracotta' => dtr('陶土橘', 'Terracotta', 'テラコッタ', '테라코타'),
+  'sage' => dtr('鼠尾草绿', 'Sage Green', 'セージグリーン', '세이지 그린'),
+  'lavender' => dtr('丁香紫', 'Lavender', 'ライラック', '라벤더'),
+  _ => habitColorLabels[key] ?? key,
+};
+
+String localizedHabitFrequencyLabel(String key) => switch (key) {
+  'daily' => dtr('每天', 'Daily', '毎日', '매일'),
+  'weekdays' => dtr('工作日', 'Weekdays', '平日', '평일'),
+  'weekly' => dtr('每周自选', 'Custom weekly', '毎週カスタム', '매주 자율'),
+  _ => habitFrequencyLabels[key] ?? key,
+};
+
+String localizedHabitStatusLabel(String key) => switch (key) {
+  'active' => dtr('进行中', 'Active', '進行中', '진행 중'),
+  'paused' => dtr('暂歇', 'Paused', '休止中', '일시 중지'),
+  'archived' => dtr('已归档', 'Archived', 'アーカイブ', '보관됨'),
+  _ => habitStatusLabels[key] ?? key,
+};
+
+String localizedHabitFrequencyCaption(TodoHabit habit) =>
+    switch (habit.frequency) {
+      'daily' => dtr('每天', 'Daily', '毎日', '매일'),
+      'weekdays' => dtr('工作日', 'Weekdays', '平日', '평일'),
+      'weekly' => dtr(
+        '每周 ${habit.weeklyTarget} 天',
+        '${habit.weeklyTarget} days/wk',
+        '週 ${habit.weeklyTarget} 日',
+        '주 ${habit.weeklyTarget}일',
+      ),
+      _ => dtr('每天', 'Daily', '毎日', '매일'),
+    };
+
+String localizedHallCategoryLabel(String key) => switch (key) {
+  'morning' => dtr('早起', 'Morning', '早起き', '아침 기상'),
+  'study' => dtr('学习', 'Study', '学習', '학습'),
+  'fitness' => dtr('运动', 'Fitness', '運動', '운동'),
+  'reading' => dtr('阅读', 'Reading', '読書', '독서'),
+  'life' => dtr('生活', 'Life', '暮らし', '생활'),
+  'other' => dtr('其他', 'Other', 'その他', '기타'),
+  _ => hallCategoryLabels[key] ?? dtr('其他', 'Other', 'その他', '기타'),
+};
+
+String localizedHallCapacityText(int memberCount, int maxMembers) =>
+    maxMembers <= 0
+    ? dtr(
+        '$memberCount 人参与',
+        '$memberCount joined',
+        '$memberCount 人参加',
+        '$memberCount명 참여',
+      )
+    : dtr(
+        '$memberCount / $maxMembers 人',
+        '$memberCount / $maxMembers members',
+        '$memberCount / $maxMembers 人',
+        '$memberCount / $maxMembers명',
+      );
+
+String localizedHallDisplayName(String nickname, String username) {
+  final nick = nickname.trim();
+  if (nick.isNotEmpty) return nick;
+  final user = username.trim();
+  return user.isNotEmpty ? '@$user' : dtr('伙伴', 'Partner', '仲間', '동료');
+}
+
 String _nextMilestoneHint(int totalDays) {
   for (final threshold in habitMilestoneThresholds) {
     if (totalDays < threshold) {
-      return '距 $threshold 天回响还差 ${threshold - totalDays} 天';
+      return dtr(
+        '距 $threshold 天回响还差 ${threshold - totalDays} 天',
+        '${threshold - totalDays}d to $threshold-day echo',
+        '$threshold 日エコーまであと ${threshold - totalDays} 日',
+        '$threshold일 메아리까지 ${threshold - totalDays}일 남음',
+      );
     }
   }
-  return '已点亮百日回响';
+  return dtr('已点亮百日回响', '100-day echo lit', '100日エコー達成', '100일 메아리 달성');
 }
 
 /// Lightweight one-tap check-in pill strip rendered on the Today page when at
@@ -89,7 +163,7 @@ class TodayHabitsStrip extends StatelessWidget {
                 Icon(Icons.task_alt_rounded, size: 16, color: colors.primary),
                 const SizedBox(width: 7),
                 Text(
-                  '今日打卡',
+                  dtr('今日打卡', 'Today’s Habits', '今日の習慣', '오늘의 습관'),
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -113,7 +187,9 @@ class TodayHabitsStrip extends StatelessWidget {
                     textStyle: const TextStyle(fontSize: 12),
                   ),
                   onPressed: onManage,
-                  child: const Text('管理与大厅 →'),
+                  child: Text(
+                    dtr('管理与大厅 →', 'Manage & Hall →', '管理・ホール →', '관리 및 홀 →'),
+                  ),
                 ),
               ],
             ),
@@ -210,7 +286,7 @@ class _TodayHallPill extends StatelessWidget {
               borderRadius: BorderRadius.circular(999),
             ),
             child: Text(
-              '大厅',
+              dtr('大厅', 'Hall', 'ホール', '홀'),
               style: TextStyle(fontSize: 10, color: accent),
             ),
           ),
@@ -219,8 +295,18 @@ class _TodayHallPill extends StatelessWidget {
     );
     return Tooltip(
       message: checked
-          ? '公开大厅 · 今日 ${item.checkedInTodayCount} 人点亮'
-          : '公开大厅 · 点击一键打卡',
+          ? dtr(
+              '公开大厅 · 今日 ${item.checkedInTodayCount} 人点亮',
+              'Habit Hall · ${item.checkedInTodayCount} lit today',
+              'ハビットホール · 今日 ${item.checkedInTodayCount} 人が達成',
+              '습관 홀 · 오늘 ${item.checkedInTodayCount}명 달성',
+            )
+          : dtr(
+              '公开大厅 · 点击一键打卡',
+              'Habit Hall · Click to check in',
+              'ハビットホール · クリックして記録',
+              '습관 홀 · 클릭하여 체크인',
+            ),
       child: checked
           ? KeyedSubtree(key: Key('today-hall-${item.id}'), child: pill)
           : Material(
@@ -298,7 +384,9 @@ class _TodayHabitPill extends StatelessWidget {
       ),
     );
     return Tooltip(
-      message: checked ? '今日已打卡' : '点击一键打卡',
+      message: checked
+          ? dtr('今日已打卡', 'Checked in today', '今日達成済み', '오늘 체크인 완료')
+          : dtr('点击一键打卡', 'Click to check in', 'クリックして記録', '클릭하여 체크인'),
       child: checked
           ? KeyedSubtree(key: Key('today-habit-${habit.id}'), child: pill)
           : Material(
@@ -391,10 +479,18 @@ class _HabitsPageState extends State<HabitsPage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('删除这条习惯？', style: Journal.heading(20)),
+                Text(
+                  dtr('删除这条习惯？', 'Delete this habit?', 'この習慣を削除しますか？', '이 습관을 삭제할까요?'),
+                  style: Journal.heading(20),
+                ),
                 const SizedBox(height: 10),
                 Text(
-                  '「${habit.title}」及其 ${habit.checkins.length} 天打卡记录会被删除；如果只是暂时休息，也可以先设为“暂歇”。',
+                  dtr(
+                    '「${habit.title}」及其 ${habit.checkins.length} 天打卡记录会被删除；如果只是暂时休息，也可以先设为“暂歇”。',
+                    '“${habit.title}” and its ${habit.checkins.length} check-in days will be deleted. If you only need a break, consider setting it to Paused.',
+                    '「${habit.title}」と ${habit.checkins.length} 日分の記録が削除されます。少し休むだけなら「休止中」に設定することもできます。',
+                    '「${habit.title}」 및 ${habit.checkins.length}일간의 체크인 기록이 삭제됩니다. 잠시 쉬어가려면 "일시 중지"로 설정해 보세요.',
+                  ),
                   style: TextStyle(color: context.muted, height: 1.5),
                 ),
                 const SizedBox(height: 20),
@@ -403,7 +499,7 @@ class _HabitsPageState extends State<HabitsPage> {
                   children: [
                     TextButton(
                       onPressed: () => Navigator.of(dialogContext).pop(false),
-                      child: const Text('取消'),
+                      child: Text(dtr('取消', 'Cancel', 'キャンセル', '취소')),
                     ),
                     const SizedBox(width: 8),
                     FilledButton(
@@ -412,7 +508,7 @@ class _HabitsPageState extends State<HabitsPage> {
                         foregroundColor: Theme.of(context).colorScheme.onError,
                       ),
                       onPressed: () => Navigator.of(dialogContext).pop(true),
-                      child: const Text('删除'),
+                      child: Text(dtr('删除', 'Delete', '削除', '삭제')),
                     ),
                   ],
                 ),
@@ -489,18 +585,45 @@ class _HabitsPageState extends State<HabitsPage> {
                     children: [
                       _stat(
                         context,
-                        '今日已打卡',
+                        dtr('今日已打卡', 'Checked Today', '今日の達成', '오늘 달성'),
                         '${summary.checked + hallCheckedToday}',
-                        '/ ${summary.total + hallItems.length} 项',
+                        dtr(
+                          '/ ${summary.total + hallItems.length} 项',
+                          '/ ${summary.total + hallItems.length}',
+                          '/ ${summary.total + hallItems.length} 件',
+                          '/ ${summary.total + hallItems.length}개',
+                        ),
                       ),
-                      _stat(context, '本月回响', '$monthCheckins', '次'),
-                      _stat(context, '累计打卡', '$totalCheckins', '天次'),
+                      _stat(
+                        context,
+                        dtr('本月回响', 'This Month', '今月のエコー', '이번 달 메아리'),
+                        '$monthCheckins',
+                        dtr('次', 'check-ins', '回', '회'),
+                      ),
+                      _stat(
+                        context,
+                        dtr('累计打卡', 'Total Check-ins', '累計達成', '누적 체크인'),
+                        '$totalCheckins',
+                        dtr('天次', 'total', '日回', '일회'),
+                      ),
                       if (state.rewards.isNotEmpty)
                         _stat(
                           context,
-                          unlockedCount > 0 ? '待兑现奖励' : '已兑现心愿',
+                          unlockedCount > 0
+                              ? dtr(
+                                  '待兑现奖励',
+                                  'Ready to Redeem',
+                                  '交換可能なご褒美',
+                                  '교환 가능 보상',
+                                )
+                              : dtr(
+                                  '已兑现心愿',
+                                  'Redeemed Wishes',
+                                  '交換済みのご褒美',
+                                  '실현한 소원',
+                                ),
                           unlockedCount > 0 ? '$unlockedCount' : '$redeemedCount',
-                          '份',
+                          dtr('份', 'wishes', '件', '개'),
                         ),
                     ],
                   ),
@@ -520,13 +643,28 @@ class _HabitsPageState extends State<HabitsPage> {
                         ViewSwitch(
                           key: const Key('habits-section-switch'),
                           options: {
-                            'habits': '日常习惯',
+                            'habits': dtr('日常习惯', 'Daily Habits', '日常の習慣', '일상 습관'),
                             'hall': widget.controller.hall.myItems.isNotEmpty
-                                ? '打卡大厅 (${widget.controller.hall.myItems.length})'
-                                : '打卡大厅',
+                                ? dtr(
+                                    '打卡大厅 (${widget.controller.hall.myItems.length})',
+                                    'Habit Hall (${widget.controller.hall.myItems.length})',
+                                    'ハビットホール (${widget.controller.hall.myItems.length})',
+                                    '습관 홀 (${widget.controller.hall.myItems.length})',
+                                  )
+                                : dtr('打卡大厅', 'Habit Hall', 'ハビットホール', '습관 홀'),
                             'rewards': unlockedCount > 0
-                                ? '心愿奖励 · $unlockedCount 待兑现'
-                                : '心愿奖励 (${state.rewards.length})',
+                                ? dtr(
+                                    '心愿奖励 · $unlockedCount 待兑现',
+                                    'Wish Rewards · $unlockedCount ready',
+                                    'ご褒美 · $unlockedCount 件達成',
+                                    '소원 보상 · $unlockedCount개 대기',
+                                  )
+                                : dtr(
+                                    '心愿奖励 (${state.rewards.length})',
+                                    'Wish Rewards (${state.rewards.length})',
+                                    'ご褒美 (${state.rewards.length})',
+                                    '소원 보상 (${state.rewards.length})',
+                                  ),
                           },
                           value: _section,
                           enabled: !_busy,
@@ -535,8 +673,18 @@ class _HabitsPageState extends State<HabitsPage> {
                         if (_section == 'habits')
                           ViewSwitch(
                             options: {
-                              'active': '进行中 (${active.length})',
-                              'inactive': '暂歇与归档 (${inactive.length})',
+                              'active': dtr(
+                                '进行中 (${active.length})',
+                                'Active (${active.length})',
+                                '進行中 (${active.length})',
+                                '진행 중 (${active.length})',
+                              ),
+                              'inactive': dtr(
+                                '暂歇与归档 (${inactive.length})',
+                                'Paused & Archived (${inactive.length})',
+                                '休止・アーカイブ (${inactive.length})',
+                                '일시 중지 및 보관 (${inactive.length})',
+                              ),
                             },
                             value: _filter,
                             enabled: !_busy,
@@ -553,11 +701,18 @@ class _HabitsPageState extends State<HabitsPage> {
                             ? null
                             : () => widget.onOpenReward(),
                         icon: const Icon(Icons.card_giftcard_rounded, size: 16),
-                        label: const Text('设定心愿奖励'),
+                        label: Text(
+                          dtr('设定心愿奖励', 'Add Wish Reward', 'ご褒美を設定', '소원 보상 설정'),
+                        ),
                       )
                     else if (_section == 'habits')
                       Text(
-                        '不惩罚中断，只记录每次点亮；仅支持当天打卡，打卡后不可取消。',
+                        dtr(
+                          '不惩罚中断，只记录每次点亮；仅支持当天打卡，打卡后不可取消。',
+                          'No streak penalties—every check-in counts. Same-day check-in only; cannot be undone.',
+                          '途切れてもペナルティなし、灯した日だけを記録。当日のみ記録可能（取消不可）。',
+                          '중단해도 페널티 없이 매번의 달성을 기록합니다. 당일 체크인만 가능하며 취소할 수 없습니다.',
+                        ),
                         style: TextStyle(fontSize: 12, color: context.muted),
                       ),
                   ],
@@ -594,7 +749,12 @@ class _HabitsPageState extends State<HabitsPage> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  '我加入的大厅打卡 (${joined.length})',
+                                  dtr(
+                                    '我加入的大厅打卡 (${joined.length})',
+                                    'Joined Hall Habits (${joined.length})',
+                                    '参加中のホール習慣 (${joined.length})',
+                                    '참여 중인 홀 습관 (${joined.length})',
+                                  ),
                                   style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w600,
@@ -614,9 +774,14 @@ class _HabitsPageState extends State<HabitsPage> {
                                     tapTargetSize:
                                         MaterialTapTargetSize.shrinkWrap,
                                   ),
-                                  child: const Text(
-                                    '去大厅逛逛 →',
-                                    style: TextStyle(fontSize: 12),
+                                  child: Text(
+                                    dtr(
+                                      '去大厅逛逛 →',
+                                      'Explore Hall →',
+                                      'ホールを見る →',
+                                      '홀 둘러보기 →',
+                                    ),
+                                    style: const TextStyle(fontSize: 12),
                                   ),
                                 ),
                               ],
@@ -670,7 +835,12 @@ class _HabitsPageState extends State<HabitsPage> {
                                                 ),
                                                 const SizedBox(height: 2),
                                                 Text(
-                                                  '今日 ${item.checkedInTodayCount}/${item.memberCount} 人点亮 · 坚持 ${item.myTotalDays} 天',
+                                                  dtr(
+                                                    '今日 ${item.checkedInTodayCount}/${item.memberCount} 人点亮 · 坚持 ${item.myTotalDays} 天',
+                                                    '${item.checkedInTodayCount}/${item.memberCount} lit today · ${item.myTotalDays}d total',
+                                                    '今日 ${item.checkedInTodayCount}/${item.memberCount} 人達成 · 累計 ${item.myTotalDays} 日',
+                                                    '오늘 ${item.checkedInTodayCount}/${item.memberCount}명 달성 · ${item.myTotalDays}일째',
+                                                  ),
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,
@@ -699,7 +869,12 @@ class _HabitsPageState extends State<HabitsPage> {
                                                     BorderRadius.circular(999),
                                               ),
                                               child: Text(
-                                                '✓ 已打卡',
+                                                dtr(
+                                                  '✓ 已打卡',
+                                                  '✓ Checked',
+                                                  '✓ 達成済み',
+                                                  '✓ 완료',
+                                                ),
                                                 style: TextStyle(
                                                   fontSize: 11.5,
                                                   fontWeight: FontWeight.w600,
@@ -731,9 +906,16 @@ class _HabitsPageState extends State<HabitsPage> {
                                                       vertical: 4,
                                                     ),
                                               ),
-                                              child: const Text(
-                                                '一键打卡',
-                                                style: TextStyle(fontSize: 12),
+                                              child: Text(
+                                                dtr(
+                                                  '一键打卡',
+                                                  'Check in',
+                                                  '記録する',
+                                                  '체크인',
+                                                ),
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                ),
                                               ),
                                             ),
                                         ],
@@ -762,16 +944,41 @@ class _HabitsPageState extends State<HabitsPage> {
                           Text(
                             _filter == 'active'
                                 ? (hallItems.isNotEmpty
-                                      ? '还没有个人日常习惯'
-                                      : '还没有进行中的习惯')
-                                : '还没有暂歇或归档的习惯',
+                                      ? dtr(
+                                          '还没有个人日常习惯',
+                                          'No personal habits yet',
+                                          '個人の習慣はまだありません',
+                                          '아직 개인 일상 습관이 없습니다',
+                                        )
+                                      : dtr(
+                                          '还没有进行中的习惯',
+                                          'No active habits yet',
+                                          '進行中の習慣はまだありません',
+                                          '아직 진행 중인 습관이 없습니다',
+                                        ))
+                                : dtr(
+                                    '还没有暂歇或归档的习惯',
+                                    'No paused or archived habits',
+                                    '休止中・アーカイブの習慣はありません',
+                                    '일시 중지되거나 보관된 습관이 없습니다',
+                                  ),
                             style: Journal.heading(18),
                           ),
                         const SizedBox(height: 6),
                         Text(
                           _filter == 'active'
-                              ? '建一件想坚持的小事，每天轻轻点一下，让念念不忘留下回响。'
-                              : '需要放慢脚步时，可以把习惯设为暂歇，原有记录会完整保留。',
+                              ? dtr(
+                                  '建一件想坚持的小事，每天轻轻点一下，让念念不忘留下回响。',
+                                  'Start a small daily ritual—tap once each day and let your persistence leave an echo.',
+                                  '続けたい小さな習慣をひとつ作って、毎日そっと灯しましょう。',
+                                  '꾸준히 하고 싶은 작은 일을 만들고 매일 가볍게 기록해 메아리를 남겨 보세요.',
+                                )
+                              : dtr(
+                                  '需要放慢脚步时，可以把习惯设为暂歇，原有记录会完整保留。',
+                                  'When you need to slow down, pause a habit—all past check-ins remain safe.',
+                                  '少しペースを落としたい時は休止中に設定できます。これまでの記録はそのまま残ります。',
+                                  '속도를 늦추고 싶을 때는 습관을 일시 중지로 설정하세요. 기존 기록은 그대로 보존됩니다.',
+                                ),
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 13, color: context.muted),
                         ),
@@ -783,7 +990,9 @@ class _HabitsPageState extends State<HabitsPage> {
                                 ? null
                                 : () => widget.onOpenEditor(null),
                             icon: const Icon(Icons.add, size: 16),
-                            label: const Text('新建习惯'),
+                            label: Text(
+                              dtr('新建习惯', 'New Habit', '新しい習慣', '새 습관'),
+                            ),
                           ),
                         ],
                       ],
@@ -928,14 +1137,14 @@ class _HabitCard extends StatelessWidget {
                         Text(habit.title, style: Journal.heading(18)),
                         _tag(
                           context,
-                          habitFrequencyCaption(habit),
+                          localizedHabitFrequencyCaption(habit),
                           accent.withValues(alpha: dark ? .22 : .12),
                           accent,
                         ),
                         if (habit.status != 'active')
                           _tag(
                             context,
-                            habitStatusLabels[habit.status] ?? habit.status,
+                            localizedHabitStatusLabel(habit.status),
                             colors.surfaceContainerHighest,
                             context.muted,
                           ),
@@ -971,7 +1180,12 @@ class _HabitCard extends StatelessWidget {
                             Icon(Icons.check_rounded, size: 17, color: accent),
                             const SizedBox(width: 6),
                             Text(
-                              '今日已打卡',
+                              dtr(
+                                '今日已打卡',
+                                'Checked Today',
+                                '今日達成済み',
+                                '오늘 체크인 완료',
+                              ),
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
@@ -995,13 +1209,15 @@ class _HabitCard extends StatelessWidget {
                           ),
                         ),
                         icon: const Icon(Icons.touch_app_outlined, size: 17),
-                        label: const Text('一键打卡'),
+                        label: Text(
+                          dtr('一键打卡', 'Check in', '記録する', '체크인'),
+                        ),
                       ),
               const SizedBox(width: 4),
               Builder(
                 builder: (btnCtx) => IconButton(
                   key: Key('habit-menu-${habit.id}'),
-                  tooltip: '更多操作',
+                  tooltip: dtr('更多操作', 'More actions', 'その他の操作', '더보기'),
                   onPressed: busy
                       ? null
                       : () async {
@@ -1021,39 +1237,54 @@ class _HabitCard extends StatelessWidget {
                             anchorRect: topLeft & box.size,
                             width: 148,
                             entries: [
-                              const JournalMenuEntry.item(
+                              JournalMenuEntry.item(
                                 value: 'edit',
                                 icon: Icons.edit_outlined,
-                                label: '编辑习惯',
+                                label: dtr(
+                                  '编辑习惯',
+                                  'Edit habit',
+                                  '習慣を編集',
+                                  '습관 편집',
+                                ),
                               ),
-                              const JournalMenuEntry.item(
+                              JournalMenuEntry.item(
                                 value: 'reward',
                                 icon: Icons.card_giftcard_outlined,
-                                label: '设定阶段奖励',
+                                label: dtr(
+                                  '设定阶段奖励',
+                                  'Add milestone reward',
+                                  'ご褒美を設定',
+                                  '단계 보상 설정',
+                                ),
                               ),
                               if (habit.status == 'active')
-                                const JournalMenuEntry.item(
+                                JournalMenuEntry.item(
                                   value: 'pause',
                                   icon: Icons.pause_circle_outline,
-                                  label: '暂歇',
+                                  label: dtr('暂歇', 'Pause', '休止する', '일시 중지'),
                                 )
                               else
-                                const JournalMenuEntry.item(
+                                JournalMenuEntry.item(
                                   value: 'resume',
                                   icon: Icons.play_circle_outline,
-                                  label: '恢复进行',
+                                  label: dtr(
+                                    '恢复进行',
+                                    'Resume',
+                                    '再開する',
+                                    '다시 시작',
+                                  ),
                                 ),
                               if (habit.status != 'archived')
-                                const JournalMenuEntry.item(
+                                JournalMenuEntry.item(
                                   value: 'archive',
                                   icon: Icons.inventory_2_outlined,
-                                  label: '归档',
+                                  label: dtr('归档', 'Archive', 'アーカイブ', '보관'),
                                 ),
                               const JournalMenuEntry.divider(),
-                              const JournalMenuEntry.item(
+                              JournalMenuEntry.item(
                                 value: 'delete',
                                 icon: Icons.delete_outline,
-                                label: '删除',
+                                label: dtr('删除', 'Delete', '削除', '삭제'),
                               ),
                             ],
                           );
@@ -1105,7 +1336,12 @@ class _HabitCard extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
-                '累计回响 $totalDays 天',
+                dtr(
+                  '累计回响 $totalDays 天',
+                  'Total echo: $totalDays days',
+                  '累計エコー $totalDays 日',
+                  '누적 메아리 $totalDays일',
+                ),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -1113,11 +1349,21 @@ class _HabitCard extends StatelessWidget {
                 ),
               ),
               Text(
-                '本周 $weekCount / $weekGoal 天',
+                dtr(
+                  '本周 $weekCount / $weekGoal 天',
+                  'This week $weekCount / $weekGoal d',
+                  '今週 $weekCount / $weekGoal 日',
+                  '이번 주 $weekCount / $weekGoal일',
+                ),
                 style: TextStyle(fontSize: 12, color: context.muted),
               ),
               Text(
-                '本月 $monthCount 天',
+                dtr(
+                  '本月 $monthCount 天',
+                  'This month $monthCount d',
+                  '今月 $monthCount 日',
+                  '이번 달 $monthCount일',
+                ),
                 style: TextStyle(fontSize: 12, color: context.muted),
               ),
               Text(
@@ -1185,8 +1431,32 @@ class _FootprintDayCell extends StatelessWidget {
     final parsed = DateTime.tryParse(day);
     final label = parsed == null ? day.substring(8) : '${parsed.day}';
     final tooltip = isToday
-        ? '$day（今天）· ${checked ? '已打卡' : '未打卡（点击打卡）'}'
-        : '$day · ${checked ? '已打卡' : '未打卡（不支持补卡）'}';
+        ? (checked
+              ? dtr(
+                  '$day（今天）· 已打卡',
+                  '$day (Today) · Checked in',
+                  '$day（今日）· 達成済み',
+                  '$day (오늘) · 체크인 완료',
+                )
+              : dtr(
+                  '$day（今天）· 未打卡（点击打卡）',
+                  '$day (Today) · Not checked in (click to check in)',
+                  '$day（今日）· 未達成（クリックして記録）',
+                  '$day (오늘) · 미완료 (클릭하여 체크인)',
+                ))
+        : (checked
+              ? dtr(
+                  '$day · 已打卡',
+                  '$day · Checked in',
+                  '$day · 達成済み',
+                  '$day · 체크인 완료',
+                )
+              : dtr(
+                  '$day · 未打卡（不支持补卡）',
+                  '$day · Missed (no backfilling)',
+                  '$day · 未達成（後付け不可）',
+                  '$day · 미완료 (소급 체크인 불가)',
+                ));
     final cell = Padding(
       key: Key('habit-day-$habitId-$day'),
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -1291,12 +1561,26 @@ class _HabitEditorDialogState extends State<HabitEditorDialog> {
     if (_busy) return;
     final title = _title.text.trim();
     if (title.isEmpty) {
-      setState(() => _error = '请填写习惯名称');
+      setState(
+        () => _error = dtr(
+          '请填写习惯名称',
+          'Please enter a habit name',
+          '習慣名を入力してください',
+          '습관 이름을 입력해 주세요',
+        ),
+      );
       return;
     }
     if (widget.habit == null && _isPublic) {
       if (!widget.controller.isLoggedIn) {
-        setState(() => _error = '发布到打卡大厅需要先登录云端账号');
+        setState(
+          () => _error = dtr(
+            '发布到打卡大厅需要先登录云端账号',
+            'Sign in to publish to Habit Hall',
+            'ハビットホールへの公開にはクラウドログインが必要です',
+            '습관 홀에 게시하려면 먼저 클라우드 계정에 로그인하세요',
+          ),
+        );
         return;
       }
       setState(() {
@@ -1318,7 +1602,14 @@ class _HabitEditorDialogState extends State<HabitEditorDialog> {
       } else {
         setState(() {
           _busy = false;
-          _error = widget.controller.hall.error ?? '发布公开打卡失败，请稍后重试';
+          _error =
+              widget.controller.hall.error ??
+              dtr(
+                '发布公开打卡失败，请稍后重试',
+                'Failed to publish public habit; please try again',
+                '公開習慣の作成に失敗しました。後でもう一度お試しください',
+                '공개 습관 게시에 실패했습니다. 잠시 후 다시 시도해 주세요',
+              );
         });
       }
       return;
@@ -1346,7 +1637,14 @@ class _HabitEditorDialogState extends State<HabitEditorDialog> {
     } else {
       setState(() {
         _busy = false;
-        _error = widget.controller.error ?? '保存失败，请稍后重试';
+        _error =
+            widget.controller.error ??
+            dtr(
+              '保存失败，请稍后重试',
+              'Save failed; please try again',
+              '保存に失敗しました。後でもう一度お試しください',
+              '저장에 실패했습니다. 잠시 후 다시 시도해 주세요',
+            );
       });
     }
   }
@@ -1373,12 +1671,19 @@ class _HabitEditorDialogState extends State<HabitEditorDialog> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '日常小习惯',
+                            dtr(
+                              '日常小习惯',
+                              'Daily Habit',
+                              '日常の小さな習慣',
+                              '일상 속 작은 습관',
+                            ),
                             style: TextStyle(fontSize: 12, color: context.muted),
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            editing ? '编辑习惯' : '新建习惯',
+                            editing
+                                ? dtr('编辑习惯', 'Edit Habit', '習慣を編集', '습관 편집')
+                                : dtr('新建习惯', 'New Habit', '新しい習慣', '새 습관'),
                             style: Journal.heading(22),
                           ),
                         ],
@@ -1397,9 +1702,14 @@ class _HabitEditorDialogState extends State<HabitEditorDialog> {
                   autofocus: !editing,
                   enabled: !_busy,
                   maxLength: 100,
-                  decoration: const InputDecoration(
-                    labelText: '习惯名称',
-                    hintText: '例如：早起喝一杯温水、阅读 15 分钟',
+                  decoration: InputDecoration(
+                    labelText: dtr('习惯名称', 'Habit name', '習慣の名前', '습관 이름'),
+                    hintText: dtr(
+                      '例如：早起喝一杯温水、阅读 15 分钟',
+                      'e.g. Drink warm water, Read for 15 mins',
+                      '例：朝白湯を一杯飲む、15分読書する',
+                      '예: 아침 따뜻한 물 한 잔, 15분 독서',
+                    ),
                   ),
                   onSubmitted: (_) => _save(),
                 ),
@@ -1410,14 +1720,24 @@ class _HabitEditorDialogState extends State<HabitEditorDialog> {
                   enabled: !_busy,
                   maxLength: 500,
                   maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: '一句初心（可选）',
-                    hintText: '写一句温柔提醒自己的话',
+                  decoration: InputDecoration(
+                    labelText: dtr(
+                      '一句初心（可选）',
+                      'Gentle intention (optional)',
+                      'ひとこと初心（任意）',
+                      '다짐 한마디 (선택)',
+                    ),
+                    hintText: dtr(
+                      '写一句温柔提醒自己的话',
+                      'A kind reminder to yourself',
+                      '自分にそっとかける言葉',
+                      '나에게 건네는 다정한 한마디',
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  '手帐色标',
+                  dtr('手帐色标', 'Accent color', '手帳カラー', '다이어리 색상'),
                   style: TextStyle(fontSize: 12, color: context.muted),
                 ),
                 const SizedBox(height: 8),
@@ -1467,7 +1787,7 @@ class _HabitEditorDialogState extends State<HabitEditorDialog> {
                                   ),
                                   const SizedBox(width: 6),
                                   Text(
-                                    habitColorLabels[key] ?? key,
+                                    localizedHabitColorLabel(key),
                                     style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: selected
@@ -1489,15 +1809,25 @@ class _HabitEditorDialogState extends State<HabitEditorDialog> {
                 if (!editing) ...[
                   const SizedBox(height: 16),
                   Text(
-                    '可见范围',
+                    dtr('可见范围', 'Visibility', '公開範囲', '공개 범위'),
                     style: TextStyle(fontSize: 12, color: context.muted),
                   ),
                   const SizedBox(height: 8),
                   ViewSwitch(
                     key: const Key('habit-visibility-switch'),
-                    options: const {
-                      'private': '仅自己打卡（私密）',
-                      'public': '公开到打卡大厅',
+                    options: {
+                      'private': dtr(
+                        '仅自己打卡（私密）',
+                        'Private (only me)',
+                        '自分のみ（非公開）',
+                        '나만 보기 (비공개)',
+                      ),
+                      'public': dtr(
+                        '公开到打卡大厅',
+                        'Public in Habit Hall',
+                        'ハビットホールに公開',
+                        '습관 홀에 공개',
+                      ),
                     },
                     value: _isPublic ? 'public' : 'private',
                     enabled: !_busy,
@@ -1513,11 +1843,16 @@ class _HabitEditorDialogState extends State<HabitEditorDialog> {
                       children: [
                         const SizedBox(height: 12),
                         JournalSelect<String>(
-                          label: '大厅分类',
+                          label: dtr(
+                            '大厅分类',
+                            'Hall category',
+                            'ホールカテゴリ',
+                            '홀 카테고리',
+                          ),
                           value: _category,
                           options: [
                             for (final c in hallCategories)
-                              JournalOption(c, hallCategoryLabels[c] ?? c),
+                              JournalOption(c, localizedHallCategoryLabel(c)),
                           ],
                           onChanged: _busy
                               ? null
@@ -1525,12 +1860,21 @@ class _HabitEditorDialogState extends State<HabitEditorDialog> {
                         ),
                         const SizedBox(height: 12),
                         JournalSelect<int>(
-                          label: '人数上限',
+                          label: dtr('人数上限', 'Member limit', '参加上限', '인원 상한'),
                           value: _maxMembers,
-                          options: const [
-                            JournalOption(50, '50 人'),
-                            JournalOption(100, '100 人'),
-                            JournalOption(0, '不限人数'),
+                          options: [
+                            JournalOption(
+                              50,
+                              dtr('50 人', '50 members', '50 人', '50명'),
+                            ),
+                            JournalOption(
+                              100,
+                              dtr('100 人', '100 members', '100 人', '100명'),
+                            ),
+                            JournalOption(
+                              0,
+                              dtr('不限人数', 'Unlimited', '上限なし', '인원 제한 없음'),
+                            ),
                           ],
                           onChanged: _busy
                               ? null
@@ -1543,11 +1887,14 @@ class _HabitEditorDialogState extends State<HabitEditorDialog> {
                 if (!_isPublic) ...[
                   const SizedBox(height: 16),
                   JournalSelect<String>(
-                    label: '打卡节奏',
+                    label: dtr('打卡节奏', 'Frequency', 'ペース', '체크인 빈도'),
                     value: _frequency,
                     options: [
                       for (final entry in habitFrequencyLabels.entries)
-                        JournalOption(entry.key, entry.value),
+                        JournalOption(
+                          entry.key,
+                          localizedHabitFrequencyLabel(entry.key),
+                        ),
                     ],
                     onChanged: _busy
                         ? null
@@ -1562,7 +1909,12 @@ class _HabitEditorDialogState extends State<HabitEditorDialog> {
                       children: [
                         const SizedBox(height: 12),
                         Text(
-                          '每周目标天数',
+                          dtr(
+                            '每周目标天数',
+                            'Weekly target days',
+                            '週の目標日数',
+                            '주간 목표 일수',
+                          ),
                           style: TextStyle(fontSize: 12, color: context.muted),
                         ),
                         const SizedBox(height: 8),
@@ -1593,7 +1945,7 @@ class _HabitEditorDialogState extends State<HabitEditorDialog> {
                                     ),
                                   ),
                                   child: Text(
-                                    '$d 天',
+                                    dtr('$d 天', '$d d', '$d 日', '$d일'),
                                     style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: _weeklyTarget == d
@@ -1615,11 +1967,14 @@ class _HabitEditorDialogState extends State<HabitEditorDialog> {
                 if (editing) ...[
                   const SizedBox(height: 14),
                   JournalSelect<String>(
-                    label: '状态',
+                    label: dtr('状态', 'Status', 'ステータス', '상태'),
                     value: _status,
                     options: [
                       for (final entry in habitStatusLabels.entries)
-                        JournalOption(entry.key, entry.value),
+                        JournalOption(
+                          entry.key,
+                          localizedHabitStatusLabel(entry.key),
+                        ),
                     ],
                     onChanged: _busy
                         ? null
@@ -1642,13 +1997,17 @@ class _HabitEditorDialogState extends State<HabitEditorDialog> {
                   children: [
                     TextButton(
                       onPressed: _busy ? null : () => Navigator.of(context).pop(),
-                      child: const Text('取消'),
+                      child: Text(dtr('取消', 'Cancel', 'キャンセル', '취소')),
                     ),
                     const SizedBox(width: 10),
                     FilledButton(
                       key: const Key('habit-save'),
                       onPressed: _busy ? null : _save,
-                      child: Text(_busy ? '保存中…' : '保存'),
+                      child: Text(
+                        _busy
+                            ? dtr('保存中…', 'Saving…', '保存中…', '저장 중…')
+                            : dtr('保存', 'Save', '保存', '저장'),
+                      ),
                     ),
                   ],
                 ),

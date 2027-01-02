@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import '../i18n/app_locale.dart';
 import 'journal_theme.dart';
 import 'note_dialog.dart';
 
@@ -51,12 +52,26 @@ class _EchoCardDialogState extends State<EchoCardDialog> {
       final boundary =
           _cardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       if (boundary == null) {
-        throw const FormatException('无法截取纪念卡画面，请重试');
+        throw FormatException(
+          dtr(
+            '无法截取纪念卡画面，请重试',
+            'Could not capture keepsake card, please try again',
+            '記念カードをキャプチャできませんでした。もう一度お試しください',
+            '기념 카드를 캡처할 수 없습니다. 다시 시도해 주세요',
+          ),
+        );
       }
       final image = await boundary.toImage(pixelRatio: 2.2);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
       if (bytes == null) {
-        throw const FormatException('生成 PNG 数据失败');
+        throw FormatException(
+          dtr(
+            '生成 PNG 数据失败',
+            'Failed to generate PNG data',
+            'PNG データの生成に失敗しました',
+            'PNG 데이터 생성에 실패했습니다',
+          ),
+        );
       }
       final baseDir =
           widget.outputDir ??
@@ -75,7 +90,14 @@ class _EchoCardDialogState extends State<EchoCardDialog> {
       setState(() => _savedPath = file.path);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = '保存纪念卡失败：$e');
+      setState(
+        () => _error = dtr(
+          '保存纪念卡失败：$e',
+          'Failed to save keepsake card: $e',
+          '記念カードの保存に失敗しました：$e',
+          '기념 카드 저장 실패: $e',
+        ),
+      );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -101,8 +123,19 @@ class _EchoCardDialogState extends State<EchoCardDialog> {
             children: [
               Row(
                 children: [
-                  Expanded(child: Text('手帐回响纪念卡', style: Journal.heading(20))),
+                  Expanded(
+                    child: Text(
+                      dtr(
+                        '手帐回响纪念卡',
+                        'Echo Keepsake Card',
+                        '手帳エコー記念カード',
+                        '다이어리 메아리 기념 카드',
+                      ),
+                      style: Journal.heading(20),
+                    ),
+                  ),
                   IconButton(
+                    tooltip: dtr('关闭', 'Close', '閉じる', '닫기'),
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close_rounded, size: 20),
                   ),
@@ -162,7 +195,7 @@ class _EchoCardDialogState extends State<EchoCardDialog> {
                                 ),
                               ),
                               child: Text(
-                                '回响',
+                                dtr('回响', 'Echo', '回響', '메아리'),
                                 style: TextStyle(
                                   color: accent,
                                   fontSize: 12,
@@ -236,7 +269,12 @@ class _EchoCardDialogState extends State<EchoCardDialog> {
                         Row(
                           children: [
                             Text(
-                              '念念不忘，必有回响 · EchoTodo',
+                              dtr(
+                                '念念不忘，必有回响 · EchoTodo',
+                                'Every small step leaves an echo · EchoTodo',
+                                '想いを重ねれば、きっと響く · EchoTodo',
+                                '꾸준한 마음은 반드시 메아리로 돌아옵니다 · EchoTodo',
+                              ),
                               style: TextStyle(
                                 fontSize: 12,
                                 color: accent,
@@ -271,7 +309,12 @@ class _EchoCardDialogState extends State<EchoCardDialog> {
               if (_savedPath != null) ...[
                 const SizedBox(height: 10),
                 Text(
-                  '已保存到：$_savedPath',
+                  dtr(
+                    '已保存到：$_savedPath',
+                    'Saved to: $_savedPath',
+                    '保存先：$_savedPath',
+                    '저장 위치: $_savedPath',
+                  ),
                   style: TextStyle(color: colors.primary, fontSize: 12.5),
                 ),
               ],
@@ -281,13 +324,22 @@ class _EchoCardDialogState extends State<EchoCardDialog> {
                 children: [
                   TextButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('关闭'),
+                    child: Text(dtr('关闭', 'Close', '閉じる', '닫기')),
                   ),
                   const SizedBox(width: 8),
                   FilledButton.icon(
                     onPressed: _saving ? null : _exportPng,
                     icon: const Icon(Icons.download_rounded, size: 17),
-                    label: Text(_saving ? '保存中…' : '保存 PNG 图片'),
+                    label: Text(
+                      _saving
+                          ? dtr('保存中…', 'Saving…', '保存中…', '저장 중…')
+                          : dtr(
+                              '保存 PNG 图片',
+                              'Save PNG Image',
+                              'PNG 画像を保存',
+                              'PNG 이미지 저장',
+                            ),
+                    ),
                   ),
                 ],
               ),

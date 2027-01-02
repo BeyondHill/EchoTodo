@@ -1,7 +1,7 @@
 name: echotodo_desktop
 description: EchoTodo Windows 和 macOS 本地待办客户端。
 publish_to: none
-version: 0.2.1+3
+version: 0.3.0+4
 
 environment:
   sdk: '>=3.9.0 <4.0.0'

@@ -63,7 +63,7 @@ async function deferPendingToTomorrow(items:Task[]) {
       }
       return nextState;
     });
-    store.notice=`已顺延到 ${next.value.slice(5)}`;
+    store.notice=tx(`已顺延到 ${next.value.slice(5)}`, `Deferred to ${next.value.slice(5)}`, `${next.value.slice(5)} へ順延しました`, `${next.value.slice(5)}로 순연됨`);
   } catch { /* store retains visible error */ }
 }
 function close() {editing.value=undefined;adding.value=false;}
@@ -103,9 +103,9 @@ function flushPendingCloudNote() {
   cloudNoteTimer = undefined;
   if (!account.user) return;
   void journal.saveCloudReviewNote(targetDay, text).then(() => {
-    if (day.value === targetDay) message.value = '已保存到云端';
+    if (day.value === targetDay) message.value = tx('已保存到云端', 'Saved to cloud', 'クラウドに保存済み', '클라우드에 저장됨');
   }).catch(() => {
-    if (day.value === targetDay) message.value = '已保存在本机，云端同步稍后重试';
+    if (day.value === targetDay) message.value = tx('已保存在本机，云端同步稍后重试', 'Saved locally; cloud sync will retry later', '端末に保存済み（クラウド同期は後で再試行）', '기기에 저장됨 (클라우드 동기화는 잠시 후 재시도)');
   });
 }
 onUnmounted(() => { flushPendingCloudNote(); });
@@ -117,14 +117,14 @@ watch([noteKey, ()=>journal.cloudReviewNotes[day.value]],([key, cloudVal])=>{
     return;
   }
   try {note.value=localStorage.getItem(key) ?? '';}
-  catch {unavailable.value=true;message.value='无法读取，请检查浏览器存储权限';}
+  catch {unavailable.value=true;message.value=tx('无法读取，请检查浏览器存储权限', 'Unable to read storage — check browser permissions', 'ブラウザの保存権限を確認してください', '읽을 수 없습니다. 브라우저 저장소 권한을 확인해 주세요');}
 },{immediate:true,flush:'sync'});
 function saveNote() {
   try {
     if(note.value) localStorage.setItem(noteKey.value,note.value);
     else localStorage.removeItem(noteKey.value);
-    message.value=account.user?'已保存，正在同步云端…':'已保存在此浏览器';
-  } catch {message.value='未能保存，请先复制文字并检查浏览器存储';}
+    message.value=account.user?tx('已保存，正在同步云端…', 'Saved · Syncing to cloud…', '保存済み・クラウド同期中…', '저장됨 · 클라우드 동기화 중…'):tx('已保存在此浏览器', 'Saved in this browser', 'このブラウザに保存済み', '이 브라우저에 저장됨');
+  } catch {message.value=tx('未能保存，请先复制文字并检查浏览器存储', 'Could not save — please copy your text and check browser storage', '保存できませんでした。テキストをコピーして保存設定を確認してください', '저장하지 못했습니다. 텍스트를 먼저 복사한 뒤 브라우저 저장소를 확인해 주세요');}
   if(account.user) {
     pendingCloudNote = { day: day.value, text: note.value };
     clearTimeout(cloudNoteTimer);
@@ -133,52 +133,75 @@ function saveNote() {
 }
 function exportTrendCard() {
   const dark = resolvedTheme.value === 'dark';
+  const stamp = tx('回响', 'ECHO', '回響', '울림');
+  const signature = tx('念念不忘，必有回响 · EchoTodo 回响', 'Every action leaves an echo · EchoTodo', '日々の歩みに、やさしい響きを · EchoTodo', '작은 실천마다 따뜻한 울림이 · EchoTodo');
   if(trendSpan.value==='week') {
     exportEchoCardPng({
-      badge: '近 7 天回响',
-      title: `这一周，完成了 ${weekly.value.totalCompleted} 件实事`,
-      subtitle: note.value.trim() || '一步一步记下，逐件完成，时间终会给你回响。',
+      badge: tx('近 7 天回响', '7-Day Echoes', '直近7日間の響き', '최근 7일의 울림'),
+      title: tx(`这一周，完成了 ${weekly.value.totalCompleted} 件实事`, `Completed ${weekly.value.totalCompleted} tasks this week`, `この1週間で ${weekly.value.totalCompleted} 件を達成`, `이번 주 ${weekly.value.totalCompleted}개의 할 일 완료`),
+      subtitle: note.value.trim() || tx('一步一步记下，逐件完成，时间终会给你回响。', 'Write it down and finish step by step — time always leaves an echo.', 'ひとつずつ書き留めて進めた日々は、確かな響きになります。', '하나씩 적고 차근차근 완성한 시간은 언제나 따뜻한 울림으로 남습니다.'),
       metrics: [
-        { label: '完成任务', value: `${weekly.value.totalCompleted} 件` },
-        { label: '推进天数', value: `${weekly.value.activeDays} / 7 天` },
-        { label: '累计专注', value: `${weekly.value.totalFocusMinutes} 分钟` },
+        { label: tx('完成任务', 'Completed', '完了タスク', '완료 할 일'), value: tx(`${weekly.value.totalCompleted} 件`, `${weekly.value.totalCompleted}`, `${weekly.value.totalCompleted} 件`, `${weekly.value.totalCompleted}개`) },
+        { label: tx('推进天数', 'Active Days', '前進した日', '실천한 날'), value: tx(`${weekly.value.activeDays} / 7 天`, `${weekly.value.activeDays} / 7d`, `${weekly.value.activeDays} / 7 日`, `${weekly.value.activeDays} / 7일`) },
+        { label: tx('累计专注', 'Focus Time', '累計集中', '누적 집중'), value: tx(`${weekly.value.totalFocusMinutes} 分钟`, `${weekly.value.totalFocusMinutes} min`, `${weekly.value.totalFocusMinutes} 分`, `${weekly.value.totalFocusMinutes}분`) },
       ],
       footerDate: `${weekly.value.days[0]?.day ?? day.value} ~ ${day.value}`,
       fileName: `echotodo-week-${day.value}.png`,
       dark,
+      stamp,
+      signature,
     });
   } else {
     exportEchoCardPng({
-      badge: `月度回响 · ${monthly.value.month}`,
-      title: `本月共完成 ${monthly.value.totalCompleted} 件事项`,
-      subtitle: note.value.trim() || '把大目标拆成每天能完成的小步骤，就会看见远方。',
+      badge: tx(`月度回响 · ${monthly.value.month}`, `Monthly Echoes · ${monthly.value.month}`, `月間の響き · ${monthly.value.month}`, `월간 울림 · ${monthly.value.month}`),
+      title: tx(`本月共完成 ${monthly.value.totalCompleted} 件事项`, `Completed ${monthly.value.totalCompleted} tasks this month`, `今月は合計 ${monthly.value.totalCompleted} 件を達成`, `이번 달 총 ${monthly.value.totalCompleted}개 완료`),
+      subtitle: note.value.trim() || tx('把大目标拆成每天能完成的小步骤，就会看见远方。', 'Break big goals into calm daily steps and watch the horizon open.', '大きな目標も日々の小さな一歩に分ければ、遠くまで届きます。', '큰 목표를 매일 실천할 작은 걸음으로 나누면 멀리 나아갈 수 있습니다.'),
       metrics: [
-        { label: '本月完成', value: `${monthly.value.totalCompleted} 件` },
-        { label: '推进天数', value: `${monthly.value.activeDays} 天` },
-        { label: '成果纪念', value: `${monthly.value.milestonesCount} 项` },
-        { label: '累计专注', value: `${monthly.value.totalFocusMinutes} 分钟` },
+        { label: tx('本月完成', 'Monthly Done', '今月の完了', '이번 달 완료'), value: tx(`${monthly.value.totalCompleted} 件`, `${monthly.value.totalCompleted}`, `${monthly.value.totalCompleted} 件`, `${monthly.value.totalCompleted}개`) },
+        { label: tx('推进天数', 'Active Days', '前進した日', '실천한 날'), value: tx(`${monthly.value.activeDays} 天`, `${monthly.value.activeDays}d`, `${monthly.value.activeDays} 日`, `${monthly.value.activeDays}일`) },
+        { label: tx('成果纪念', 'Milestones', '達成記念', '달성 기념'), value: tx(`${monthly.value.milestonesCount} 项`, `${monthly.value.milestonesCount}`, `${monthly.value.milestonesCount} 件`, `${monthly.value.milestonesCount}건`) },
+        { label: tx('累计专注', 'Focus Time', '累計集中', '누적 집중'), value: tx(`${monthly.value.totalFocusMinutes} 分钟`, `${monthly.value.totalFocusMinutes} min`, `${monthly.value.totalFocusMinutes} 分`, `${monthly.value.totalFocusMinutes}분`) },
       ],
       footerDate: monthly.value.month,
       fileName: `echotodo-month-${monthly.value.month}.png`,
       dark,
+      stamp,
+      signature,
     });
   }
 }
 function exportMilestoneCard(item:EchoMilestone) {
-  const badge = item.kind==='project'?'项目竣工回响':item.kind==='habit'?'习惯坚持回响':item.kind==='reward'?'心愿兑现回响':'阶段成果回响';
+  const badge = item.kind==='project'
+    ? tx('项目竣工回响', 'Project Milestone', 'プロジェクト完了記念', '프로젝트 완료 울림')
+    : item.kind==='habit'
+      ? tx('习惯坚持回响', 'Habit Milestone', '習慣達成記念', '습관 실천 울림')
+      : item.kind==='reward'
+        ? tx('心愿兑现回响', 'Wish Redeemed', 'ご褒美交換記念', '소원 달성 울림')
+        : tx('阶段成果回响', 'Stage Milestone', 'フェーズ完了記念', '단계 완료 울림');
   const metrics = item.kind==='habit'
-    ? [{ label: '累计坚持', value: `${item.completedCount} 天` }, ...(item.spanDays?[{ label: '跨越天数', value: `${item.spanDays} 天` }]:[])]
+    ? [
+        { label: tx('累计坚持', 'Total Days', '累計達成', '누적 실천'), value: tx(`${item.completedCount} 天`, `${item.completedCount}d`, `${item.completedCount} 日`, `${item.completedCount}일`) },
+        ...(item.spanDays ? [{ label: tx('跨越天数', 'Span', '期間', '기간'), value: tx(`${item.spanDays} 天`, `${item.spanDays}d`, `${item.spanDays} 日`, `${item.spanDays}일`) }] : []),
+      ]
     : item.kind==='reward'
-      ? [{ label: '达成目标', value: item.projectTitle || '心愿达成' }, { label: '兑现日期', value: item.achievedOn || day.value }]
-      : [{ label: '完成事项', value: `${item.completedCount} 件` }, ...(item.spanDays?[{ label: '历时天数', value: `${item.spanDays} 天` }]:[])];
+      ? [
+          { label: tx('达成目标', 'Goal', '達成目標', '달성 목표'), value: item.projectTitle || tx('心愿达成', 'Wish Met', '目標達成', '소원 달성') },
+          { label: tx('兑现日期', 'Redeemed On', '交換日', '교환 날짜'), value: item.achievedOn || day.value },
+        ]
+      : [
+          { label: tx('完成事项', 'Completed', '完了項目', '완료 항목'), value: tx(`${item.completedCount} 件`, `${item.completedCount}`, `${item.completedCount} 件`, `${item.completedCount}개`) },
+          ...(item.spanDays ? [{ label: tx('历时天数', 'Duration', '所要日数', '소요 일수'), value: tx(`${item.spanDays} 天`, `${item.spanDays}d`, `${item.spanDays} 日`, `${item.spanDays}일`) }] : []),
+        ];
   exportEchoCardPng({
     badge,
     title: item.title,
-    subtitle: item.note || '每一件认真完成的事，都是写给未来的回响。',
+    subtitle: item.note || tx('每一件认真完成的事，都是写给未来的回响。', 'Every task finished with care is an echo sent to the future.', '丁寧に取り組んだひとつひとつが、未来への響きになります。', '정성껏 마무리한 모든 일은 미래로 보내는 따뜻한 울림입니다.'),
     metrics,
     footerDate: item.achievedOn || day.value,
     fileName: `echotodo-milestone-${item.id}.png`,
     dark: resolvedTheme.value === 'dark',
+    stamp: tx('回响', 'ECHO', '回響', '울림'),
+    signature: tx('念念不忘，必有回响 · EchoTodo 回响', 'Every action leaves an echo · EchoTodo', '日々の歩みに、やさしい響きを · EchoTodo', '작은 실천마다 따뜻한 울림이 · EchoTodo'),
   });
 }
 </script>
@@ -247,14 +270,14 @@ function exportMilestoneCard(item:EchoMilestone) {
           <div><small>{{tx('有推进的天数','Active Days','前進した日数','실천한 날')}}</small><strong>{{weekly.activeDays}} / 7</strong></div>
           <div><small>{{tx('专注时长','Focus Time','集中時間','집중 시간')}}</small><strong>{{weekly.totalFocusMinutes}} {{tx('分钟','m','分','분')}}</strong></div>
         </div>
-        <div class="echo-bars" role="list" aria-label="近七日完成趋势">
+        <div class="echo-bars" role="list" :aria-label="tx('近七日完成趋势', '7-day completion trend', '直近7日間の完了トレンド', '최근 7일 완료 추이')">
           <button
             v-for="point in weekly.days"
             :key="point.day"
             type="button"
             class="echo-bar-item"
             :class="{'is-selected':point.day===day}"
-            :title="`${point.day}：完成 ${point.completedCount} 件，专注 ${point.focusMinutes} 分钟`"
+            :title="tx(`${point.day}：完成 ${point.completedCount} 件，专注 ${point.focusMinutes} 分钟`, `${point.day}: ${point.completedCount} completed, ${point.focusMinutes}m focus`, `${point.day}：完了 ${point.completedCount} 件・集中 ${point.focusMinutes} 分`, `${point.day}: 완료 ${point.completedCount}개 · 집중 ${point.focusMinutes}분`)"
             @click="selectTrendDay(point.day)"
           >
             <span class="echo-bar-count">{{point.completedCount || ''}}</span>

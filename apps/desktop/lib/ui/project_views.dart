@@ -3,17 +3,18 @@ import 'package:flutter/services.dart';
 import '../domain/models.dart';
 import '../domain/projects.dart';
 import '../domain/workspace_rules.dart';
+import '../i18n/app_locale.dart';
 import '../state/workspace_controller.dart';
 import 'echo_card_dialog.dart';
 import 'journal_theme.dart';
 import 'journal_widgets.dart';
 import 'note_dialog.dart';
 
-const projectStatusLabels = {
-  'active': '进行中',
-  'paused': '暂歇',
-  'completed': '已完成',
-  'archived': '已归档',
+Map<String, String> get projectStatusLabels => {
+  'active': dtr('进行中', 'Active', '進行中', '진행 중'),
+  'paused': dtr('暂歇', 'Paused', '一時休止', '일시중지'),
+  'completed': dtr('已完成', 'Completed', '完了', '완료'),
+  'archived': dtr('已归档', 'Archived', 'アーカイブ', '보관됨'),
 };
 
 class AccentStripCard extends StatelessWidget {
@@ -64,25 +65,56 @@ class ProjectOverviewStrip extends StatelessWidget {
   });
 
   void _openEchoCard(BuildContext context, ProjectHealthSummary health) {
-    final statusName = projectStatusLabels[project.status] ?? '进行中';
+    final statusName =
+        projectStatusLabels[project.status] ??
+        dtr('进行中', 'Active', '進行中', '진행 중');
     showJournalDialog<void>(
       context: context,
       reduceMotion: controller.state.settings.reduceMotion,
       builder: (_) => EchoCardDialog(
-        badge: '项目回响 · $statusName',
+        badge: dtr(
+          '项目回响 · $statusName',
+          'Project Echo · $statusName',
+          'プロジェクトの響き · $statusName',
+          '프로젝트 울림 · $statusName',
+        ),
         title: project.title,
         subtitle: project.notes.trim().isNotEmpty
             ? project.notes.trim()
             : (project.description.trim().isNotEmpty
                 ? project.description.trim()
-                : '把大目标拆成小步骤，一步一步听见回响。'),
+                : dtr(
+                    '把大目标拆成小步骤，一步一步听见回响。',
+                    'Break big goals into small steps, and hear every echo along the way.',
+                    '大きな目標を小さな一歩に分け、一つずつ響きを聴こう。',
+                    '큰 목표를 작은 걸음으로 나누어 한 걸음씩 울림을 들어보세요.',
+                  )),
         metrics: [
-          EchoCardMetric('任务完成', '${health.done} / ${health.total}'),
-          EchoCardMetric('完成阶段', '${health.stagesDone} / ${health.stagesTotal}'),
-          EchoCardMetric('累计专注', '${health.focusMinutes} 分钟'),
+          EchoCardMetric(
+            dtr('任务完成', 'Tasks Done', '完了タスク', '완료한 할 일'),
+            '${health.done} / ${health.total}',
+          ),
+          EchoCardMetric(
+            dtr('完成阶段', 'Stages Done', '完了フェーズ', '완료 단계'),
+            '${health.stagesDone} / ${health.stagesTotal}',
+          ),
+          EchoCardMetric(
+            dtr('累计专注', 'Focus Time', '累計集中', '누적 집중'),
+            dtr(
+              '${health.focusMinutes} 分钟',
+              '${health.focusMinutes} min',
+              '${health.focusMinutes} 分',
+              '${health.focusMinutes}분',
+            ),
+          ),
         ],
         footerDate: project.dueOn != null
-            ? '目标截止 ${project.dueOn} · 记录于 $today'
+            ? dtr(
+                '目标截止 ${project.dueOn} · 记录于 $today',
+                'Target due ${project.dueOn} · Recorded $today',
+                '目標期限 ${project.dueOn} · 記録日 $today',
+                '목표 마감 ${project.dueOn} · 기록일 $today',
+              )
             : today,
         fileStem: 'echotodo-project-$today',
       ),
@@ -105,10 +137,20 @@ class ProjectOverviewStrip extends StatelessWidget {
             project.status == 'archived'
         ? null
         : health.daysRemaining! < 0
-        ? '已逾期 ${health.daysRemaining!.abs()} 天'
+        ? dtr(
+            '已逾期 ${health.daysRemaining!.abs()} 天',
+            '${health.daysRemaining!.abs()}d overdue',
+            '${health.daysRemaining!.abs()}日超過',
+            '${health.daysRemaining!.abs()}일 지남',
+          )
         : health.daysRemaining == 0
-        ? '今天截止'
-        : '剩 ${health.daysRemaining} 天';
+        ? dtr('今天截止', 'Due today', '今日が期限', '오늘 마감')
+        : dtr(
+            '剩 ${health.daysRemaining} 天',
+            '${health.daysRemaining}d left',
+            '残り ${health.daysRemaining} 日',
+            '${health.daysRemaining}일 남음',
+          );
 
     return AccentStripCard(
       accent: accent,
@@ -129,7 +171,8 @@ class ProjectOverviewStrip extends StatelessWidget {
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  projectStatusLabels[project.status] ?? '进行中',
+                  projectStatusLabels[project.status] ??
+                      dtr('进行中', 'Active', '進行中', '진행 중'),
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
@@ -138,22 +181,42 @@ class ProjectOverviewStrip extends StatelessWidget {
                 ),
               ),
               Text(
-                '${health.done} / ${health.total} 件完成',
+                dtr(
+                  '${health.done} / ${health.total} 件完成',
+                  '${health.done} / ${health.total} done',
+                  '${health.done} / ${health.total} 件完了',
+                  '${health.done} / ${health.total}개 완료',
+                ),
                 style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
               if (health.stagesTotal > 0)
                 Text(
-                  '${health.stagesDone}/${health.stagesTotal} 阶段',
+                  dtr(
+                    '${health.stagesDone}/${health.stagesTotal} 阶段',
+                    '${health.stagesDone}/${health.stagesTotal} stages',
+                    '${health.stagesDone}/${health.stagesTotal} フェーズ',
+                    '${health.stagesDone}/${health.stagesTotal} 단계',
+                  ),
                   style: TextStyle(fontSize: 12.5, color: context.muted),
                 ),
               if (health.focusMinutes > 0)
                 Text(
-                  '专注 ${health.focusMinutes} 分钟',
+                  dtr(
+                    '专注 ${health.focusMinutes} 分钟',
+                    '${health.focusMinutes}m focused',
+                    '集中 ${health.focusMinutes} 分',
+                    '집중 ${health.focusMinutes}분',
+                  ),
                   style: TextStyle(fontSize: 12.5, color: context.muted),
                 ),
               if (health.overdue > 0)
                 Text(
-                  '${health.overdue} 逾期',
+                  dtr(
+                    '${health.overdue} 逾期',
+                    '${health.overdue} overdue',
+                    '期限超過 ${health.overdue}',
+                    '${health.overdue}개 지연',
+                  ),
                   style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
@@ -162,12 +225,17 @@ class ProjectOverviewStrip extends StatelessWidget {
                 )
               else if (health.dueThisWeek > 0)
                 Text(
-                  '本周到期 ${health.dueThisWeek}',
+                  dtr(
+                    '本周到期 ${health.dueThisWeek}',
+                    '${health.dueThisWeek} due this week',
+                    '今週期限 ${health.dueThisWeek}',
+                    '이번 주 마감 ${health.dueThisWeek}',
+                  ),
                   style: TextStyle(fontSize: 12.5, color: context.muted),
                 ),
               if (project.startOn != null || project.dueOn != null)
                 Text(
-                  '${project.startOn ?? '未定'} → ${project.dueOn ?? '未定'}',
+                  '${project.startOn ?? dtr('未定', 'TBD', '未定', '미정')} → ${project.dueOn ?? dtr('未定', 'TBD', '未定', '미정')}',
                   style: TextStyle(fontSize: 12.5, color: context.muted),
                 ),
               if (dueText != null)
@@ -189,7 +257,9 @@ class ProjectOverviewStrip extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                 ),
                 icon: const Icon(Icons.auto_awesome_outlined, size: 15),
-                label: const Text('生成纪念卡 PNG'),
+                label: Text(
+                  dtr('生成纪念卡 PNG', 'Echo Card PNG', '記念カード PNG', '기념 카드 PNG'),
+                ),
               ),
             ],
           ),
@@ -267,7 +337,7 @@ class ProjectKanbanBoard extends StatelessWidget {
         final colWidgets = [
           _KanbanColumn(
             status: 'todo',
-            title: '待办',
+            title: dtr('待办', 'To Do', '未着手', '할 일'),
             dotColor: context.muted,
             tasks: cols.todo,
             stageNames: stageNames,
@@ -279,7 +349,7 @@ class ProjectKanbanBoard extends StatelessWidget {
           ),
           _KanbanColumn(
             status: 'doing',
-            title: '进行中',
+            title: dtr('进行中', 'In Progress', '進行中', '진행 중'),
             dotColor: context.palette.primary,
             tasks: cols.doing,
             stageNames: stageNames,
@@ -291,7 +361,7 @@ class ProjectKanbanBoard extends StatelessWidget {
           ),
           _KanbanColumn(
             status: 'done',
-            title: '已完成',
+            title: dtr('已完成', 'Completed', '完了済み', '완료됨'),
             dotColor: const Color(0xFF5D8768),
             tasks: cols.done,
             stageNames: stageNames,
@@ -399,7 +469,7 @@ class _KanbanColumn extends StatelessWidget {
                   if (onAdd != null)
                     IconButton(
                       visualDensity: VisualDensity.compact,
-                      tooltip: '添加任务',
+                      tooltip: dtr('添加任务', 'Add task', 'タスクを追加', '할 일 추가'),
                       onPressed: busy ? null : onAdd,
                       icon: const Icon(Icons.add_rounded, size: 18),
                     ),
@@ -410,7 +480,7 @@ class _KanbanColumn extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 18),
                   child: Text(
-                    '暂无任务',
+                    dtr('暂无任务', 'No tasks', 'タスクなし', '할 일 없음'),
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 12.5, color: context.muted),
                   ),
@@ -513,7 +583,12 @@ class _KanbanColumn extends StatelessWidget {
                 dragAnchorStrategy: pointerDragAnchorStrategy,
                 feedback: dragFeedback,
                 child: Tooltip(
-                  message: '拖到其他列',
+                  message: dtr(
+                    '拖到其他列',
+                    'Drag to another column',
+                    '他の列へドラッグ',
+                    '다른 열로 이동',
+                  ),
                   child: MouseRegion(
                     cursor: SystemMouseCursors.grab,
                     child: Padding(
@@ -540,8 +615,18 @@ class _KanbanColumn extends StatelessWidget {
                 if (task.dueOn != null)
                   _chip(
                     overdue
-                        ? '逾期 ${task.dueOn!.substring(5)}'
-                        : '截止 ${task.dueOn!.substring(5)}',
+                        ? dtr(
+                            '逾期 ${task.dueOn!.substring(5)}',
+                            'Overdue ${task.dueOn!.substring(5)}',
+                            '超過 ${task.dueOn!.substring(5)}',
+                            '지연 ${task.dueOn!.substring(5)}',
+                          )
+                        : dtr(
+                            '截止 ${task.dueOn!.substring(5)}',
+                            'Due ${task.dueOn!.substring(5)}',
+                            '期限 ${task.dueOn!.substring(5)}',
+                            '마감 ${task.dueOn!.substring(5)}',
+                          ),
                     overdue ? const Color(0xFFC06A4B) : context.muted,
                     colors.surface,
                   ),
@@ -554,12 +639,20 @@ class _KanbanColumn extends StatelessWidget {
             runSpacing: 4,
             children: [
               if (status != 'todo')
-                _moveBtn('待办', () => onMove(task, 'todo'), colors),
+                _moveBtn(
+                  dtr('待办', 'To Do', '未着手', '할 일'),
+                  () => onMove(task, 'todo'),
+                  colors,
+                ),
               if (status != 'doing')
-                _moveBtn('进行中', () => onMove(task, 'doing'), colors),
+                _moveBtn(
+                  dtr('进行中', 'In Progress', '進行中', '진행 중'),
+                  () => onMove(task, 'doing'),
+                  colors,
+                ),
               if (status != 'done')
                 _moveBtn(
-                  '完成 ✓',
+                  dtr('完成 ✓', 'Done ✓', '完了 ✓', '완료 ✓'),
                   () => onMove(task, 'done'),
                   colors,
                   primary: true,
@@ -718,7 +811,12 @@ class _ProjectRoadmapViewState extends State<ProjectRoadmapView> {
             child: Row(
               children: [
                 Text(
-                  '时间轴：${data.rangeStart}',
+                  dtr(
+                    '时间轴：${data.rangeStart}',
+                    'Timeline: ${data.rangeStart}',
+                    'タイムライン：${data.rangeStart}',
+                    '타임라인: ${data.rangeStart}',
+                  ),
                   style: TextStyle(fontSize: 12, color: context.muted),
                 ),
                 Expanded(
@@ -744,7 +842,12 @@ class _ProjectRoadmapViewState extends State<ProjectRoadmapView> {
               border: Border.all(color: colors.outlineVariant),
             ),
             child: Text(
-              '还没有规划阶段。可以在下方新建第一个阶段，把大目标拆成清晰的小步骤。',
+              dtr(
+                '还没有规划阶段。可以在下方新建第一个阶段，把大目标拆成清晰的小步骤。',
+                'No stages planned yet. Add your first stage below to break your goal into clear steps.',
+                'まだフェーズがありません。下から最初のフェーズを追加して、目標を小さなステップに分けましょう。',
+                '아직 계획된 단계가 없습니다. 아래에서 첫 단계를 만들어 큰 목표를 작은 단계로 나누어 보세요.',
+              ),
               style: TextStyle(color: context.muted),
             ),
           ),
@@ -764,7 +867,12 @@ class _ProjectRoadmapViewState extends State<ProjectRoadmapView> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  '未归入阶段的任务（${data.looseTasks.length}）',
+                  dtr(
+                    '未归入阶段的任务（${data.looseTasks.length}）',
+                    'Unstaged Tasks (${data.looseTasks.length})',
+                    'フェーズ未設定のタスク（${data.looseTasks.length}）',
+                    '단계 미지정 할 일 (${data.looseTasks.length})',
+                  ),
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
@@ -789,8 +897,13 @@ class _ProjectRoadmapViewState extends State<ProjectRoadmapView> {
                     key: const Key('roadmap-new-stage'),
                     controller: _newStageCtrl,
                     enabled: !widget.busy,
-                    decoration: const InputDecoration(
-                      hintText: '新增一个项目阶段（例如：第一阶段 · 需求梳理）…',
+                    decoration: InputDecoration(
+                      hintText: dtr(
+                        '新增一个项目阶段（例如：第一阶段 · 需求梳理）…',
+                        'Add a project stage (e.g., Phase 1 · Discovery)…',
+                        '新しいフェーズを追加（例：フェーズ1・要件整理）…',
+                        '새 프로젝트 단계 추가 (예: 1단계 · 요구사항 정리)…',
+                      ),
                       border: InputBorder.none,
                       isDense: true,
                     ),
@@ -800,7 +913,9 @@ class _ProjectRoadmapViewState extends State<ProjectRoadmapView> {
                 OutlinedButton.icon(
                   onPressed: widget.busy ? null : _addStage,
                   icon: const Icon(Icons.add_rounded, size: 17),
-                  label: const Text('新建阶段'),
+                  label: Text(
+                    dtr('新建阶段', 'Add Stage', 'フェーズを追加', '단계 추가'),
+                  ),
                 ),
               ],
             ),
@@ -832,7 +947,7 @@ class _ProjectRoadmapViewState extends State<ProjectRoadmapView> {
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  '阶段 $index',
+                  dtr('阶段 $index', 'Stage $index', 'フェーズ $index', '$index단계'),
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
@@ -854,11 +969,11 @@ class _ProjectRoadmapViewState extends State<ProjectRoadmapView> {
                 ),
               ),
               if (item.overdue)
-                const Padding(
-                  padding: EdgeInsets.only(right: 8),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
                   child: Text(
-                    '已逾期',
-                    style: TextStyle(
+                    dtr('已逾期', 'Overdue', '期限超過', '기한 지남'),
+                    style: const TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
                       color: Color(0xFFC06A4B),
@@ -869,14 +984,16 @@ class _ProjectRoadmapViewState extends State<ProjectRoadmapView> {
                 Padding(
                   padding: const EdgeInsets.only(right: 10),
                   child: Text(
-                    '${item.startOn ?? '未定'} → ${item.dueOn ?? '未定'}',
+                    '${item.startOn ?? dtr('未定', 'TBD', '未定', '미정')} → ${item.dueOn ?? dtr('未定', 'TBD', '未定', '미정')}',
                     style: TextStyle(fontSize: 12, color: context.muted),
                   ),
                 ),
               Text(
                 item.total > 0
                     ? '${item.completed} / ${item.total}'
-                    : (item.stage.status == 'done' ? '已完成' : '待拆解'),
+                    : (item.stage.status == 'done'
+                          ? dtr('已完成', 'Done', '完了', '완료')
+                          : dtr('待拆解', 'To plan', '未分解', '세부 계획 필요')),
                 style: const TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
@@ -898,8 +1015,13 @@ class _ProjectRoadmapViewState extends State<ProjectRoadmapView> {
                   child: TextField(
                     controller: ctrl,
                     enabled: !widget.busy,
-                    decoration: const InputDecoration(
-                      hintText: '在此阶段下添加一个步骤，回车保存…',
+                    decoration: InputDecoration(
+                      hintText: dtr(
+                        '在此阶段下添加一个步骤，回车保存…',
+                        'Add a step under this stage, press Enter…',
+                        'このフェーズにステップを追加してEnter…',
+                        '이 단계에 세부 할 일을 입력하고 Enter…',
+                      ),
                       isDense: true,
                       border: InputBorder.none,
                     ),
@@ -908,7 +1030,9 @@ class _ProjectRoadmapViewState extends State<ProjectRoadmapView> {
                 ),
                 TextButton(
                   onPressed: widget.busy ? null : () => _addStep(item.stage),
-                  child: const Text('＋ 添加步骤'),
+                  child: Text(
+                    dtr('＋ 添加步骤', '＋ Add Step', '＋ ステップ追加', '＋ 단계 할 일 추가'),
+                  ),
                 ),
               ],
             ),
@@ -951,7 +1075,7 @@ class _ProjectRoadmapViewState extends State<ProjectRoadmapView> {
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: Text(
-              '进行中',
+              dtr('进行中', 'In Progress', '進行中', '진행 중'),
               style: TextStyle(
                 fontSize: 11.5,
                 color: context.palette.primary,
@@ -1039,15 +1163,25 @@ class _ProjectNotesCardState extends State<ProjectNotesCard> {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  '项目备忘 & 结项复盘',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                  dtr(
+                    '项目备忘 & 结项复盘',
+                    'Project Notes & Retrospective',
+                    'プロジェクトメモ・振り返り',
+                    '프로젝트 메모 & 회고',
+                  ),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               OutlinedButton(
                 onPressed: busy || !_dirty ? null : _save,
-                child: const Text('保存备忘'),
+                child: Text(
+                  dtr('保存备忘', 'Save Notes', 'メモを保存', '메모 저장'),
+                ),
               ),
             ],
           ),
@@ -1057,8 +1191,13 @@ class _ProjectNotesCardState extends State<ProjectNotesCard> {
             enabled: !busy,
             minLines: 3,
             maxLines: 6,
-            decoration: const InputDecoration(
-              hintText: '随时记录项目背景、里程碑总结、参考资料或结项心得…',
+            decoration: InputDecoration(
+              hintText: dtr(
+                '随时记录项目背景、里程碑总结、参考资料或结项心得…',
+                'Jot down background context, milestone notes, links, or retrospective thoughts…',
+                '背景やマイルストーンのまとめ、参考リンク、振り返りを自由に記録…',
+                '프로젝트 배경, 마일스톤 정리, 참고 자료나 회고를 자유롭게 기록하세요…',
+              ),
             ),
             onChanged: (v) {
               final changed = v != widget.project.notes;
@@ -1145,7 +1284,14 @@ class _InviteCollaborateDialogState extends State<InviteCollaborateDialog> {
     if (!mounted) return;
     if (created == null) {
       setState(
-        () => _error = widget.controller.teams.error ?? '转为协作项目失败',
+        () => _error =
+            widget.controller.teams.error ??
+            dtr(
+              '转为协作项目失败',
+              'Failed to convert to collaborative project',
+              '共同プロジェクトへの変換に失敗しました',
+              '협업 프로젝트 전환에 실패했습니다',
+            ),
       );
       return;
     }
@@ -1164,28 +1310,43 @@ class _InviteCollaborateDialogState extends State<InviteCollaborateDialog> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.controller.teams,
+      listenable: Listenable.merge([widget.controller.teams, appLangNotifier]),
       builder: (context, _) {
         final colors = context.palette;
         final busy = widget.controller.teams.busy || widget.controller.saving;
         if (!widget.controller.isLoggedIn) {
           return AlertDialog(
-            title: Text('邀请别人一起做', style: Journal.heading(22)),
-            content: const SizedBox(
+            title: Text(
+              dtr(
+                '邀请别人一起做',
+                'Invite Collaborators',
+                'メンバーを招待して共同作業',
+                '함께할 멤버 초대',
+              ),
+              style: Journal.heading(22),
+            ),
+            content: SizedBox(
               width: 420,
-              child: Text('邀请朋友协作需要先登录云端账号，登录后会生成 6 位邀请码供朋友加入。'),
+              child: Text(
+                dtr(
+                  '邀请朋友协作需要先登录云端账号，登录后会生成 6 位邀请码供朋友加入。',
+                  'Please sign in to your cloud account to collaborate. Once signed in, you’ll get a 6-digit invite code to share.',
+                  '共同作業に招待するにはクラウドアカウントへのログインが必要です。ログイン後に6桁の招待コードを発行できます。',
+                  '친구를 협업에 초대하려면 먼저 클라우드 계정에 로그인해야 합니다. 로그인 후 6자리 초대 코드가 생성됩니다.',
+                ),
+              ),
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
-                child: const Text('稍后再说'),
+                child: Text(dtr('稍后再说', 'Later', 'あとで', '나중에')),
               ),
               FilledButton(
                 onPressed: () {
                   Navigator.of(context).pop();
                   widget.onOpenAccount();
                 },
-                child: const Text('前往登录'),
+                child: Text(dtr('前往登录', 'Sign In', 'ログインへ', '로그인하기')),
               ),
             ],
           );
@@ -1194,7 +1355,15 @@ class _InviteCollaborateDialogState extends State<InviteCollaborateDialog> {
         if (_result != null) {
           final res = _result!;
           return AlertDialog(
-            title: Text('✨ 邀请朋友加入协作', style: Journal.heading(22)),
+            title: Text(
+              dtr(
+                '✨ 邀请朋友加入协作',
+                '✨ Invite Friends to Collaborate',
+                '✨ メンバーを共同作業に招待',
+                '✨ 협업에 친구 초대하기',
+              ),
+              style: Journal.heading(22),
+            ),
             content: SizedBox(
               width: 450,
               child: Column(
@@ -1202,7 +1371,12 @@ class _InviteCollaborateDialogState extends State<InviteCollaborateDialog> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    '已将「${widget.project.title}」同步到协作组「${res.teamName}」。把下方 6 位邀请码发给朋友，他们在「小队 → 输入邀请码加入」即可一起认领任务与推进看板！',
+                    dtr(
+                      '已将「${widget.project.title}」同步到协作组「${res.teamName}」。把下方 6 位邀请码发给朋友，他们在「小队 → 输入邀请码加入」即可一起认领任务与推进看板！',
+                      'Synced “${widget.project.title}” to squad “${res.teamName}”. Share the 6-digit invite code below so friends can join via “Squads → Join with Invite Code”!',
+                      '「${widget.project.title}」を小隊「${res.teamName}」に同期しました。下の6桁の招待コードを共有すると、「小隊チーム → 招待コードで参加」から一緒に進められます！',
+                      '「${widget.project.title}」 프로젝트를 소대 「${res.teamName}」에 동기화했습니다. 아래 6자리 초대 코드를 공유하면 「소대(팀) → 초대 코드로 참여」에서 함께할 수 있어요!',
+                    ),
                     style: TextStyle(fontSize: 13.5, color: context.muted),
                   ),
                   const SizedBox(height: 16),
@@ -1216,7 +1390,12 @@ class _InviteCollaborateDialogState extends State<InviteCollaborateDialog> {
                     child: Column(
                       children: [
                         Text(
-                          '6 位协作邀请码',
+                          dtr(
+                            '6 位协作邀请码',
+                            '6-Digit Invite Code',
+                            '6桁の招待コード',
+                            '6자리 협업 초대 코드',
+                          ),
                           style: TextStyle(fontSize: 12, color: context.muted),
                         ),
                         const SizedBox(height: 6),
@@ -1242,7 +1421,16 @@ class _InviteCollaborateDialogState extends State<InviteCollaborateDialog> {
                             _copied ? Icons.check_rounded : Icons.copy_rounded,
                             size: 16,
                           ),
-                          label: Text(_copied ? '已复制 ✓' : '复制邀请码'),
+                          label: Text(
+                            _copied
+                                ? dtr('已复制 ✓', 'Copied ✓', 'コピー済み ✓', '복사됨 ✓')
+                                : dtr(
+                                    '复制邀请码',
+                                    'Copy Code',
+                                    '招待コードをコピー',
+                                    '초대 코드 복사',
+                                  ),
+                          ),
                         ),
                       ],
                     ),
@@ -1253,14 +1441,21 @@ class _InviteCollaborateDialogState extends State<InviteCollaborateDialog> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
-                child: const Text('留在当前页'),
+                child: Text(dtr('留在当前页', 'Stay Here', 'このまま残る', '현재 페이지 유지')),
               ),
               FilledButton(
                 onPressed: () {
                   Navigator.of(context).pop();
                   widget.onOpenTeamProject(res.teamId, res.projectId);
                 },
-                child: const Text('进入多人协作看板 →'),
+                child: Text(
+                  dtr(
+                    '进入多人协作看板 →',
+                    'Open Squad Board →',
+                    '共同ボードを開く →',
+                    '협업 보드로 이동 →',
+                  ),
+                ),
               ),
             ],
           );
@@ -1269,14 +1464,35 @@ class _InviteCollaborateDialogState extends State<InviteCollaborateDialog> {
         final options = <JournalOption<String>>[
           JournalOption(
             '__new__',
-            '＋ 自动新建同名协作组「${widget.project.title}」（推荐）',
+            dtr(
+              '＋ 自动新建同名协作组「${widget.project.title}」（推荐）',
+              '＋ Auto-create squad “${widget.project.title}” (Recommended)',
+              '＋ 同名の小隊「${widget.project.title}」を自動作成（推奨）',
+              '＋ 같은 이름의 소대 「${widget.project.title}」 자동 생성 (추천)',
+            ),
           ),
           for (final t in widget.controller.teams.teams)
-            JournalOption(t.id, '放入已有小队：${t.name}（${t.memberCount}人）'),
+            JournalOption(
+              t.id,
+              dtr(
+                '放入已有小队：${t.name}（${t.memberCount}人）',
+                'Add to existing squad: ${t.name} (${t.memberCount} members)',
+                '既存の小隊に追加：${t.name}（${t.memberCount}人）',
+                '기존 소대에 추가: ${t.name} (${t.memberCount}명)',
+              ),
+            ),
         ];
 
         return AlertDialog(
-          title: Text('邀请别人一起做', style: Journal.heading(22)),
+          title: Text(
+            dtr(
+              '邀请别人一起做',
+              'Invite Collaborators',
+              'メンバーを招待して共同作業',
+              '함께할 멤버 초대',
+            ),
+            style: Journal.heading(22),
+          ),
           content: SizedBox(
             width: 460,
             child: Column(
@@ -1284,12 +1500,22 @@ class _InviteCollaborateDialogState extends State<InviteCollaborateDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  '会把「${widget.project.title}」以及当前所有阶段、任务和完成状态一键同步为多人协作项目，并生成 6 位邀请码。',
+                  dtr(
+                    '会把「${widget.project.title}」以及当前所有阶段、任务和完成状态一键同步为多人协作项目，并生成 6 位邀请码。',
+                    'Syncs “${widget.project.title}” along with all stages, tasks, and completion status into a collaborative squad project with a 6-digit invite code.',
+                    '「${widget.project.title}」の全フェーズ・タスク・完了状態を共同プロジェクトとして同期し、6桁の招待コードを発行します。',
+                    '「${widget.project.title}」의 모든 단계, 할 일, 완료 상태를 협업 프로젝트로 동기화하고 6자리 초대 코드를 생성합니다.',
+                  ),
                   style: TextStyle(fontSize: 13.5, color: context.muted),
                 ),
                 const SizedBox(height: 16),
                 JournalSelect<String>(
-                  label: '放到哪个协作组？',
+                  label: dtr(
+                    '放到哪个协作组？',
+                    'Which squad?',
+                    'どの小隊に追加しますか？',
+                    '어느 소대에 추가할까요?',
+                  ),
                   value: options.any((o) => o.value == _targetTeamId)
                       ? _targetTeamId
                       : '__new__',
@@ -1305,9 +1531,14 @@ class _InviteCollaborateDialogState extends State<InviteCollaborateDialog> {
                   onChanged: busy
                       ? null
                       : (v) => setState(() => _archiveLocal = v ?? false),
-                  title: const Text(
-                    '转为多人协作后，归档当前个人副本（避免两边重复）',
-                    style: TextStyle(fontSize: 13),
+                  title: Text(
+                    dtr(
+                      '转为多人协作后，归档当前个人副本（避免两边重复）',
+                      'Archive this personal copy after syncing (avoids duplicates)',
+                      '共同プロジェクト化後に個人用コピーをアーカイブする（重複防止）',
+                      '협업 전환 후 현재 개인 사본 보관하기 (중복 방지)',
+                    ),
+                    style: const TextStyle(fontSize: 13),
                   ),
                 ),
                 if (_error != null)
@@ -1321,11 +1552,20 @@ class _InviteCollaborateDialogState extends State<InviteCollaborateDialog> {
           actions: [
             TextButton(
               onPressed: busy ? null : () => Navigator.of(context).pop(),
-              child: const Text('取消'),
+              child: Text(dtr('取消', 'Cancel', 'キャンセル', '취소')),
             ),
             FilledButton(
               onPressed: busy ? null : _start,
-              child: Text(busy ? '正在创建…' : '开启多人协作并生成邀请码'),
+              child: Text(
+                busy
+                    ? dtr('正在创建…', 'Creating…', '作成中…', '생성 중…')
+                    : dtr(
+                        '开启多人协作并生成邀请码',
+                        'Start Collaboration & Get Code',
+                        '共同作業を開始して招待コードを発行',
+                        '협업 시작 및 초대 코드 발급',
+                      ),
+              ),
             ),
           ],
         );

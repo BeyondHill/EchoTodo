@@ -1154,7 +1154,8 @@ class _JournalSelectRoute<T> extends PopupRoute<T> {
   bool get barrierDismissible => true;
 
   @override
-  String? get barrierLabel => '关闭下拉菜单';
+  String? get barrierLabel =>
+      dtr('关闭下拉菜单', 'Close dropdown menu', 'メニューを閉じる', '드롭다운 닫기');
 
   @override
   Duration get transitionDuration => const Duration(milliseconds: 140);
@@ -1396,7 +1397,7 @@ class _JournalMenuRoute<T> extends PopupRoute<T> {
   bool get barrierDismissible => true;
 
   @override
-  String? get barrierLabel => '关闭菜单';
+  String? get barrierLabel => dtr('关闭菜单', 'Close menu', 'メニューを閉じる', '메뉴 닫기');
 
   @override
   Duration get transitionDuration => const Duration(milliseconds: 140);
@@ -1850,7 +1851,12 @@ class _JournalDatePickerDialogState extends State<_JournalDatePickerDialog> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          '${_month.year}年 ${_month.month}月',
+                          dtr(
+                            '${_month.year}年 ${_month.month}月',
+                            '${formatDesktopMonthDay(DateTime(_month.year, _month.month, 1)).split(' ').first} ${_month.year}',
+                            '${_month.year}年 ${_month.month}月',
+                            '${_month.year}년 ${_month.month}월',
+                          ),
                           style: Journal.heading(17).copyWith(
                             color: colors.onSurface,
                           ),
@@ -1870,12 +1876,12 @@ class _JournalDatePickerDialogState extends State<_JournalDatePickerDialog> {
                 const Spacer(),
                 if (!_pickingYear) ...[
                   IconButton(
-                    tooltip: '上个月',
+                    tooltip: dtr('上个月', 'Previous month', '前の月', '이전 달'),
                     onPressed: () => _shiftMonth(-1),
                     icon: const Icon(Icons.chevron_left_rounded, size: 20),
                   ),
                   IconButton(
-                    tooltip: '下个月',
+                    tooltip: dtr('下个月', 'Next month', '次の月', '다음 달'),
                     onPressed: () => _shiftMonth(1),
                     icon: const Icon(Icons.chevron_right_rounded, size: 20),
                   ),
@@ -1887,9 +1893,9 @@ class _JournalDatePickerDialogState extends State<_JournalDatePickerDialog> {
               spacing: 8,
               runSpacing: 6,
               children: [
-                quickChip('今天', today),
-                quickChip('明天', tomorrow),
-                quickChip('下周一', nextMonday),
+                quickChip(dtr('今天', 'Today', '今日', '오늘'), today),
+                quickChip(dtr('明天', 'Tomorrow', '明日', '내일'), tomorrow),
+                quickChip(dtr('下周一', 'Next Mon', '来週月曜', '다음 주 월요일'), nextMonday),
               ],
             ),
             const SizedBox(height: 12),
@@ -1941,7 +1947,7 @@ class _JournalDatePickerDialogState extends State<_JournalDatePickerDialog> {
             else ...[
               Row(
                 children: [
-                  for (final name in ['一', '二', '三', '四', '五', '六', '日'])
+                  for (final name in desktopShortWeekdays())
                     Expanded(
                       child: Center(
                         child: Text(
@@ -1981,7 +1987,7 @@ class _JournalDatePickerDialogState extends State<_JournalDatePickerDialog> {
               children: [
                 TextButton(
                   onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('取消'),
+                  child: Text(dtr('取消', 'Cancel', 'キャンセル', '취소')),
                 ),
                 const SizedBox(width: 6),
                 FilledButton(
@@ -1993,7 +1999,7 @@ class _JournalDatePickerDialogState extends State<_JournalDatePickerDialog> {
                       vertical: 6,
                     ),
                   ),
-                  child: const Text('确定'),
+                  child: Text(dtr('确定', 'OK', '決定', '확인')),
                 ),
               ],
             ),
@@ -2218,7 +2224,8 @@ class _JournalTimePickerDialogState extends State<_JournalTimePickerDialog> {
             Row(
               children: [
                 Text(
-                  widget.helpText ?? '选择时间',
+                  widget.helpText ??
+                      dtr('选择时间', 'Select time', '時刻を選択', '시간 선택'),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const Spacer(),
@@ -2276,14 +2283,14 @@ class _JournalTimePickerDialogState extends State<_JournalTimePickerDialog> {
             Row(
               children: [
                 columnList(
-                  title: '时',
+                  title: dtr('时', 'Hour', '時', '시'),
                   count: 24,
                   selected: _hour,
                   onPick: (v) => setState(() => _hour = v),
                 ),
                 const SizedBox(width: 12),
                 columnList(
-                  title: '分',
+                  title: dtr('分', 'Min', '分', '분'),
                   count: 60,
                   selected: _minute,
                   onPick: (v) => setState(() => _minute = v),
@@ -2298,7 +2305,7 @@ class _JournalTimePickerDialogState extends State<_JournalTimePickerDialog> {
               children: [
                 TextButton(
                   onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('取消'),
+                  child: Text(dtr('取消', 'Cancel', 'キャンセル', '취소')),
                 ),
                 const SizedBox(width: 6),
                 FilledButton(
@@ -2312,7 +2319,7 @@ class _JournalTimePickerDialogState extends State<_JournalTimePickerDialog> {
                       vertical: 6,
                     ),
                   ),
-                  child: const Text('确定'),
+                  child: Text(dtr('确定', 'OK', '決定', '확인')),
                 ),
               ],
             ),
